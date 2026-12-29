@@ -6,6 +6,9 @@ import { initPhysics, Simulation } from '../src/sim/Simulation.js';
 import { MatchHost } from '../src/sim/MatchHost.js';
 import { BTN } from '../src/sim/command.js';
 import { Reader, syncState, Writer } from '../src/net/codec.js';
+import * as THREE from 'three';
+import { Bumper } from '../src/render/Bumper.js';
+import { BlackHole } from '../src/render/BlackHole.js';
 
 console.warn = () => {}; await initPhysics();
 const N = { mx: 0, mz: 0, aim: null, buttons: 0 }, cmd = (o) => ({ ...N, ...o }), L = CONFIG.mishap.ledge;
@@ -136,4 +139,10 @@ test('network: ring and black hole are the same on both ends', () => {
   const s = fight([[2, 1]]); s.bumper.inflate(); const copy = () => { const w = new Writer(8192); syncState(w, s); const t = new Simulation({ seed: 9, roster: ROSTER.map((r) => r.id) }); syncState(new Reader(w.done()), t); return t; };
   let t = copy(); assert.ok(t.bumper.up && t.bumper.cols.every((c) => c.isEnabled())); t.dispose(); s.gravity.announce('hole', 0.01); run(s, 90); t = copy(); assert.ok(!t.bumper.up && Math.abs(t.gravity.hole.x - s.gravity.hole.x) < 1e-3 && t.gravity.hole.w === s.gravity.hole.w);
   run(s, 45); run(t, 45); s.characters.forEach((c, i) => assert.ok(Math.hypot(c.pos.x - t.characters[i].pos.x, c.pos.z - t.characters[i].pos.z) < 0.05)); s.dispose(); t.dispose();
+});
+
+test('slow computers: ring and black hole look the same at 10 frames a second as at 144', () => {
+  const look = (fps) => { const b = new Bumper(new THREE.MeshBasicMaterial()), h = new BlackHole(); let dent = 0, rough = 0, size = 0; for (let i = 0; i < fps * 6; i++) { if (i === fps) b.hit(8, 1, 9); b.update(1 / fps, true); b.push.forEach((x, k) => { dent = Math.max(dent, Math.abs(x)); rough = Math.max(rough, Math.abs(x - b.push[(k + 1) % b.push.length])); }); h.update(1 / fps, { kind: 'hole', phase: i < fps * 4 ? 'active' : 'recover', hole: { x: 0, z: 0 } }); size = Math.max(size, h.k); } return { dent, rough, size, rest: Math.max(...b.push.map(Math.abs)), shut: h.k }; };
+  const good = look(144); assert.ok(good.dent > 0.2 && good.dent < 1);
+  for (const fps of [60, 30, 20, 15, 10]) { const x = look(fps); assert.ok(Math.abs(x.dent - good.dent) < 0.25 && x.rough < good.rough + 0.12 && x.rest < 0.01, `${fps} fps: ${JSON.stringify(x)}`); assert.ok(x.size < 1.6 && x.shut === 0, `${fps} fps, hole ${x.size}`); }
 });

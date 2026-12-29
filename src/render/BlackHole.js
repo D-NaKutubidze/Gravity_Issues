@@ -38,7 +38,7 @@ export class BlackHole {
   /** @returns strength 0..1 of what is visible, for sparks around it */
   update(dt, gravity) {
     const on = gravity && gravity.kind === 'hole' && gravity.phase === 'active' ? 1 : 0;
-    this.v += ((on - this.k) * (on ? 90 : 190) - this.v * (on ? 9 : 17)) * dt; this.k += this.v * dt; // opens with a wobble, shuts with a snap
+    for (let n = Math.min(12, Math.max(1, Math.ceil(dt * 90))), h = Math.min(dt, 12 / 90) / n; n > 0; n--) { this.v += ((on - this.k) * (on ? 90 : 190) - this.v * (on ? 9 : 17)) * h; this.k += this.v * h; } // opens with a wobble, shuts with a snap
     if (!on && this.k < 0.03) { this.k = Math.max(0, this.k); if (this.k < 0.03) { this.k = 0; this.v = 0; this.group.visible = false; return 0; } }
     const t = SHARED.uTime.value, G = this.group; G.visible = this.k > 0.02;
     if (gravity && gravity.kind === 'hole') G.position.set(gravity.hole.x, CONFIG.gravity.hole.y + Math.sin(t * 2.2) * 0.12, gravity.hole.z);

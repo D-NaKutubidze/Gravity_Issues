@@ -57,7 +57,7 @@ the Worker variable `ALLOWED_ORIGINS`.
 ## Tests
 
 ```bash
-npm test                          # 20 gameplay, 17 drama, 12 online, 4 hint and 7 camera tests, headless, about 45 s
+npm test                          # 20 gameplay, 18 drama, 12 online, 4 hint and 7 camera tests, headless, about 45 s
 npm run sim:matches -- 40 hard    # bot-only soak test with balance statistics
 ```
 

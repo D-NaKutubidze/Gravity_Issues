@@ -3,7 +3,7 @@ import { CONFIG } from '../config.js';
 import { ARENA } from '../sim/arenaLayout.js';
 import { PALETTE as P } from './palette.js';
 
-const N = 168, M = 10, FLY = 1.5; // pieces along and around, seconds until all the air is out
+const N = 168, M = 10, FLY = 1.5, STEP = 1 / 90; // pieces along and around, seconds until all the air is out
 
 /** The inflatable ring around the roof: wobbles where somebody hits it, and leaves like any balloon would. */
 export class Bumper {
@@ -43,6 +43,13 @@ export class Bumper {
     if (on && !this.on) { this.reset(); this.on = true; this.group.visible = true; }
     if (!on && this.on) { this.on = false; this.gone = 0; this.spin = (Math.random() - 0.5) * 1.6; }
     if (!this.group.visible) return;
+    // Stiff springs: with long steps, on a slow computer, they would tear the ring to shreds.
+    const n = Math.min(12, Math.max(1, Math.ceil(dt / STEP))), h = Math.min(dt, 12 * STEP) / n;
+    for (let i = 0; i < n && this.group.visible; i++) this._step(h);
+    if (this.group.visible) this._shape();
+  }
+
+  _step(dt) {
     this.t += dt;
     if (this.on) { this.airV += ((1 - this.air) * 130 - this.airV * 11) * dt; this.air += this.airV * dt; }
     else { // out goes the air, up goes the ring
@@ -53,7 +60,6 @@ export class Bumper {
     const { push: u, vel: v } = this;
     for (let i = 0; i < N; i++) { const l = u[(i + N - 1) % N], r = u[(i + 1) % N]; v[i] += ((l + r - 2 * u[i]) * 420 - u[i] * 150 - v[i] * 6.5) * dt; }
     for (let i = 0; i < N; i++) u[i] = Math.max(-0.7, Math.min(1.1, u[i] + v[i] * dt));
-    this._shape();
   }
 
   _shape() {
