@@ -6,6 +6,8 @@ Up to four friends online, or you against three bots. 90 seconds, and gravity th
 ![Main menu](docs/menu.webp)
 ![Gameplay](docs/gameplay.webp)
 ![The drop](docs/drop.webp)
+![Hanging on](docs/hang.webp)
+![Results](docs/results.webp)
 ![Online room](docs/lobby.webp)
 
 ## Run it
@@ -55,7 +57,7 @@ the Worker variable `ALLOWED_ORIGINS`.
 ## Tests
 
 ```bash
-npm test                          # 14 gameplay and 11 online tests, headless, about 25 s
+npm test                          # 20 gameplay and 11 online tests, headless, about 30 s
 npm run sim:matches -- 40 hard    # bot-only soak test with balance statistics
 ```
 
@@ -76,6 +78,7 @@ node tests/e2e.mjs http://localhost:5173/ flow input soak audio perf online onli
 | `src/sim/Simulation.js` | Fixed 1/60 s tick, arena, lives, scoring, sudden death |
 | `src/sim/Character.js` | Active rigid-body controller: movement, balance, tumbling, recovery |
 | `src/sim/CombatSystem.js` | Attacks, hit detection, knockback, block, grab, throw, pulse |
+| `src/sim/MishapSystem.js` | Stumbling, tripping, teetering, hanging from the edge |
 | `src/sim/GravityDirector.js` | Gravity event schedule and the current gravity vector |
 | `src/sim/AIController.js` | Bot personalities. Output is a command, nothing else |
 | `src/sim/command.js` | The one input structure used by humans and bots |
@@ -86,6 +89,7 @@ node tests/e2e.mjs http://localhost:5173/ flow input soak audio perf online onli
 | `server/Room.js` | Lobby, seats and the authoritative match; knows nothing about Cloudflare |
 | `server/worker.js` | Cloudflare entry point: rooms as Durable Objects, WebSockets, origin check |
 | `src/render/` | Stage, comic materials, characters, arena, roof surface, camera, effects |
+| `src/render/Ragdoll.js`, `Jelly.js` | Physical limbs with muscles, and the soft body. Pure presentation, so no network cost |
 | `src/render/city/` | The city: shared atmosphere, building kit and facade shader, street grid, traffic, everything that moves |
 | `src/audio/AudioSystem.js` | Synthesised sound effects, music bus |
 | `src/core/` | State machine, scenes, input, event-to-effects mapping, settings |
@@ -94,7 +98,7 @@ node tests/e2e.mjs http://localhost:5173/ flow input soak audio perf online onli
 
 `src/sim` has no DOM, rendering or audio code. The same files run in the browser, in Node (tests) and in the Worker
 (server). Online, the server decides everything and clients send only their inputs, 60 commands a second in pairs. The
-server answers 30 times a second with the complete state, about 1.3 KB. The presentation layer reads state, interpolates between ticks, and drains an event queue.
+server answers 30 times a second with the complete state, about 1.6 KB. The presentation layer reads state, interpolates between ticks, and drains an event queue.
 
 ## More
 

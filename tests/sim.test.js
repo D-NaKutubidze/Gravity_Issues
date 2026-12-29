@@ -171,3 +171,50 @@ test('deterministic: same seed and inputs give the same match', () => {
   const play = () => { const m = new MatchHost(ROSTER.map((r) => ({ rosterId: r.id, ai: r.ai })), 42); for (let i = 0; i < 1500; i++) m.step([]); const o = m.sim.characters.map((c) => [c.pos.x, c.pos.y, c.pos.z, c.balance, c.lives]); m.dispose(); return o; };
   assert.deepEqual(play(), play());
 });
+
+// ------------------------------------------------------------------ accidents ---
+test('stumbling: shaky characters take steps they did not ask for, then recover', () => {
+  const s = fight([[-1, 0, Math.PI / 2], [0.1, 0, -Math.PI / 2]]), [a, b] = s.characters; b.balance = 40;
+  s.combat.applyHit(a, b, { kind: 'dash', dx: 1, dz: 0, speed: 4, lift: 1, damage: 5, stagger: 0.2, at: { x: 0, y: 1, z: 0 } });
+  let steps = 0; const log = run(s, 90, () => [N, cmd({ mx: -1 })], () => { if (b.state === 'stumbling') { steps++; assert.equal(b.free, false); } });
+  assert.ok(log.some((e) => e.type === 'stumble' && e.id === 1)); assert.ok(steps > 10 && steps < 60, `${steps} ticks`); assert.ok(b.free, 'back in control'); s.dispose();
+  const t = fight([[-1, 0, Math.PI / 2], [0.1, 0, -Math.PI / 2]]), c = t.characters[1];
+  t.combat.applyHit(t.characters[0], c, { kind: 'dash', dx: 1, dz: 0, speed: 4, lift: 1, damage: 5, stagger: 0.2, at: { x: 0, y: 1, z: 0 } });
+  assert.ok(!run(t, 60).some((e) => e.type === 'stumble'), 'a fresh character keeps its feet'); t.dispose();
+});
+
+test('tripping: sprinting over a cone, a kerb or a body goes wrong, walking does not', () => {
+  const over = (setup, mx, mz, buttons, ticks = 80) => { const s = fight([[0, 0, 0]]); setup(s, s.characters[0]); s.world.step(); for (const p of s.props) s.readProp(p); const log = run(s, ticks, () => [cmd({ mx, mz, buttons })]); const e = log.find((x) => x.type === 'trip'); const c = s.characters[0], o = { over: e?.over, trips: c.stats.trips, balance: c.balance }; s.dispose(); return o; };
+  const cone = (s, c) => { c.spawn(-3, 0.82, 0, Math.PI / 2); s.props[0].body.setTranslation({ x: 0.5, y: 0.34, z: 0 }, true); };
+  assert.deepEqual([over(cone, 1, 0, BTN.DASH).over, over(cone, 1, 0, 0).over], ['cone', undefined]);
+  assert.equal(over((s, c) => c.spawn(-4, 0.82, 0.6, -Math.PI / 2), -1, 0, BTN.DASH).over, 'kerb');
+  assert.equal(over((s, c) => { c.spawn(-3, 0.82, 0, Math.PI / 2); const o = s.characters[1]; o.spawn(0.6, 0.6, 0, 0); o.startTumble(3, null); }, 1, 0, BTN.DASH, 45).over, 'toy');
+});
+
+test('teetering: standing on the brink tips over after a moment, stepping back saves', () => {
+  const s = fight([[0, 0, 0]]), c = s.characters[0]; c.spawn(8.78, 0.82, 0, 0); run(s, 2); let t = 0; while (c.grounded && t < 200) { run(s, 1); t++; }
+  assert.ok(t > 30 && t < 110, `${t} ticks`); s.dispose();
+  const q = fight([[0, 0, 0]]), d = q.characters[0]; d.spawn(8.78, 0.82, 0, 0); run(q, 20); assert.equal(d.state, 'teetering'); run(q, 40, () => [cmd({ mx: -1 })]); assert.ok(d.grounded && d.pos.x < 8 && d.teeter === 0); q.dispose();
+});
+
+const hanging = (balance = 100) => { const s = fight([[9.55, 0, -Math.PI / 2]]), c = s.characters[0]; c.spawn(9.55, 0.3, 0, -Math.PI / 2); c.balance = balance; c.stats.hangs = 0; const log = run(s, 30); assert.equal(c.state, 'hanging'); assert.ok(log.some((e) => e.type === 'hang')); return [s, c]; };
+test('ledge: slow falls end at the fingertips, SPACE climbs back, tired hands let go', () => {
+  let [s, c] = hanging(); run(s, 60); assert.ok(Math.abs(c.pos.y + 0.98) < 0.03 && Math.abs(c.pos.x - 9.48) < 0.03, 'hangs still'); assert.ok(!c.fallEmitted);
+  let log = run(s, 70, tap(BTN.JUMP)); assert.ok(log.some((e) => e.type === 'climbed')); assert.ok(c.grounded && c.pos.x < 9 && c.pos.y > 0.7, 'back on the roof'); assert.equal(c.stats.hangs, 1); s.dispose();
+  const time = (b) => { const [q, d] = hanging(b); let t = 0; while (d.state === 'hanging' && t < 600) { run(q, 1); t++; } const l = run(q, 120); assert.ok(l.some((e) => e.type === 'ko')); assert.ok(!l.some((e) => e.type === 'hang'), 'no second chance on the way down'); q.dispose(); return t / 60; };
+  const fresh = time(100), tired = time(0); assert.ok(fresh > 2.4 && fresh < 3.6 && tired < fresh * 0.55, `${fresh} s, ${tired} s`);
+  [s, c] = hanging(); const z = c.pos.z; run(s, 60, () => [cmd({ mz: 1 })]); assert.ok(c.pos.z > z + 0.8 && c.state === 'hanging', 'hand over hand'); s.dispose();
+});
+
+test('ledge: stepping on fingers ends it and counts as a knockout, a launched body never gets to hold on', () => {
+  const [s, c] = hanging(), a = s.characters[1]; a.spawn(7.9, 0.82, c.pos.z, Math.PI / 2); run(s, 5);
+  const log = run(s, 200, (i) => [N, cmd({ aim: Math.PI / 2, buttons: i === 5 ? BTN.HEAVY : 0 })]);
+  assert.ok(log.some((e) => e.type === 'stomp' && e.id === 0 && e.by === 1)); assert.equal(log.find((e) => e.type === 'ko')?.by, 1); assert.ok(a.grounded && a.pos.x < 9, 'the visitor stays up'); s.dispose();
+  const q = fight([[7.5, 0, 0]]), d = q.characters[0]; d.balance = 0; q.combat.applyHit(q.characters[1], d, { kind: 'heavy', dx: 1, dz: 0, speed: 6.4, lift: 3.2, damage: 20, stagger: 0.6, at: { x: 7, y: 1, z: 0 } });
+  const l = run(q, 200); assert.ok(l.some((e) => e.type === 'ko') && !l.some((e) => e.type === 'hang')); q.dispose();
+});
+
+test('flapping over the void helps a little, three times', () => {
+  const s = fight([[0, 0, 0]]), c = s.characters[0]; c.spawn(11, 1.5, 0, 0); const log = run(s, 60, (i) => [cmd({ buttons: i % 6 === 3 ? BTN.JUMP : 0 })]);
+  assert.equal(log.filter((e) => e.type === 'flap').length, 3); s.dispose();
+});

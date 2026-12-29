@@ -81,6 +81,7 @@ export class AIController {
       s += (o.lives - me.lives) * 0.35;
       // Do not gang up: a target that is already busy is less interesting.
       for (const a of this.sim.aiTargets ?? []) if (a.id !== this.id && a.target === o.id) s -= 1.5;
+      if (o.hanging) s += (d < 5 ? 1.2 : -1) + 1.6 * this.level.aggression * (0.4 + this.profile.vulture); // too good to miss, mostly
       if (o.id === this.targetId) s += 1.0;
       s += this.rng.range(-0.8, 0.8);
       if (s > bs) { bs = s; best = o; }
@@ -94,6 +95,7 @@ export class AIController {
     if (rng.chance(0.12)) this.strafe *= -1;
 
     if (me.heldBy) { this.mode = 'struggle'; if (rng.chance(L.mash * L.think)) this.tap(rng.pick([BTN.LIGHT, BTN.JUMP, BTN.HEAVY])); return; }
+    if (me.hanging) { this._thinkHanging(me); return; }
     if (me.holding) { this._thinkHolding(me); return; }
     if (me.helpless) { this.mode = 'recover'; return; }
 
@@ -102,6 +104,7 @@ export class AIController {
     if (!me.grounded && edge < 0.4) {
       this.mode = 'save';
       if (me.dashCd <= 0 && rng.chance(0.4 + L.react * 0.6)) this.tap(BTN.DASH);
+      else if (edge < 0 && rng.chance(0.5 + L.react * 0.4)) this.tap(BTN.JUMP);
       return;
     }
 
@@ -126,6 +129,14 @@ export class AIController {
     this.aim = wrapAngle(yawOf(dx, dz) + this.jitter);
 
     if (this._react(me)) return;
+    if (t.hanging) { // walk up, say hello, step on the fingers
+      this.mode = 'stomp';
+      const hx = t.pos.x - t.hangX * 0.48, hz = t.pos.z - t.hangZ * 0.48, near = Math.hypot(hx - me.pos.x, hz - me.pos.z);
+      this.aim = yawOf(hx - me.pos.x, hz - me.pos.z);
+      this.goal.x = hx - t.hangX * 0.95; this.goal.z = hz - t.hangZ * 0.95;
+      if (near < 1.35 && this.attackDelay <= 0 && me.free && rng.chance(L.aggression)) { this.tap(rng.chance(0.35) ? BTN.HEAVY : BTN.LIGHT); this.attackDelay = rng.range(0.25, 0.6); }
+      return;
+    }
 
     // Attack selection
     const reach = 1.55 + (me.sprinting ? 0.3 : 0);
@@ -180,6 +191,16 @@ export class AIController {
     return false;
   }
 
+  /** Up as soon as nobody is waiting, or when the fingers give out. */
+  _thinkHanging(me) {
+    this.mode = 'hang';
+    if (me.climb > 0) return;
+    let company = false;
+    for (const o of this.sim.characters) if (o !== me && o.active && !o.hanging && o.pos.y > 0 && Math.hypot(o.pos.x - me.pos.x, o.pos.z - me.pos.z) < 2.2) company = true;
+    const L = this.level;
+    if (me.grip < 0.7 || this.rng.chance((company ? 0.12 : 0.55) * (0.4 + L.react))) this.tap(BTN.JUMP);
+  }
+
   _thinkHolding(me) {
     this.mode = 'carry';
     const e = nearestEdge(me.pos.x, me.pos.z);
@@ -206,9 +227,10 @@ export class AIController {
       return d;
     };
     switch (this.mode) {
-      case 'struggle': case 'recover': case 'brace': case 'block': break;
+      case 'struggle': case 'recover': case 'brace': case 'block': case 'hang': break;
       case 'save': case 'center': toward(0, 0); break;
       case 'carry': case 'dodge': toward(this.goal.x, this.goal.z); break;
+      case 'stomp': toward(this.goal.x, this.goal.z, 0.12); break;
       case 'flee-pulse': {
         toward(2 * me.pos.x - g.point.x, 2 * me.pos.z - g.point.z);
         break;
@@ -241,7 +263,7 @@ export class AIController {
     }
     // Edge fear, shifted by sideways gravity.
     if (this.mode !== 'save') {
-      const fear = (0.9 + (this.mode === 'carry' ? 0 : 0.95)) * this.level.edgeSense;
+      const fear = this.mode === 'stomp' ? 0.55 : (0.9 + (this.mode === 'carry' ? 0 : 0.95)) * this.level.edgeSense;
       const vx = me.vel.x * 0.16 + g.side.x * 1.3, vz = me.vel.z * 0.16 + g.side.z * 1.3;
       const px = me.pos.x + vx, pz = me.pos.z + vz;
       const ex = ARENA.halfX - fear - Math.abs(px), ez = ARENA.halfZ - fear - Math.abs(pz);

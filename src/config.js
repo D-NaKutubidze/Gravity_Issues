@@ -109,6 +109,21 @@ export const CONFIG = {
     shoveDamage: 5,
   },
 
+  /** Accidents. See MishapSystem. */
+  mishap: {
+    /** Unwanted steps after a solid hit on somebody who is already shaky. */
+    stumble: { power: 3.2, balance: 72, lightBalance: 45, time: 0.34, lowBalanceTime: 0.36, afterTumble: 0.3, speed: 3.7, control: 0.4, whiffStep: 1.9 },
+    trip: { speed: 7.4, clumsySpeed: 2.4, time: 0.5, keep: 0.74, lift: 3.0, kerbLift: 4.3, spin: 9.5, damage: 4, cooldown: 1.6 },
+    /** Standing with the toes over the edge works for about a second. */
+    teeter: { inner: -0.26, time: 1.3, pull: 0.95, control: 0.85 },
+    flap: { max: 3, lift: 1.7, inward: 0.8 },
+    ledge: {
+      top: -0.1, bottom: -1.7, reach: 1.3, speed: 7, tumbleSpeed: 6.2,
+      grip: 3.4, gripLow: 1.5, cooldown: 4, climbTime: 0.5, shimmy: 1.4,
+      out: 0.48, hang: -0.98, stompReach: 0.5, stompGrip: 1.3,
+    },
+  },
+
   gravity: {
     warning: 3,
     firstEventAt: 15,

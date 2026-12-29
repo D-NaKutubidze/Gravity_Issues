@@ -7,6 +7,8 @@
 - [x] Light punch with three-hit combo, heavy punch, grab (physics joint), struggle, throw, block, perfect block, guard break, dash, sprint
 - [x] Spatial hit detection, one hit per target per swing, stagger immunity after a stun
 - [x] Thrown characters bowl over others
+- [x] Stumbling after solid hits, tripping over cones, crates, barrels, kerbs and people when sprinting or off balance
+- [x] Teetering on the brink, flapping over the void, hanging from the edge, climbing back, stepping on fingers
 - [x] Balance meter that scales knockback and stagger, with regeneration
 - [x] Four gravity events (low, heavy, side, pulse) with 3 s warnings, floor telegraphs, smooth return
 - [x] Knockout credit, 3 lives, 2 s respawn, 1.5 s protection, safe spawn choice
@@ -22,6 +24,12 @@
 - [x] Results, back to the room, rematch
 - [x] Name tags, ping display, notices for connection problems
 - [x] Limits: input validation, message flood protection, origin check, ten new rooms a minute per address
+
+**Physical comedy**
+- [x] Partial active ragdoll: the torso is the rigid body of the simulation, every arm and leg is its own two-part physical chain with muscles
+- [x] Muscle strength depends on the state, and drops in the limbs closest to a hit; loose limbs collide with roof, kerbs and belly and follow sideways gravity
+- [x] Soft body: fists leave craters that ripple, the upper body whips, eyes bulge, also during hit-stop
+- [x] Six ways to say goodbye on the way down, individual poses for second, third and fourth place, a title for everybody in the results
 
 **Presentation**
 - [x] Four procedural characters with jointed, flexible limbs, springs, eight mouths, eyelids, brows, gaze

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { ROSTER } from '../config.js';
 import { at, ball, box, hull, merge, paint, Profile } from './geometry.js';
-import { comicMaterial, INK, INK_THIN } from './materials.js';
+import { comicMaterial, INK, INK_THIN, outlineMaterial } from './materials.js';
+import { Jelly } from './Jelly.js';
 import { CELL, createMouthAtlas, createSpiral } from './faceAtlas.js';
 import { PALETTE as P } from './palette.js';
 
@@ -225,8 +226,12 @@ export function buildCharacter(id) {
   const S = sharedAssets(), A = bodyAssets(id);
   const { L, R, prof } = A;
   const mat = comicMaterial({ vertexColors: true, halftone: 0.22, rim: 0.42 });
-  const inked = (geo, inkGeo, ink = INK) => {
-    const m = new THREE.Mesh(geo, mat);
+  // The torso wobbles, so it needs materials of its own.
+  const jelly = new Jelly();
+  const bodyMat = jelly.attach(comicMaterial({ vertexColors: true, halftone: 0.22, rim: 0.42 }), 'body'), bodyInk = jelly.attach(outlineMaterial(0.028));
+  bodyMat.userData.uniforms.uFlash = mat.userData.uniforms.uFlash;
+  const inked = (geo, inkGeo, ink = INK, skin = mat) => {
+    const m = new THREE.Mesh(geo, skin);
     m.castShadow = true; m.receiveShadow = true;
     m.add(new THREE.Mesh(inkGeo, ink));
     return m;
@@ -234,7 +239,7 @@ export function buildCharacter(id) {
   const root = new THREE.Group();
   const torso = new THREE.Group();
   root.add(torso);
-  torso.add(inked(A.body, A.bodyHull));
+  torso.add(inked(A.body, A.bodyHull, bodyInk, bodyMat));
 
   const lidMat = comicMaterial({ color: R.color, halftone: 0.1, gloss: 0.4, rim: 0, side: THREE.DoubleSide });
   const browMat = S.black;
@@ -258,11 +263,11 @@ export function buildCharacter(id) {
     const brow = new THREE.Mesh(A.brow, browMat);
     g.add(ballG, pupil, spiral, brow);
     torso.add(g);
-    return { side: s, group: g, ball: ballG, lid, pupil, spiral, brow, r: L.eye };
+    return { side: s, group: g, home: g.position.clone(), ball: ballG, lid, pupil, spiral, brow, r: L.eye };
   });
 
   const atlas = S.mouthAtlas.clone();
-  const mouth = new THREE.Mesh(A.mouth, new THREE.MeshBasicMaterial({ map: atlas, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const mouth = new THREE.Mesh(A.mouth, jelly.attach(new THREE.MeshBasicMaterial({ map: atlas, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 'mouth'));
   torso.add(mouth);
 
   const arms = [-1, 1].map((s) => {
@@ -278,7 +283,7 @@ export function buildCharacter(id) {
     return { side: s, limb, shoe, anchor: new THREE.Vector3(s * 0.19, -0.36, 0) };
   });
   return {
-    root, torso, eyes, mouth, atlas, arms, legs, mat, look: L, roster: R,
-    dispose() { for (const l of [...arms, ...legs]) l.limb.dispose(); atlas.dispose(); mat.dispose(); lidMat.dispose(); mouth.material.dispose(); },
+    root, torso, eyes, mouth, atlas, arms, legs, mat, jelly, look: L, roster: R,
+    dispose() { for (const l of [...arms, ...legs]) l.limb.dispose(); atlas.dispose(); mat.dispose(); bodyMat.dispose(); bodyInk.dispose(); lidMat.dispose(); mouth.material.dispose(); },
   };
 }

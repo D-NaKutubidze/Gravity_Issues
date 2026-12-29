@@ -118,8 +118,8 @@ export class ResultsScene extends Scene {
   constructor(game, order) { super(game); this.order = order; }
   enter(cut) {
     this.show(this.order);
-    const spots = [[0, 1.6, 0.25], [-2.3, -0.9, 0.4], [1.75, -1.3, 0.0], [-3.9, -2.8, 0.45]];
-    this.pups = this.order.map((id, i) => { const p = makePuppet(spots[i][0], 0.8, spots[i][1], spots[i][2]); p.id = id; return p; });
+    const spots = [[0.1, 1.5, 0.25], [-1.5, -2.3, 0.4], [-2.35, 0.7, 0.5], [-1.0, 3.0, 0.9]];
+    this.pups = this.order.map((id, i) => { const p = makePuppet(spots[i][0], 0.8, spots[i][1], spots[i][2]); p.id = id; p.yaw = spots[i][2]; return p; });
     this.aim(cut); this.next = 0;
   }
   aim(cut) {
@@ -133,6 +133,11 @@ export class ResultsScene extends Scene {
       const c = ['#FFF000', '#9000FF', '#FF358D', '#00D9FF', '#FFF5E5'];
       this.g.stage.fx.sprite(Math.random() < 0.5 ? FX.STAR : FX.DROP, (Math.random() - 0.5) * 7, 5.5, 0.5 + Math.random() * 2, { size: 0.2, life: 2.4, vy: -1, g: 0.08, vr: 5, color: c[Math.floor(Math.random() * 5)] });
     }
-    this.pups.forEach((p, i) => { const view = this.g.views.get(p.id); view.emote = i ? 'sad' : 'victory'; view.lookAt = i ? { x: 0.2, y: -0.4 } : { x: 0, y: 0.1 }; view.update(p, 1, dt, this.t + i, null); });
+    this.pups.forEach((p, i) => { // second place claps, third takes it badly, fourth takes a rest
+      const view = this.g.views.get(p.id); view.emote = ['victory', 'clap', 'tantrum', 'faceplant'][i]; view.lookAt = [{ x: 0, y: 0.1 }, { x: 0.7, y: 0.1 }, { x: 0.2, y: 0.3 }, { x: 0, y: 0 }][i];
+      if (i === 2) { p.pos.y = 0.6; setRot(p, -0.18, p.yaw, 0); }
+      if (i === 3) { p.pos.y = 0.42; setRot(p, Math.PI / 2 - 0.06, p.yaw + 0.5, 0); }
+      view.update(p, 1, dt, this.t + i, null);
+    });
   }
 }

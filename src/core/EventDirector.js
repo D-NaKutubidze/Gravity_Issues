@@ -27,7 +27,7 @@ export class EventDirector {
         break;
       case 'hit': {
         const heavy = e.kind === 'heavy' || e.kind === 'finisher' || e.kind === 'body';
-        views[e.id].onHit(e.power, e.blocked);
+        views[e.id].onHit(e.power, e.blocked, e);
         if (e.kind !== 'pulse') {
           fx.impact(e);
           const ms = e.blocked ? 30 : e.kind === 'heavy' ? 60 + Math.min(25, e.power * 1.5) : heavy ? 55 : 36;
@@ -69,6 +69,29 @@ export class EventDirector {
       }
       case 'respawn': views[e.id].reset(); fx.ring(e.x, 0.04, e.z, 1.3, 0.5, '#FFF000', 0.25); audio.play('respawn', { x: e.x }); break;
       case 'recover': views[e.id].sp.v[16] += 2.5; break;
+      // --- accidents: nobody's fault, everybody's fun
+      case 'stumble': audio.play('wobble', { x: px, id: rid(e.id) }); break;
+      case 'trip': {
+        const kerb = e.over === 'kerb';
+        views[e.id].onTrip(e.dx, e.dz); fx.word(FX.OOPS, e.x, e.y + 1.9, e.z, 1.35); fx.dust(e.x, 0, e.z, 6, 1);
+        fx.sprite(FX.BURST2, e.x, e.y + 0.2, e.z, { size: 0.8, life: 0.18, pop: 1 }); for (let i = 0; i < 4; i++) fx.streak(e.x, e.y + 0.3, e.z, e.dx * 9, 4, e.dz * 9);
+        audio.play('trip', { x: px, id: rid(e.id) }); if (e.id === me || kerb) rig.shake(0.2, e.dx, e.dz);
+        if (e.id === me) ui.announce({ kerb: 'MIND THE KERB!', cone: 'CONE: 1, YOU: 0', barrel: 'ROLL WITH IT', crate: 'WHO PUT THAT THERE?', toy: 'EXCUSE ME!' }[e.over], 0.8, 'yellow');
+        break;
+      }
+      case 'teeter': audio.play('wobble', { x: px, id: rid(e.id) }); if (e.id === me) audio.play('ouch', { x: px, id: rid(e.id) }); break;
+      case 'flap': audio.play('flap', { x: px }); for (let i = 0; i < 3; i++) fx.sprite(FX.PUFF, C[e.id].pos.x + (Math.random() - 0.5) * 0.9, C[e.id].pos.y - 0.4, C[e.id].pos.z + (Math.random() - 0.5) * 0.9, { size: 0.26, life: 0.35, vy: -3, drag: 3 }); break;
+      case 'hang':
+        fx.dust(e.x, 0, e.z, 4, 0.5); fx.sprite(FX.BURST2, e.x, 0.15, e.z, { size: 0.8, life: 0.18, pop: 1 }); audio.play('hang', { x: px, id: rid(e.id) });
+        views[e.id].popV += 8; if (e.id === me) { rig.shake(0.22); ui.announce('HOLD ON!', 0.8, 'pink'); }
+        break;
+      case 'climb': audio.play('climb', { x: px, id: rid(e.id) }); break;
+      case 'climbed': fx.dust(C[e.id].pos.x, 0, C[e.id].pos.z, 6, 0.8); views[e.id].happyT = 1; views[e.id].sp.v[16] += 3; audio.play('respawn', { x: px }); break;
+      case 'stomp':
+        views[e.id].onStomp(); fx.word(FX.SQUISH, e.x, 1.1, e.z, e.strong ? 1.6 : 1.2); fx.ring(e.x, 0.05, e.z, 0.9, 0.25, '#FF358D', 0.2);
+        views[e.by].hitStop(50); views[e.by].happyT = 1; audio.play('stomp', { x: e.x }); audio.play('ouch', { x: e.x, id: rid(e.id) }); if (e.id === me || e.by === me) rig.shake(0.3);
+        break;
+      case 'slip': if (e.why === 'slip') audio.play('slip', { x: px, id: rid(e.id) }); break;
       case 'gravityWarn': ui.gravityWarn(e.kind, GRAVITY_INFO[e.kind], e.dir); this.warned = 0; audio.play('warn', { n: 0 }); break;
       case 'gravityStart': {
         const i = GRAVITY_INFO[e.kind];

@@ -63,6 +63,7 @@ export class UI {
         <ul class="feed"></ul>
         <div class="center"><div class="shout"></div></div>
         <div class="intro"><b>KNOCK ’EM OFF THE ROOF!</b><p>Last toy standing wins</p></div>
+        <div class="hang" hidden><b><kbd>SPACE</kbd> CLIMB!</b><div><i></i></div></div>
         <div class="you"><div class="stam"><i></i><span>STAMINA</span></div><div class="dash"><i></i><span>DASH</span></div></div>
         <p class="keys"><span><kbd>WASD</kbd>move</span><span><kbd>SPACE</kbd>jump</span><span><kbd>LMB</kbd>/<kbd>J</kbd>punch</span><span><kbd>RMB</kbd>/<kbd>K</kbd>heavy</span><span><kbd>E</kbd>grab, throw</span><span><kbd>SHIFT</kbd>dash</span><span><kbd>Q</kbd>block</span></p>
         <div class="spec" hidden><p></p>${btn('rematch', 'RESTART', '')}${btn('menu', 'MENU', 'dark')}</div>
@@ -86,7 +87,7 @@ export class UI {
     this.root.addEventListener('input', (e) => { if (e.target.id === 'code') e.target.value = cleanCode(e.target.value); });
     this.root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && $('#online').classList.contains('on')) this._join(e.target.id === 'nick' && !$('#code').value); });
     this.root.addEventListener('change', (e) => { if (e.target.type === 'range') game.audio.play('light'); });
-    this.el = { clock: $('.clock b'), clockBox: $('.clock'), grav: $('.grav'), feed: $('.feed'), shout: $('.shout'), stam: $('.stam'), dash: $('.dash'), keys: $('.keys'), intro: $('.intro'), tint: $('.tint'), spec: $('.spec'), modal: $('#modal'), link: $('.link'), ping: $('.ping'), tags: $('.tags') };
+    this.el = { clock: $('.clock b'), clockBox: $('.clock'), grav: $('.grav'), feed: $('.feed'), shout: $('.shout'), stam: $('.stam'), dash: $('.dash'), hang: $('.hang'), keys: $('.keys'), intro: $('.intro'), tint: $('.tint'), spec: $('.spec'), modal: $('#modal'), link: $('.link'), ping: $('.ping'), tags: $('.tags') };
     this.shoutT = 0; this.modalKind = null; this.proj = new Vector3(); this.tagEls = [];
     this._mute(); this.syncSelect();
   }
@@ -193,7 +194,7 @@ export class UI {
       <div>Graphics ${seg('quality', ['low', 'medium', 'high'])}</div><div>Bot difficulty ${seg('difficulty', ['easy', 'normal', 'hard'])}</div><label>Camera shake<input type="checkbox" ${s.shake ? 'checked' : ''} data-set="shake"></label></div>`;
     const html = {
       how: `<h2>HOW TO PLAY</h2><p class="lead">Knock everyone off the roof. Hits drain <b>balance</b>: the lower it gets, the further you fly.</p>
-        <div class="two"><dl><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd><dt><kbd>SPACE</kbd></dt><dd>Jump</dd><dt><kbd>LMB</kbd> <kbd>J</kbd></dt><dd>Punch. Three in a row launches</dd><dt><kbd>RMB</kbd> <kbd>K</kbd></dt><dd>Heavy punch. Slow, rude</dd><dt><kbd>E</kbd></dt><dd>Grab, then <kbd>E</kbd> again to throw. Beats blocking</dd><dt><kbd>SHIFT</kbd></dt><dd>Dash. Hold to sprint. Saves you in mid-air</dd><dt><kbd>Q</kbd></dt><dd>Block. Do it late to stun the attacker</dd><dt><kbd>ESC</kbd></dt><dd>Pause</dd></dl>
+        <div class="two"><dl><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd><dt><kbd>SPACE</kbd></dt><dd>Jump</dd><dt><kbd>LMB</kbd> <kbd>J</kbd></dt><dd>Punch. Three in a row launches</dd><dt><kbd>RMB</kbd> <kbd>K</kbd></dt><dd>Heavy punch. Slow, rude</dd><dt><kbd>E</kbd></dt><dd>Grab, then <kbd>E</kbd> again to throw. Beats blocking</dd><dt><kbd>SHIFT</kbd></dt><dd>Dash. Hold to sprint, but sprinting feet trip over cones, kerbs and people</dd><dt><kbd>Q</kbd></dt><dd>Block. Do it late to stun the attacker</dd><dt>Hanging?</dt><dd><kbd>SPACE</kbd> climbs back up. If somebody else hangs there, punch the edge</dd></dl>
         <ul class="gl">${Object.entries(GRAVITY_INFO).map(([k, i]) => `<li style="--c:${i.color}"><span class="ic">${icon(k)}</span><div><b>${i.name}</b><p>${i.hint}</p></div></li>`).join('')}</ul></div>${btn('close', 'GOT IT')}`,
       settings: `<h2>SETTINGS</h2>${settings}${btn('close', 'DONE')}`,
       pause: `<h2>PAUSED</h2>${settings}<div class="row">${btn('resume', 'RESUME', 'big')}${btn('rematch', 'RESTART', 'dark')}${btn('menu', 'QUIT', 'dark')}</div>`,
@@ -244,6 +245,8 @@ export class UI {
       if (k.dead !== !c.alive) { k.dead = !c.alive; k.el.classList.toggle('dead', !c.alive); }
     });
     const me = match.human;
+    this._once('hg', me.active && me.hanging, (v) => { E.hang.hidden = !v; });
+    if (me.hanging) this._once('gr', me.climb > 0 ? 100 : Math.round(me.grip / (me.gripMax || 1) * 50) * 2, (v) => { E.hang.lastElementChild.firstElementChild.style.transform = `scaleX(${v / 100})`; E.hang.classList.toggle('low', v < 36); });
     this._once('st', Math.round(me.stamina), (v) => { E.stam.firstElementChild.style.transform = `scaleX(${v / 100})`; E.stam.classList.toggle('low', v < CONFIG.stamina.dashCost); });
     this._once('da', Math.round((1 - me.dashCd / CONFIG.dash.cooldown) * 20), (v) => { E.dash.firstElementChild.style.transform = `scaleX(${v / 20})`; E.dash.classList.toggle('ready', v >= 20); });
     if (this.shoutT > 0) { this.shoutT -= dt; if (this.shoutT <= 0) E.shout.className = 'shout'; }
@@ -283,11 +286,32 @@ export class UI {
   }
   spectate(on) { this.el.spec.hidden = !on; }
 
+  /** Everybody gets a title. Nobody asked for theirs. */
+  _titles(rows) {
+    const used = new Set(), most = (k) => rows.reduce((m, r) => Math.max(m, r[k]), 0);
+    const ideas = [
+      [(r, i) => i > 0 && r.kos >= 2 && r.kos === most('kos'), (r) => `Did the work. ${r.kos} times. Lost anyway`],
+      [(r) => r.trips >= 2 && r.trips === most('trips'), (r) => `Tripped ${r.trips} times. The floor is fine`],
+      [(r) => r.hangs >= 2 && r.hangs === most('hangs'), (r) => `Held on by the fingertips. ${r.hangs} times`],
+      [(r) => r.throws >= 2 && r.throws === most('throws'), (r) => `Threw ${r.throws} friends off balance`],
+      [(r, i) => i === 0 && r.falls === 0, () => 'Never fell. Suspicious'],
+      [(r, i) => i === 0, () => 'Last toy standing. Barely'],
+      [(r) => r.trips === 1, () => 'Lost a fight against an object'],
+      [(r) => r.hangs === 1, () => 'Knows the edge personally'],
+      [(r) => r.kos === 0 && r.damage < 25, () => 'Came for the view'],
+      [(r) => r.falls >= 3, () => 'Frequent flyer'],
+      [(r) => r.damage === most('damage'), () => 'Hits hard, lands harder'],
+      [() => true, () => 'Gravity’s favourite'], [() => true, () => 'Was also there'],
+    ];
+    return rows.map((r, i) => { const k = ideas.findIndex(([f], n) => !used.has(n) && f(r, i)); used.add(k); return k < 0 ? '' : ideas[k][1](r); });
+  }
+
   results(rows) {
+    const titles = this._titles(rows);
     const w = rows[0], net = this.g.net; $('#results h2').textContent = w.me ? 'YOU WIN!' : `${w.name.toUpperCase()} WINS!`;
     $('#results [data-act=select] span').textContent = net ? 'BACK TO THE ROOM' : 'CHANGE TOY'; $('#results [data-act=menu] span').textContent = net ? 'LEAVE ROOM' : 'MENU';
     $('#results .btn.big').hidden = false; $('#results .wait').hidden = true;
     if (net?.lobby) this.lobby(net.lobby);
-    $('#results tbody').innerHTML = rows.map((r, i) => `<tr class="${r.me ? 'me' : ''}" style="--c:${byId[r.id].color};--d:${0.15 + i * 0.1}s"><td>${i + 1}</td><td><img alt="" src="${this.portraits[r.id]}"><b>${esc(r.name)}</b>${r.me ? '<small>YOU</small>' : ''}</td><td>${r.kos}</td><td>${r.falls}</td><td>${r.lives}</td><td>${r.damage}</td></tr>`).join('');
+    $('#results tbody').innerHTML = rows.map((r, i) => `<tr class="${r.me ? 'me' : ''}" style="--c:${byId[r.id].color};--d:${0.15 + i * 0.1}s"><td>${i + 1}</td><td><img alt="" src="${this.portraits[r.id]}"><b>${esc(r.name)}</b>${r.me ? '<small>YOU</small>' : ''}<em>${titles[i]}</em></td><td>${r.kos}</td><td>${r.falls}</td><td>${r.lives}</td><td>${r.damage}</td></tr>`).join('');
   }
 }

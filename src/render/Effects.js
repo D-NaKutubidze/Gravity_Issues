@@ -5,7 +5,7 @@ import { INK, SHARED } from './materials.js';
 import { PALETTE as P } from './palette.js';
 
 /** Atlas cells */
-export const FX = { BURST: 0, BURST2: 1, PUFF: 2, STAR: 3, STREAK: 4, DROP: 5, BONK: 8, POW: 9, WHAM: 10, YEET: 11, BLOCK: 12, PARRY: 13, SMACK: 14, NOPE: 15 };
+export const FX = { BURST: 0, BURST2: 1, PUFF: 2, STAR: 3, STREAK: 4, DROP: 5, OOPS: 6, SQUISH: 7, BONK: 8, POW: 9, WHAM: 10, YEET: 11, BLOCK: 12, PARRY: 13, SMACK: 14, NOPE: 15 };
 const N = 360;
 
 function atlas() {
@@ -26,6 +26,7 @@ function atlas() {
     let fs = 100; do { fs -= 2; g.font = `italic 900 ${fs}px Kanit, Impact, sans-serif`; } while (g.measureText(t).width > 208);
     g.strokeStyle = P.black; g.lineWidth = 26; g.strokeText(t, 4, 10); g.lineWidth = 20; g.strokeText(t, 0, 4); g.fillStyle = fill; g.fillText(t, 0, 4);
   });
+  word(6, 'OOPS!', P.yellow, P.orange); word(7, 'CRUNCH', '#fff', P.pink);
   word(8, 'BONK!', P.yellow, P.purple); word(9, 'POW!', '#fff', P.pink); word(10, 'WHAM!', P.yellow, P.orange); word(11, 'YEET!', '#fff', P.purple);
   word(12, 'BLOCK', '#fff', P.cyan); word(13, 'DENIED!', P.yellow, P.deepPurple); word(14, 'SMACK!', '#fff', P.purple); word(15, 'NOPE', P.yellow, P.pink);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;

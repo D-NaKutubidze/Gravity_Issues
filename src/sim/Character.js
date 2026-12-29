@@ -10,7 +10,7 @@ export const groups = (member, filter) => ((member << 16) | filter) >>> 0;
 /** Public combat states (what views, AI and snapshots see). */
 export const STATE = {
   IDLE: 'idle', WINDUP: 'windup', ACTIVE: 'active', RECOVERY: 'recovery',
-  STAGGERED: 'staggered', GRABBED: 'grabbed', THROWN: 'thrown',
+  STAGGERED: 'staggered', STUMBLING: 'stumbling', TEETERING: 'teetering', HANGING: 'hanging', GRABBED: 'grabbed', THROWN: 'thrown',
   FALLING: 'falling', RECOVERING: 'recovering', BLOCKING: 'blocking', DASHING: 'dashing',
   DEAD: 'dead', OUT: 'out',
 };
@@ -54,7 +54,7 @@ export class Character {
     this.lives = CONFIG.match.lives;
     this.balance = CONFIG.balance.max;
     this.stamina = CONFIG.stamina.max;
-    this.stats = { kos: 0, falls: 0, damage: 0, hits: 0, throws: 0 };
+    this.stats = { kos: 0, falls: 0, damage: 0, hits: 0, throws: 0, trips: 0, hangs: 0 };
     this.eliminatedAt = Infinity;
     this.cmd = makeCommand();
     this.prevButtons = 0;
@@ -107,17 +107,26 @@ export class Character {
     this.wasFalling = false;
     this.lastVy = 0;
     this.moveX = 0; this.moveZ = 0;
+    // --- accidents (MishapSystem)
+    this.stumble = 0; this.stumbleX = 0; this.stumbleZ = 0;
+    this.stumbleNext = 0;                 // starts when the stagger is over
+    this.tripCd = 0;
+    this.teeter = 0; this.teeterX = 0; this.teeterZ = 0;
+    this.hangX = 0; this.hangZ = 0;       // outward direction of the edge we hang from, 0/0 = not hanging
+    this.grip = 0; this.gripMax = 0; this.climb = 0; this.ledgeCd = 0;
+    this.flaps = 0;
   }
 
   get radiusSum() { return CONFIG.character.radius * 2; }
   get active() { return this.alive && this.respawnT <= 0; }
   get protected() { return this.protectT > 0; }
+  get hanging() { return this.hangX !== 0 || this.hangZ !== 0; }
   /** Can start a new action right now. */
   get free() {
     return this.active && this.stun <= 0 && this.tumble <= 0 && !this.attack && !this.heldBy
-      && this.dashT <= 0 && this.guardBreakT <= 0 && !this.fallEmitted;
+      && this.dashT <= 0 && this.guardBreakT <= 0 && !this.fallEmitted && this.stumble <= 0 && !this.hanging;
   }
-  get helpless() { return this.stun > 0 || this.tumble > 0 || !!this.heldBy || this.recoverT > 0.15; }
+  get helpless() { return this.hanging || this.stun > 0 || this.tumble > 0 || !!this.heldBy || this.recoverT > 0.15; }
   forward() { return { x: Math.sin(this.facing), z: Math.cos(this.facing) }; }
 
   spawn(x, y, z, facing) {
@@ -203,9 +212,19 @@ export class Character {
 
     if (this.stun > 0) {
       this.stun = Math.max(0, this.stun - dt);
-      if (this.stun === 0) this.immuneT = CONFIG.combat.staggerImmunity;
+      if (this.stun === 0) {
+        this.immuneT = CONFIG.combat.staggerImmunity;
+        if (this.stumbleNext > 0) sim.mishaps.stumble(this, this.stumbleNext, this.stumbleX, this.stumbleZ);
+        this.stumbleNext = 0;
+      }
     }
     if (this.tumble > 0) this._stepTumble(dt);
+
+    if (sim.mishaps.step(this, pressed, dt)) { // both hands are busy
+      this.sprinting = false; this.moveX = this.moveZ = 0;
+      this._stepOrientation(dt); this._stepResources(dt); this._deriveState();
+      return;
+    }
 
     // --- over the edge ----------------------------------------------------
     if (!this.fallEmitted && this.pos.y < ARENA.fallY) {
@@ -232,6 +251,8 @@ export class Character {
   _land() {
     const v = -this.lastVy;
     this.sim.emit('land', { id: this.id, speed: v, x: this.pos.x, z: this.pos.z });
+    const flat = Math.hypot(this.vel.x, this.vel.z);
+    if (v > 10 && flat > 3 && this.tumble <= 0 && !this.protected) this.sim.mishaps.stumble(this, 0.32, this.vel.x / flat, this.vel.z / flat);
     if (v > CONFIG.character.hardLandingSpeed && this.tumble <= 0) {
       this.stun = Math.max(this.stun, 0.16);
       this.attack = null;
@@ -256,6 +277,7 @@ export class Character {
     this.tumbleHits = new Set([source, this.id]);
     this.collider.setFriction(0.45);
     this.blocking = false;
+    this.stumble = 0; this.stumbleNext = 0; this.teeter = 0;
   }
 
   endTumble() {
@@ -264,7 +286,11 @@ export class Character {
     this.collider.setFriction(0);
     this.recoverT = this.grounded ? 0.38 : 0.2;
     this.immuneT = Math.max(this.immuneT, CONFIG.combat.staggerImmunity);
-    if (this.grounded) this.push(0, 2.4, 0); // little hop back onto the feet
+    if (this.grounded) {
+      this.push(0, 2.4, 0); // little hop back onto the feet, which may or may not be ready
+      const v = Math.hypot(this.vel.x, this.vel.z), S = CONFIG.mishap.stumble;
+      if (v > 1 && this.balance < S.balance) this.sim.mishaps.stumble(this, S.afterTumble, this.vel.x / v, this.vel.z / v);
+    }
     this.sim.emit('recover', { id: this.id });
   }
 
@@ -281,7 +307,7 @@ export class Character {
       this.dashT -= dt;
       this.sim.combat.dashContacts(this);
     }
-    if ((pressed & BTN.DASH) && this.dashCd <= 0 && !this.heldBy && !this.holding && this.stun <= 0 && this.tumble <= 0
+    if ((pressed & BTN.DASH) && this.dashCd <= 0 && !this.heldBy && !this.holding && this.stun <= 0 && this.tumble <= 0 && this.stumble <= 0
       && this.guardBreakT <= 0 && this.stamina >= CONFIG.stamina.dashCost && (!this.attack || this.attack.phase === 'recovery')) {
       let { mx, mz } = this.cmd;
       const l = Math.hypot(mx, mz);
@@ -314,7 +340,7 @@ export class Character {
       }
       return;
     }
-    const can = this.stun <= 0 && this.tumble <= 0 && !this.heldBy && !this.holding && !this.fallEmitted
+    const can = this.stun <= 0 && this.tumble <= 0 && this.stumble <= 0 && !this.heldBy && !this.holding && !this.fallEmitted
       && (!this.attack || this.attack.phase === 'recovery');
     if (this.jumpBufT > 0 && this.coyoteT > 0 && can) {
       this.jumpBufT = 0;
@@ -340,6 +366,11 @@ export class Character {
 
     const helpless = this.stun > 0 || this.tumble > 0 || this.heldBy || this.guardBreakT > 0;
     if (helpless) { mx = 0; mz = 0; }
+    const M = CONFIG.mishap;
+    if (this.stumble > 0 && !helpless) { // the legs have their own plans
+      const k = M.stumble.speed / C.maxSpeed * (0.45 + 0.55 * Math.min(1, this.stumble / 0.3)), c = M.stumble.control;
+      mx = this.stumbleX * k + mx * c; mz = this.stumbleZ * k + mz * c; speed = C.maxSpeed;
+    } else if (this.teeter > 0) speed *= M.teeter.control;
     this.moveX = mx; this.moveZ = mz;
 
     let tx = mx * speed, tz = mz * speed;
@@ -348,6 +379,11 @@ export class Character {
       const S = CONFIG.gravity.side;
       const drift = S.groundDrift * (this.blocking ? S.blockResist : 1);
       tx += grav.side.x * drift; tz += grav.side.z * drift;
+    }
+
+    if (this.teeter > 0 && this.grounded) {
+      const k = M.teeter.pull * Math.min(1, this.teeter / 0.7);
+      tx += this.teeterX * k; tz += this.teeterZ * k;
     }
 
     let accel;
@@ -366,7 +402,7 @@ export class Character {
     if (this.holding) this.holding.push(dx, 0, dz);
 
     // --- facing intent ----------------------------------------------------
-    if (!helpless && this.dashT <= 0) {
+    if (!helpless && this.dashT <= 0 && this.stumble <= 0) {
       let want = null;
       if (this.attack) want = this.attack.yaw;
       else if (this.blocking && this.cmd.aim !== null) want = this.cmd.aim;
@@ -387,6 +423,7 @@ export class Character {
     else if (this.heldBy) strength = 0.12;
     else if (this.fallEmitted) strength = 0.03;
     else if (this.stun > 0) strength = 0.3;
+    else if (this.stumble > 0 || this.teeter > 0.12) strength = 0.45;
     else if (this.recoverT > 0) strength = 0.55;
     if (strength === 0) return;
 
@@ -395,7 +432,13 @@ export class Character {
     let lx = (this.moveX * C.maxSpeed - this.vel.x) * 0.045 + this.vel.x * 0.022 - g.x * 0.16;
     let lz = (this.moveZ * C.maxSpeed - this.vel.z) * 0.045 + this.vel.z * 0.022 - g.z * 0.16;
     if (this.stun > 0) { lx = this.vel.x * 0.05; lz = this.vel.z * 0.05; }
-    const ll = Math.hypot(lx, lz), cap = this.stun > 0 ? 0.5 : C.leanAmount;
+    if (this.stumble > 0) { lx = this.vel.x * 0.11; lz = this.vel.z * 0.11; }
+    if (this.teeter > 0.12) { // over, back, over, back
+      const s = 0.12 + 0.3 * Math.sin(this.teeter * 13);
+      lx += this.teeterX * s; lz += this.teeterZ * s;
+    }
+    if (this.hanging) lx = lz = 0;
+    const ll = Math.hypot(lx, lz), cap = this.stun > 0 || this.stumble > 0 || this.teeter > 0.12 ? 0.5 : C.leanAmount;
     if (ll > cap) { lx *= cap / ll; lz *= cap / ll; }
     const ang = Math.min(ll, cap);
     let tilt = { x: 0, y: 0, z: 0, w: 1 };
@@ -436,14 +479,17 @@ export class Character {
 
   _deriveState() {
     let s = STATE.IDLE;
-    if (this.fallEmitted) s = STATE.FALLING;
+    if (this.hanging) s = STATE.HANGING;
+    else if (this.fallEmitted) s = STATE.FALLING;
     else if (this.heldBy) s = STATE.GRABBED;
     else if (this.tumble > 0) s = STATE.THROWN;
     else if (this.stun > 0 || this.guardBreakT > 0) s = STATE.STAGGERED;
+    else if (this.stumble > 0) s = STATE.STUMBLING;
     else if (this.attack) s = this.attack.phase;
     else if (this.recoverT > 0) s = STATE.RECOVERING;
     else if (this.dashT > 0) s = STATE.DASHING;
     else if (this.blocking) s = STATE.BLOCKING;
+    else if (this.teeter > 0.12) s = STATE.TEETERING;
     this.state = s;
   }
 

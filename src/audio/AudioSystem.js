@@ -90,7 +90,7 @@ export class AudioSystem {
     if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
     const pan = (o.x ?? 0) / 14, id = o.id;
     switch (name) {
-      case 'whoosh': this._noise({ f0: 700, f1: 2400, q: 1.4, d: 0.09, g: 0.12, a: 0.03, pan }); break;
+      case 'whoosh': this._noise({ f0: 700, f1: 2400, q: 1.4, d: 0.09, g: 0.22, a: 0.03, pan }); break;
       case 'heavyWindup': this._noise({ f0: 220, f1: 900, q: 2, d: 0.28, g: 0.1, a: 0.1, pan }); this._tone({ type: 'triangle', f0: 120, f1: 260, d: 0.3, g: 0.08, a: 0.05, pan }); break;
       case 'heavySwing': this._noise({ f0: 1500, f1: 260, q: 0.9, d: 0.2, g: 0.3, a: 0.02, pan }); break;
       case 'light':
@@ -108,7 +108,7 @@ export class AudioSystem {
       case 'land': { const p = Math.min(1, (o.power ?? 5) / 14); this._noise({ type: 'lowpass', f0: 420 + p * 500, f1: 90, d: 0.09 + p * 0.1, g: 0.18 + p * 0.5, pan }); this._tone({ f0: 120, f1: 48, d: 0.1 + p * 0.12, g: 0.16 + p * 0.5, pan }); break; }
       case 'dash': this._noise({ f0: 500, f1: 3200, q: 1.1, d: 0.16, g: 0.3, a: 0.02, pan }); this._tone({ type: 'triangle', f0: 180, f1: 420, d: 0.12, g: 0.1, pan }); break;
       case 'grab': this._noise({ f0: 1300, f1: 700, q: 3, d: 0.05, g: 0.35, pan }); this._tone({ type: 'triangle', f0: 300, f1: 460, d: 0.09, g: 0.25, pan }); this._voice(id, { f0: 300, f1: 460, d: 0.16, g: 0.26, at: 0.05, pan }); break;
-      case 'struggle': this._voice(id, { f0: rnd(330, 420), f1: rnd(280, 440), d: 0.07, g: 0.17, pan }); break;
+      case 'struggle': this._voice(id, { f0: rnd(330, 420), f1: rnd(280, 440), d: 0.07, g: 0.27, pan }); break;
       case 'throw': this._noise({ f0: 380, f1: 2600, q: 0.9, d: 0.26, g: 0.42, a: 0.04, pan }); this._tone({ f0: 160, f1: 620, d: 0.24, g: 0.22, a: 0.02, pan }); break;
       case 'fall': // slide whistle + scream, the classics
         this._tone({ f0: 1500 * (0.8 + (VOICE[id] ?? 1) * 0.2), f1: 260, d: 1.05, g: 0.13, a: 0.03, vib: 24, vibF: 9, pan }); this._voice(id, { f0: 460, f1: 170, d: 0.95, g: 0.3, vib: 22, pan }); break;
@@ -129,6 +129,13 @@ export class AudioSystem {
       case 'defeat': [[392, 0], [370, 0.24], [349, 0.48], [330, 0.72]].forEach(([f, t], i) => this._tone({ type: 'sawtooth', f0: f, f1: f * 0.96, d: i === 3 ? 0.8 : 0.22, g: 0.16, a: 0.02, at: t, lp: 900, vib: i === 3 ? 9 : 0, vibF: 6 })); break;
       case 'hover': this._tone({ type: 'triangle', f0: 520, f1: 600, d: 0.035, g: 0.1 }); break;
       case 'click': this._tone({ f0: 300, f1: 760, d: 0.07, g: 0.32 }); this._noise({ f0: 2400, q: 2, d: 0.03, g: 0.2 }); break;
+      case 'wobble': for (const t of [0, 0.09, 0.18]) this._tone({ type: 'triangle', f0: 300 + t * 500, f1: 420 + t * 500, d: 0.09, g: 0.16, at: t, pan }); this._voice(id, { f0: 300, f1: 390, d: 0.26, g: 0.18, vib: 40, pan }); break;
+      case 'trip': this._tone({ f0: 340, f1: 1250, d: 0.16, g: 0.2, a: 0.01, pan }); this._noise({ f0: 700, f1: 260, q: 3, d: 0.08, g: 0.45, pan }); this._voice(id, { f0: 420, f1: 250, d: 0.3, g: 0.3, at: 0.06, vib: 26, pan }); break;
+      case 'flap': for (const t of [0, 0.05, 0.1]) this._noise({ f0: 480, f1: 1300, q: 1.2, d: 0.045, g: 0.3, at: t, pan }); break;
+      case 'hang': this._noise({ f0: 2600, f1: 1500, q: 7, d: 0.16, g: 0.4, pan }); this._tone({ type: 'triangle', f0: 760, f1: 540, d: 0.16, g: 0.2, vib: 60, vibF: 24, pan }); this._voice(id, { f0: 360, f1: 460, d: 0.24, g: 0.26, at: 0.05, pan }); break;
+      case 'climb': this._voice(id, { f0: 170, f1: 330, d: 0.42, g: 0.3, vib: 12, pan }); this._noise({ f0: 500, f1: 900, q: 2, d: 0.3, g: 0.14, a: 0.05, pan }); break;
+      case 'slip': [0, 0.07, 0.14, 0.2].forEach((t, i) => this._tone({ type: 'square', f0: 900 - i * 130, f1: 820 - i * 130, d: 0.045, g: 0.1, at: t, lp: 2400, pan })); this._voice(id, { f0: 520, f1: 480, d: 0.2, g: 0.2, at: 0.2, pan }); break;
+      case 'stomp': this._noise({ type: 'lowpass', f0: 1500, f1: 160, d: 0.1, g: 0.7, pan }); for (const t of [0.01, 0.035, 0.065]) this._noise({ f0: 1900 - t * 9000, q: 6, d: 0.03, g: 0.4, at: t, pan }); break;
       case 'prop': this._noise({ f0: 1100, f1: 500, q: 4, d: 0.09, g: 0.36, pan }); this._tone({ type: 'triangle', f0: rnd(300, 420), f1: 190, d: 0.12, g: 0.22, pan }); break;
     }
   }

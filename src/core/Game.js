@@ -170,7 +170,7 @@ export class Game {
 
   _toResults() {
     const { sim, me, players } = this.match;
-    const rows = sim.ranking().map((c) => ({ id: c.rosterId, name: players[c.id].name, me: c.id === me, lives: Math.max(0, c.lives), kos: c.stats.kos, falls: c.stats.falls, damage: Math.round(c.stats.damage), throws: c.stats.throws }));
+    const rows = sim.ranking().map((c) => ({ id: c.rosterId, name: players[c.id].name, me: c.id === me, lives: Math.max(0, c.lives), kos: c.stats.kos, falls: c.stats.falls, damage: Math.round(c.stats.damage), throws: c.stats.throws, trips: c.stats.trips, hangs: c.stats.hangs }));
     this._leave(); this.state = 'results'; this._setScene(new ResultsScene(this, rows.map((r) => r.id)), true); this.ui.show('results'); this.ui.results(rows);
   }
 

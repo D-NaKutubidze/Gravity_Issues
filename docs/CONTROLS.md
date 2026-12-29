@@ -7,8 +7,11 @@
 | Light punch | Left mouse or J | Three in a row ends in a launcher |
 | Heavy punch | Right mouse or K | 0.35 s windup, long recovery on a miss |
 | Grab / throw | E, then E again | Direction comes from movement, else the mouse, else facing. Punch buttons also throw |
-| Dash / sprint | SHIFT | Hold after the dash to sprint at 9 m/s (drains stamina). Works once per cooldown in the air |
+| Dash / sprint | SHIFT | Hold after the dash to sprint at 9 m/s (drains stamina, and sprinting feet trip over things). Works once per cooldown in the air |
 | Block | Q (hold) | Within 0.3 s of the hit it is a perfect block and stuns the attacker. Grabs beat it |
+| Hang on | Automatic | Slow falls end at the edge. SPACE climbs up, movement keys shimmy along. The grip lasts 1.5 to 3.4 s, depending on balance |
+| Shake somebody off | Punch next to their hands | A light punch costs grip, a heavy one ends it. Counts as your knockout |
+| Flap | SPACE while over the void | Three tiny lifts per fall |
 | Escape a grab | Mash any action | Harder at low balance |
 | Pause | ESC | Also pauses when the window loses focus. Online it opens the menu, but the match goes on |
 | Skip intro | SPACE or ENTER | Offline only |

@@ -12,6 +12,11 @@ const card = (id) => ROSTER.find((r) => r.id === id);
  * What is left of a player after a knockout. The simulation is done with them
  * nine metres down; for the eye they keep falling until they reach the street.
  */
+const UP = new THREE.Vector3(0, 1, 0);
+const ACTS = ['swim', 'bird', 'wave', 'pray', 'run', 'starfish'];
+/** Lying in the air: face up to the audience, or face down like a proper swimmer. */
+const FACE_UP = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2 + 0.25, 0, 0)), FACE_DOWN = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1, 0)));
+
 class Plunge {
   constructor(c, view) {
     const v = view.lastVel, a = Math.random() * 6.28;
@@ -19,14 +24,18 @@ class Plunge {
     this.pos = { x: c.pos.x, y: c.pos.y, z: c.pos.z }; this.vel = { x: v.x * 0.55, y: Math.min(v.y, -11), z: v.z * 0.55 };
     this.q = new THREE.Quaternion(c.rot.x, c.rot.y, c.rot.z, c.rot.w); this.spin = new THREE.Quaternion(); this.axis = new THREE.Vector3(Math.cos(a), 0.35, Math.sin(a)).normalize();
     for (const [k, value] of Object.entries({ pos: this.pos, prevPos: this.pos, rot: this.q, prevRot: this.q, vel: this.vel, active: true, state: STATE.FALLING, attack: null })) Object.defineProperty(this.ghost, k, { value });
-    this.t = 0;
+    this.t = 0; this.act = ACTS[Math.floor(Math.random() * ACTS.length)]; this.roll = (Math.random() - 0.5) * 1.4;
   }
   /** False once it has arrived. */
   step(dt) {
     this.t += dt; this.vel.y -= 26 * dt;
     const drag = Math.exp(-1.3 * dt); this.vel.x *= drag; this.vel.z *= drag; // straight down the street, not into the neighbours
     for (const k of ['x', 'y', 'z']) this.pos[k] += this.vel[k] * dt;
-    this.q.premultiply(this.spin.setFromAxisAngle(this.axis, dt * 5.2));
+    if (this.act === 'starfish') this.q.premultiply(this.spin.setFromAxisAngle(this.axis, dt * 5.2));
+    else { // turns to the camera for the big exit
+      this.spin.setFromAxisAngle(UP, this.roll + Math.sin(this.t * 2.6) * 0.35).multiply(this.act === 'swim' ? FACE_DOWN : FACE_UP);
+      this.q.slerp(this.spin, 1 - Math.exp(-dt * 6));
+    }
     return this.pos.y > GROUND + 1;
   }
 }
@@ -57,7 +66,7 @@ class MatchBase {
       fx.sprite(FX.BURST2, x, GROUND + 2, z, { size: 6, life: 0.4, pop: 1 }); this.g.audio.play('land', { x: Math.max(-9, Math.min(9, x)), power: 5 });
       return;
     }
-    v.root.visible = true; v.update(p.ghost, 1, dt, this.time, null);
+    v.root.visible = true; v.act = p.act; v.update(p.ghost, 1, dt, this.time, null);
     if (Math.random() < dt * 40) fx.streak(p.pos.x, p.pos.y + 1.5, p.pos.z, 0, 22, 0, Math.random() < 0.5 ? '#FFF5E5' : '#100B16');
   }
 
@@ -69,10 +78,15 @@ class MatchBase {
     C.forEach((c, i) => {
       const v = this.views[i];
       v.root.visible = c.active;
-      if (c.active) this.plunges[i] = null; else { if (this.plunges[i]) this._plunge(i, v, dt); return; }
+      v.gravity = this.sim.gravity.vector;
+      if (c.active) { this.plunges[i] = null; v.act = null; } else { if (this.plunges[i]) this._plunge(i, v, dt); return; }
       c.warned = warn;
       if (this.sim.phase === 'over') v.emote = won && c.id === won.id && c.grounded ? 'victory' : null;
       v.update(c, a, dt, this.time, C);
+      if (c.state === STATE.STAGGERED || c.state === STATE.RECOVERING || (c.balance < 12 && c.grounded)) for (let k = 0; k < 3; k++) { // little stars, traditional
+        const w = this.time * 7 + k * 2.09 + i; stage.fx.sprite(FX.STAR, v.pos.x + Math.cos(w) * 0.52, v.pos.y + 1.02 + Math.sin(w * 2) * 0.05, v.pos.z + Math.sin(w) * 0.52, { size: 0.21, life: Math.max(0.03, dt * 1.6), rot: w * 1.3 });
+      }
+      if (puff && (c.state === STATE.HANGING || c.state === STATE.TEETERING) && Math.random() < 0.55) stage.fx.sprite(FX.DROP, v.pos.x + (Math.random() - 0.5) * 0.7, v.pos.y + 0.75, v.pos.z + (Math.random() - 0.5) * 0.7, { size: 0.15, life: 0.5, vx: (Math.random() - 0.5) * 3, vy: 2.5, vz: (Math.random() - 0.5) * 3, g: 0.6, color: '#8fe9ff', rot: 0 });
       if (puff) {
         const sp = Math.hypot(c.vel.x, c.vel.y, c.vel.z);
         if (sp > 6 && (c.state === STATE.THROWN || c.state === STATE.FALLING || c.state === STATE.DASHING)) stage.fx.streak(c.pos.x, c.pos.y, c.pos.z, c.vel.x, c.vel.y, c.vel.z, Math.random() < 0.5 ? '#100B16' : '#FFF5E5');

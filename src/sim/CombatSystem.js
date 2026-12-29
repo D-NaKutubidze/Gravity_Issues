@@ -45,7 +45,7 @@ export class CombatSystem {
       if (o === c || !o.active || o.fallEmitted || o.heldBy) continue;
       const dx = o.pos.x - c.pos.x, dz = o.pos.z - c.pos.z;
       const d = Math.hypot(dx, dz);
-      if (d > range || Math.abs(o.pos.y - c.pos.y) > 1.6) continue;
+      if (d > range || Math.abs(o.pos.y - c.pos.y) > (o.hanging ? 2.4 : 1.6)) continue;
       const off = Math.abs(wrapAngle(yawOf(dx, dz) - want));
       const limit = d < 1.3 ? CONFIG.combat.assistAngle * 1.35 : CONFIG.combat.assistAngle;
       if (off > limit) continue;
@@ -100,7 +100,12 @@ export class CombatSystem {
     if (a.phase === 'active') {
       if (a.type === 'grab') this._tryGrab(c, a);
       else this._sweep(c, a);
-      if (c.attack === a && a.t <= 0) { a.phase = 'recovery'; a.t = a.spec.recovery * (a.landed && a.type === 'heavy' ? 0.7 : 1); }
+      if (c.attack === a && a.t <= 0) {
+        a.phase = 'recovery'; a.t = a.spec.recovery * (a.landed && a.type === 'heavy' ? 0.7 : 1);
+        if (a.type === 'heavy' && !a.landed && c.grounded) { // all that swing has to go somewhere
+          const k = CONFIG.mishap.stumble.whiffStep; c.push(Math.sin(a.yaw) * k, 0, Math.cos(a.yaw) * k);
+        }
+      }
     } else if (a.phase === 'recovery' && a.t <= 0) {
       c.attack = null;
       if (a.type === 'light') c.comboT = a.combo === 3 ? 0 : CONFIG.combat.comboWindow;
@@ -126,7 +131,9 @@ export class CombatSystem {
       return true;
     }, undefined, HIT_GROUPS, undefined, c.body);
 
+    this.sim.mishaps.stomp(c, a, at, s.radius);
     for (const ent of found) {
+      if (a.hits.has(ent)) continue;
       a.hits.add(ent); // once per target per swing
       if (ent.isProp) { this._hitProp(c, ent, fx, fz, s); continue; }
       if (!ent.active || ent.fallEmitted) continue;
@@ -160,6 +167,7 @@ export class CombatSystem {
    */
   applyHit(src, tgt, h) {
     if (tgt.protected || !tgt.active) { this.sim.emit('immune', { id: tgt.id }); return false; }
+    if (tgt.hanging) this.sim.mishaps.drop(tgt, 'hit', src ? src.id : null);
     const C = CONFIG.combat, B = CONFIG.balance;
     const grav = this.sim.gravity;
     const strong = h.kind === 'heavy' || h.kind === 'finisher' || h.kind === 'throw' || h.kind === 'body';
@@ -222,6 +230,12 @@ export class CombatSystem {
         tgt.startTumble(0.45 + time * 0.6, src ? src.id : null);
       } else {
         tgt.stun = Math.max(tgt.stun, time);
+        const S = CONFIG.mishap.stumble;
+        const solid = strong || h.kind === 'dash';
+        if (power > S.power * (solid ? 1 : 0.85) && tgt.balance < (solid ? S.balance : S.lightBalance)) { // the feet take a moment to catch up
+          tgt.stumbleNext = (S.time + S.lowBalanceTime * (1 - tgt.balance / B.max)) * (solid ? 1 : 0.7);
+          tgt.stumbleX = h.dx; tgt.stumbleZ = h.dz;
+        }
         const w = 2 + power * 0.7;
         tgt.spin(h.dz * w, (this.sim.rng.next() - 0.5) * 3, -h.dx * w);
       }
@@ -239,7 +253,7 @@ export class CombatSystem {
     const G = CONFIG.grab;
     let best = null, bd = G.range;
     for (const o of this.sim.characters) {
-      if (o === c || !o.active || o.protected || o.heldBy || o.holding || o.grabImmuneT > 0 || o.fallEmitted) continue;
+      if (o === c || !o.active || o.protected || o.heldBy || o.holding || o.grabImmuneT > 0 || o.fallEmitted || o.hanging) continue;
       const dx = o.pos.x - c.pos.x, dz = o.pos.z - c.pos.z, d = Math.hypot(dx, dz);
       if (d > bd || Math.abs(o.pos.y - c.pos.y) > 0.9) continue;
       if (Math.abs(wrapAngle(yawOf(dx, dz) - c.facing)) > G.angle) continue;
@@ -369,7 +383,7 @@ export class CombatSystem {
       const v = Math.hypot(t.vel.x, t.vel.z);
       if (v < 4.5) continue;
       for (const o of this.sim.characters) {
-        if (o === t || !o.active || t.tumbleHits.has(o.id) || o.tumble > 0 || o.heldBy) continue;
+        if (o === t || !o.active || t.tumbleHits.has(o.id) || o.tumble > 0 || o.heldBy || o.hanging) continue;
         const dx = o.pos.x - t.pos.x, dy = o.pos.y - t.pos.y, dz = o.pos.z - t.pos.z;
         if (Math.hypot(dx, dy, dz) > 1.12) continue;
         t.tumbleHits.add(o.id);

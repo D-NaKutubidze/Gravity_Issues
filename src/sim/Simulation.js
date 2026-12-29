@@ -4,6 +4,7 @@ import { ARENA, PROP_SPECS } from './arenaLayout.js';
 import { Character, groups, GROUP_CHAR, GROUP_PROP, GROUP_WORLD } from './Character.js';
 import { CombatSystem } from './CombatSystem.js';
 import { GravityDirector } from './GravityDirector.js';
+import { MishapSystem } from './MishapSystem.js';
 import { NULL_COMMAND, sanitizeCommand } from './command.js';
 import { createRng } from './rng.js';
 import { yawOf } from './math.js';
@@ -30,6 +31,7 @@ export class Simulation {
     this.colliderMap = new Map();
     this._buildArena();
     this.combat = new CombatSystem(this);
+    this.mishaps = new MishapSystem(this);
     this.gravity = new GravityDirector(this);
     this.characters = roster.map((r, i) => {
       const c = new Character(this, i, r);

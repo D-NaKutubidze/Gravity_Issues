@@ -59,8 +59,9 @@ const NUMBERS = [
   'facing', 'balance', 'stamina', 'airTime', 'coyoteT', 'jumpBufT', 'jumpWindT', 'noGroundT', 'stun', 'tumble', 'tumbleAge', 'recoverT',
   'immuneT', 'grabImmuneT', 'attackCd', 'comboT', 'queuedLight', 'holdT', 'holdAge', 'blockT', 'guardBreakT', 'dashT', 'dashCd', 'balanceT',
   'staminaT', 'lastHitT', 'lastVy', 'respawnT', 'protectT', 'moveX', 'moveZ',
+  'stumble', 'stumbleX', 'stumbleZ', 'stumbleNext', 'tripCd', 'teeter', 'teeterX', 'teeterZ', 'hangX', 'hangZ', 'grip', 'gripMax', 'climb', 'ledgeCd', 'flaps',
 ];
-const COUNTS = ['kos', 'falls', 'hits', 'throws'];
+const COUNTS = ['kos', 'falls', 'hits', 'throws', 'trips', 'hangs'];
 const vec = { x: 0, y: 0, z: 0 }, quat = { x: 0, y: 0, z: 0, w: 1 };
 
 function syncCharacter(io, sim, c, links) {
@@ -152,7 +153,7 @@ export function syncState(io, sim) {
   sim.combat.relink(links);
   for (const c of sim.characters) {
     c.collider.setFriction(c.tumble > 0 ? 0.45 : 0);
-    c.body.setGravityScale(c.heldBy ? 0.15 : 1, true);
+    c.body.setGravityScale(c.hanging ? 0 : c.heldBy ? 0.15 : 1, true);
     c.readBody(); Object.assign(c.prevPos, c.pos); Object.assign(c.prevRot, c.rot);
   }
   for (const p of sim.props) { sim.readProp(p); Object.assign(p.prevPos, p.pos); Object.assign(p.prevRot, p.rot); }
