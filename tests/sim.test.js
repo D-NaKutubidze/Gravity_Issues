@@ -148,11 +148,11 @@ test('schedule: low gravity after 8-10 s with a 3 s warning, then 12-18 s apart 
     s.emit = (type, d) => { if (type === 'gravityWarn') W.push([g.clock, d.time]); if (type === 'gravityStart') St.push([g.clock, d.kind, d.duration]); };
     s.combat.pulse = () => {};
     for (let i = 0; i < 60 * 130; i++) g.step(1 / 60);
-    firsts.push(St[0][0]); second.add(St[1][1]); assert.equal(St[0][1], 'low'); assert.deepEqual(new Set(St.slice(0, 4).map((x) => x[1])).size, 4, 'all four kinds in the first round');
-    St.forEach(([t, k, d], i) => { const warn = i ? 2.5 : 3; assert.ok(Math.abs(t - W[i][0] - warn) < 0.1 && W[i][1] === warn, `warning ${t - W[i][0]}`); if (i) { const gap = t - St[i - 1][0]; assert.ok(gap > 11.9 && gap < 18.2, `gap ${gap}`); assert.notEqual(k, St[i - 1][1]); } if (k !== 'pulse') assert.ok(d >= 6 && d <= 10); });
+    firsts.push(St[0][0]); second.add(St[1][1]); assert.equal(St[0][1], 'low'); assert.deepEqual(new Set(St.slice(0, 5).map((x) => x[1])).size, 5, 'all five kinds in the first round');
+    St.forEach(([t, k, d], i) => { const warn = k === 'flip' ? 1.4 : i ? 2.5 : 3; assert.ok(Math.abs(t - W[i][0] - warn) < 0.1 && W[i][1] === warn, `warning ${t - W[i][0]}`); if (i) { const gap = t - St[i - 1][0]; assert.ok(gap > 10.8 && gap < 18.2, `gap ${gap}`); assert.notEqual(k, St[i - 1][1]); } if (k === 'flip') assert.ok(d >= 2.6 && d <= 3.4); else if (k !== 'pulse') assert.ok(d >= 6 && d <= 10); });
     s.dispose();
   }
-  assert.ok(firsts.every((t) => t > 7.9 && t < 10.1) && Math.max(...firsts) - Math.min(...firsts) > 1, 'varies within the window'); assert.equal(second.size, 3, 'and only the opener is fixed');
+  assert.ok(firsts.every((t) => t > 7.9 && t < 10.1) && Math.max(...firsts) - Math.min(...firsts) > 1, 'varies within the window'); assert.equal(second.size, 4, 'and only the opener is fixed');
 });
 
 test('falling: life lost, attacker credited, respawn after 2 s with 1.5 s protection', () => {
@@ -203,7 +203,7 @@ test('teetering: standing on the brink tips over after a moment, stepping back s
 const hanging = (balance = 100) => { const s = fight([[9.55, 0, -Math.PI / 2]]), c = s.characters[0]; c.spawn(9.55, 0.3, 0, -Math.PI / 2); c.balance = balance; c.stats.hangs = 0; const log = run(s, 30); assert.equal(c.state, 'hanging'); assert.ok(log.some((e) => e.type === 'hang')); return [s, c]; };
 test('ledge: slow falls end at the fingertips, SPACE climbs back, tired hands let go', () => {
   let [s, c] = hanging(); run(s, 60); assert.ok(Math.abs(c.pos.y + 0.98) < 0.03 && Math.abs(c.pos.x - 9.48) < 0.03, 'hangs still'); assert.ok(!c.fallEmitted);
-  let log = run(s, 70, tap(BTN.JUMP)); assert.ok(log.some((e) => e.type === 'climbed')); assert.ok(c.grounded && c.pos.x < 9 && c.pos.y > 0.7, 'back on the roof'); assert.equal(c.stats.hangs, 1); s.dispose();
+  let log = run(s, 85, tap(BTN.JUMP)); assert.ok(log.some((e) => e.type === 'climbed')); assert.ok(c.grounded && c.pos.x < 9 && c.pos.y > 0.7, 'back on the roof'); assert.equal(c.stats.hangs, 1); s.dispose();
   const time = (b) => { const [q, d] = hanging(b); let t = 0; while (d.state === 'hanging' && t < 600) { run(q, 1); t++; } const l = run(q, 120); assert.ok(l.some((e) => e.type === 'ko')); assert.ok(!l.some((e) => e.type === 'hang'), 'no second chance on the way down'); q.dispose(); return t / 60; };
   const fresh = time(100), tired = time(0); assert.ok(fresh > 2.4 && fresh < 3.6 && tired < fresh * 0.55, `${fresh} s, ${tired} s`);
   [s, c] = hanging(); const z = c.pos.z; run(s, 60, () => [cmd({ mz: 1 })]); assert.ok(c.pos.z > z + 0.8 && c.state === 'hanging', 'hand over hand'); s.dispose();

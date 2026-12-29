@@ -10,11 +10,12 @@ export const groups = (member, filter) => ((member << 16) | filter) >>> 0;
 /** Public combat states (what views, AI and snapshots see). */
 export const STATE = {
   IDLE: 'idle', WINDUP: 'windup', ACTIVE: 'active', RECOVERY: 'recovery',
-  STAGGERED: 'staggered', STUMBLING: 'stumbling', TEETERING: 'teetering', HANGING: 'hanging', GRABBED: 'grabbed', THROWN: 'thrown',
+  STAGGERED: 'staggered', STUMBLING: 'stumbling', TEETERING: 'teetering', HANGING: 'hanging', RESCUING: 'rescuing', GRABBED: 'grabbed', THROWN: 'thrown',
   FALLING: 'falling', RECOVERING: 'recovering', BLOCKING: 'blocking', DASHING: 'dashing',
   DEAD: 'dead', OUT: 'out',
 };
 
+const SOLID = groups(GROUP_CHAR, GROUP_WORLD | GROUP_CHAR | GROUP_PROP), PASSING = groups(GROUP_CHAR, GROUP_WORLD | GROUP_PROP);
 const RAYS = [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]];
 
 /**
@@ -41,7 +42,7 @@ export class Character {
       RAPIER.ColliderDesc.capsule(this.halfHeight, c.radius).setMass(c.mass)
         .setFriction(0).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
         .setRestitution(0.18)
-        .setCollisionGroups(groups(GROUP_CHAR, GROUP_WORLD | GROUP_CHAR | GROUP_PROP)),
+        .setCollisionGroups(SOLID),
       this.body);
     this.ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
 
@@ -54,7 +55,7 @@ export class Character {
     this.lives = CONFIG.match.lives;
     this.balance = CONFIG.balance.max;
     this.stamina = CONFIG.stamina.max;
-    this.stats = { kos: 0, falls: 0, damage: 0, hits: 0, throws: 0, trips: 0, hangs: 0 };
+    this.stats = { kos: 0, falls: 0, damage: 0, hits: 0, throws: 0, trips: 0, hangs: 0, saves: 0, moments: 0 };
     this.eliminatedAt = Infinity;
     this.cmd = makeCommand();
     this.prevButtons = 0;
@@ -114,6 +115,11 @@ export class Character {
     this.teeter = 0; this.teeterX = 0; this.teeterZ = 0;
     this.hangX = 0; this.hangZ = 0;       // outward direction of the edge we hang from, 0/0 = not hanging
     this.grip = 0; this.gripMax = 0; this.climb = 0; this.ledgeCd = 0;
+    this.hands = 2; this.handT = 0;       // holding on with one hand until the other finds the edge again
+    this.reachT = 0; this.reached = 0;    // arm stretched out for the edge, once per fall
+    this.rescue = -1; this.savior = -1;   // id of whoever we are pulling up / who is pulling us up
+    this.pullT = 0; this.strain = 0; this.yanks = 0;
+    this.ghostT = 0;                      // passes through other toys, for a moment
     this.flaps = 0;
   }
 
@@ -124,7 +130,7 @@ export class Character {
   /** Can start a new action right now. */
   get free() {
     return this.active && this.stun <= 0 && this.tumble <= 0 && !this.attack && !this.heldBy
-      && this.dashT <= 0 && this.guardBreakT <= 0 && !this.fallEmitted && this.stumble <= 0 && !this.hanging;
+      && this.dashT <= 0 && this.guardBreakT <= 0 && !this.fallEmitted && this.stumble <= 0 && !this.hanging && this.rescue < 0;
   }
   get helpless() { return this.hanging || this.stun > 0 || this.tumble > 0 || !!this.heldBy || this.recoverT > 0.15; }
   forward() { return { x: Math.sin(this.facing), z: Math.cos(this.facing) }; }
@@ -141,11 +147,15 @@ export class Character {
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.body.setGravityScale(1, true);
-    this.collider.setFriction(0);
+    this.collider.setFriction(0); this.syncGroups();
     this.readBody();
     Object.assign(this.prevPos, this.pos);
     Object.assign(this.prevRot, this.rot);
   }
+
+  /** Tumbling over somebody instead of getting stuck on them. */
+  ghost(t) { this.ghostT = t; this.syncGroups(); }
+  syncGroups() { this.collider.setCollisionGroups(this.ghostT > 0 ? PASSING : SOLID); }
 
   disable() { this.body.setEnabled(false); }
 
@@ -166,7 +176,7 @@ export class Character {
   spin(x, y, z) { this.body.setAngvel({ x, y, z }, true); }
 
   _probeGround() {
-    if (this.noGroundT > 0) return false;
+    if (this.noGroundT > 0 || this.sim.gravity.rising) return false; // no floor to stand on while up is down
     const reach = this.halfHeight + CONFIG.character.radius + 0.09;
     const p = this.pos;
     const up = 1 - 2 * (this.rot.x * this.rot.x + this.rot.z * this.rot.z);
@@ -194,6 +204,7 @@ export class Character {
     const dec = (k) => { if (this[k] > 0) this[k] = Math.max(0, this[k] - dt); };
     dec('protectT'); dec('noGroundT'); dec('immuneT'); dec('grabImmuneT'); dec('attackCd');
     dec('comboT'); dec('dashCd'); dec('jumpBufT'); dec('recoverT'); dec('guardBreakT'); dec('lastHitT');
+    if (this.ghostT > 0) { dec('ghostT'); if (this.ghostT === 0) this.syncGroups(); }
     if (this.comboT <= 0 && !this.attack) this.combo = 0;
     if (this.lastHitT <= 0) this.lastHitBy = null;
 
@@ -227,6 +238,7 @@ export class Character {
     }
 
     // --- over the edge ----------------------------------------------------
+    if (this.fallEmitted && sim.gravity.rising && this.pos.y > ARENA.fallY) { this.fallEmitted = false; sim.emit('lifted', { id: this.id }); }
     if (!this.fallEmitted && this.pos.y < ARENA.fallY) {
       this.fallEmitted = true;
       this.attack = null;
@@ -239,7 +251,7 @@ export class Character {
     if (pressed & BTN.JUMP) this.jumpBufT = C.jumpBuffer;
     if (this.heldBy) sim.combat.struggle(this, pressed);
     this._stepBlock(held, dt);
-    sim.combat.stepActions(this, pressed, held, dt);
+    sim.combat.stepActions(this, this.reachT > 0 ? pressed & ~BTN.GRAB : pressed, held, dt);
     this._stepDash(pressed, dt);
     this._stepJump(dt);
     this._stepMove(held, dt);
@@ -398,6 +410,7 @@ export class Character {
     const l = Math.hypot(dx, dz), max = accel * dt;
     if (l > max) { dx *= max / l; dz *= max / l; }
     if (accel > 0) this.push(dx, 0, dz);
+    if (grav.rising && this.vel.y > CONFIG.gravity.flip.rise) this.push(0, CONFIG.gravity.flip.rise - this.vel.y, 0); // floating, not taking off
     // Carry the passenger along so holding someone does not stall the holder.
     if (this.holding) this.holding.push(dx, 0, dz);
 
@@ -480,6 +493,7 @@ export class Character {
   _deriveState() {
     let s = STATE.IDLE;
     if (this.hanging) s = STATE.HANGING;
+    else if (this.rescue >= 0) s = STATE.RESCUING;
     else if (this.fallEmitted) s = STATE.FALLING;
     else if (this.heldBy) s = STATE.GRABBED;
     else if (this.tumble > 0) s = STATE.THROWN;
@@ -493,5 +507,5 @@ export class Character {
     this.state = s;
   }
 
-  get edge() { return edgeDistance(this.pos.x, this.pos.z); }
+  get edge() { return edgeDistance(this.pos.x, this.pos.z, this.sim.roof); }
 }

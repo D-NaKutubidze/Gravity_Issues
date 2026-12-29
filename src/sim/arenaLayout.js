@@ -2,6 +2,9 @@
 export const ARENA = {
   halfX: 9,
   halfZ: 7,
+  /** One slab of concrete. Strips of them break off towards the end of a match, see RoofSystem. */
+  slabX: 3,
+  slabZ: 2.8,
   fallY: -0.7,
   killY: -9,
 
@@ -40,20 +43,23 @@ export const PROP_SPECS = {
   barrel: { mass: 7,  radius: 0.3, half: 0.42 },
 };
 
+/** The roof before anything breaks off. A RoofSystem can stand in for it everywhere below. */
+export const WHOLE_ROOF = { x0: -ARENA.halfX, x1: ARENA.halfX, z0: -ARENA.halfZ, z1: ARENA.halfZ };
+
 /** Signed distance to the nearest roof edge (negative = outside). */
-export function edgeDistance(x, z) {
-  return Math.min(ARENA.halfX - Math.abs(x), ARENA.halfZ - Math.abs(z));
+export function edgeDistance(x, z, r = WHOLE_ROOF) {
+  return Math.min(r.x1 - x, x - r.x0, r.z1 - z, z - r.z0);
 }
 
 /** Nearest edge as an outward unit direction, its distance and whether a kerb covers it. */
-export function nearestEdge(x, z) {
+export function nearestEdge(x, z, r = WHOLE_ROOF) {
   const c = [
-    { d: ARENA.halfX - x, nx: 1, nz: 0 }, { d: ARENA.halfX + x, nx: -1, nz: 0 },
-    { d: ARENA.halfZ - z, nx: 0, nz: 1 }, { d: ARENA.halfZ + z, nx: 0, nz: -1 },
+    { d: r.x1 - x, nx: 1, nz: 0 }, { d: x - r.x0, nx: -1, nz: 0 },
+    { d: r.z1 - z, nx: 0, nz: 1 }, { d: z - r.z0, nx: 0, nz: -1 },
   ];
   let best = null;
   for (const e of c) {
-    const ex = e.nx ? e.nx * ARENA.halfX : x, ez = e.nz ? e.nz * ARENA.halfZ : z;
+    const ex = e.nx ? (e.nx > 0 ? r.x1 : r.x0) : x, ez = e.nz ? (e.nz > 0 ? r.z1 : r.z0) : z;
     e.kerb = ARENA.barriers.some((b) => Math.abs(ex - b.x) <= b.hx + 0.4 && Math.abs(ez - b.z) <= b.hz + 0.4);
     e.score = e.d + (e.kerb ? 1.6 : 0);
     if (!best || e.score < best.score) best = e;

@@ -72,6 +72,9 @@ export const CONFIG = {
       speed: 6.4, lift: 3.2, damage: 20, stagger: 0.6, lunge: 4.6, blockCost: 38,
     },
     comboWindow: 0.5,
+    /** For whoever hangs from the edge: loosen one hand, or a kick. */
+    pry: { windup: 0.13, active: 0.1, recovery: 0.24, range: 1.5, radius: 0.4, lunge: 0.4 },
+    kick: { windup: 0.28, active: 0.12, recovery: 0.42, range: 1.5, radius: 0.4, lunge: 1.0 },
     lightCooldown: 0.32,
     assistRange: 2.7,
     assistAngle: 1.0,
@@ -119,8 +122,14 @@ export const CONFIG = {
     flap: { max: 3, lift: 1.7, inward: 0.8 },
     ledge: {
       top: -0.1, bottom: -1.7, reach: 1.3, speed: 7, tumbleSpeed: 6.2,
-      grip: 3.4, gripLow: 1.5, cooldown: 4, climbTime: 0.5, shimmy: 1.4,
-      out: 0.48, hang: -0.98, stompReach: 0.5, stompGrip: 1.3,
+      grip: 3.4, gripLow: 1.5, cooldown: 4, climbTime: 0.8, shimmy: 1.4,
+      out: 0.48, hang: -0.98, stompReach: 0.5,
+      /** Stretching an arm out (GRAB while falling): how long, and how much more it can reach. */
+      reachTime: 0.32, reachFar: 2.1, reachBottom: -2.5, reachSpeed: 10.5,
+      /** Holding on with one hand. */
+      handTime: 1.3, oneHandDrain: 1.7, oneHandClimb: 0.6, pryGrip: 0.35, kickSpeed: 4.6,
+      /** Pulling somebody up. Strain 1 takes the helper over the edge. */
+      helpRange: 1.5, pullTime: 1.05, shakyStrain: 1.05, heavyStrain: 0.9, yank: 0.27, helpedBalance: 45, helperBalance: 35,
     },
   },
 
@@ -142,7 +151,21 @@ export const CONFIG = {
     heavy: { multiplier: 2.0 },
     side: { multiplier: 0.9, accel: 7, groundDrift: 2.9, blockResist: 0.35 },
     pulse: { speed: 12.5, lift: 4.2, radius: 9.5, damage: 12, recover: 1.4, blockReduction: 0.3 },
+    /** Everybody up. Short notice, a few seconds of floating with a breeze, then the way down. */
+    flip: { multiplier: -0.5, warning: 1.4, minDuration: 2.6, maxDuration: 3.4, kick: 2.6, rise: 3.3, drift: 0.4 },
   },
+
+  /** The roof falls apart, strip by strip. */
+  crumble: {
+    startAt: 30,        // seconds left on the clock
+    duelFrom: 40,       // seconds played, once only two are left
+    warning: 2.4,
+    interval: 7,        // from one strip to the next
+    suddenInterval: 5,
+  },
+
+  /** How long the match remembers, in seconds. See Moments. */
+  moments: { double: 2.6, karma: 8, debt: 9, chain: 5, repeat: 2.5 },
 
   match: {
     duration: 90,

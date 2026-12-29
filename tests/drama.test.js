@@ -1,0 +1,112 @@
+/** The edge, the flipped gravity, the crumbling roof and the memory of the match. Real physics, no browser. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CONFIG, ROSTER } from '../src/config.js';
+import { initPhysics, Simulation } from '../src/sim/Simulation.js';
+import { MatchHost } from '../src/sim/MatchHost.js';
+import { BTN } from '../src/sim/command.js';
+import { Reader, syncState, Writer } from '../src/net/codec.js';
+
+console.warn = () => {}; await initPhysics();
+const N = { mx: 0, mz: 0, aim: null, buttons: 0 }, cmd = (o) => ({ ...N, ...o }), L = CONFIG.mishap.ledge;
+function fight(places = [], seed = 1) {
+  const s = new Simulation({ seed, roster: ROSTER.map((r) => r.id) }); s.phase = 'fight'; s.gravity.scheduling = false;
+  const park = [[-5, 3], [5, 3], [5, -3], [-5, -2]];
+  s.characters.forEach((c, i) => { const p = places[i] ?? park[i]; c.spawn(p[0], 0.82, p[1], p[2] ?? 0); }); s.world.step(); run(s, 15); return s;
+}
+function run(s, ticks, f = () => []) { const log = []; for (let i = 0; i < ticks; i++) { const c = f(i); s.step([0, 1, 2, 3].map((k) => c[k] ?? N)); log.push(...s.events); s.events.length = 0; } return log; }
+const has = (log, type, o = {}) => log.some((e) => e.type === type && Object.entries(o).every(([k, v]) => e[k] === v));
+/** Player 0 hangs from the right edge, player 1 stands above. */
+function edge(z = 2.2) {
+  const s = fight(), [h, c] = s.characters; h.spawn(9.55, 0.3, z, -Math.PI / 2); run(s, 25); assert.equal(h.state, 'hanging');
+  c.spawn(8.1, 0.82, z, Math.PI / 2); run(s, 8); h.grip = h.gripMax = 3.4; return [s, h, c];
+}
+const press = (id, b, every = 999) => (i) => { const r = []; r[id] = cmd({ buttons: i % every === 1 ? b : 0 }); return r; };
+
+test('edge: falling too fast for the fingers, a stretched arm still gets there, once and only in time', () => {
+  const fall = (when) => { const s = fight(), c = s.characters[0]; c.spawn(10.6, 2.4, 2.2, 0); const log = run(s, 150, (i) => [cmd({ buttons: i === when ? BTN.GRAB : 0 })]); const r = { hang: has(log, 'hang'), reach: log.filter((e) => e.type === 'reach').length, late: log.find((e) => e.type === 'hang')?.late, hands: c.hands }; s.dispose(); return r; };
+  assert.equal(fall(-1).hang, false, 'nothing happens by itself'); const good = Array.from({ length: 60 }, (_, i) => i).filter((i) => fall(i).hang);
+  assert.ok(good.length >= 12 && good.length < 34, `window of ${good.length} ticks`); assert.equal(good.at(-1) - good[0] + 1, good.length, 'one window'); assert.equal(fall(good[0] - 12).hang, false, 'too early is wasted');
+  const last = fall(good.at(-1)); assert.ok(last.late, 'the last moment is by one hand');
+});
+
+test('edge: J takes one hand away, then the other; the hand comes back if nobody insists', () => {
+  let [s, h] = edge(); let log = run(s, 30, press(1, BTN.LIGHT)); assert.ok(has(log, 'stomp', { how: 'pry', gone: false })); assert.equal(h.hands, 1); assert.equal(h.state, 'hanging');
+  const g = h.grip; run(s, 30); const one = g - h.grip; run(s, 70); assert.equal(h.hands, 2); const g2 = h.grip; run(s, 30); assert.ok(one > (g2 - h.grip) * 1.5, 'one hand tires faster'); s.dispose();
+  [s, h] = edge(); log = run(s, 200, press(1, BTN.LIGHT, 40)); assert.equal(log.filter((e) => e.type === 'stomp').length, 2); assert.equal(log.find((e) => e.type === 'ko').by, 1); s.dispose();
+});
+
+test('edge: K kicks at once and far out; missing it is dangerous', () => {
+  const [s, h, c] = edge(), x = h.pos.x; const log = run(s, 45, press(1, BTN.HEAVY)); assert.ok(has(log, 'stomp', { how: 'kick', gone: true })); assert.ok(h.pos.x > x + 0.8); assert.ok(c.grounded); assert.equal(run(s, 120).find((e) => e.type === 'ko').by, 1); s.dispose();
+  const [q, a, b] = edge(); a.climb = L.climbTime * 0.98; b.spawn(8.5, 0.82, 2.2, Math.PI / 2); run(q, 1); const l = run(q, 12, press(1, BTN.HEAVY)); assert.ok(!has(l, 'stomp')); q.dispose();
+});
+
+test('edge: E pulls up, along every side, kerb or not; both are better off', () => {
+  for (const [x, z, nx, nz] of [[9.55, 2.2, 1, 0], [9.55, -1.4, 1, 0], [-9.55, 0.6, -1, 0], [-2, 7.55, 0, 1], [0, -7.55, 0, -1]]) {
+    const s = fight(), [h, c] = s.characters; h.spawn(x, 0.3, z, 0); h.balance = 20; run(s, 25); assert.equal(h.state, 'hanging'); c.spawn(x - nx * 1.6, 0.82, z - nz * 1.6, Math.atan2(nx, nz)); c.balance = 70; run(s, 8);
+    const log = run(s, 110, press(1, BTN.GRAB)); assert.ok(has(log, 'rescue', { id: 1, target: 0 }) && has(log, 'rescued', { id: 1, target: 0 }), `at ${x} ${z}: ${log.map((e) => e.type)} ${h.state} ${c.pos.x.toFixed(2)} ${c.pos.z.toFixed(2)} hang ${h.pos.x.toFixed(2)} ${h.pos.z.toFixed(2)}`);
+    assert.ok(h.grounded && c.grounded && s.roof.has(h.pos.x, h.pos.z) && !h.hanging); assert.ok(h.balance >= 45 && c.balance > 90); assert.equal(c.stats.saves, 1); assert.ok(has(log, 'moment', { kind: 'NOT_TODAY', id: 0, other: 1 })); s.dispose();
+  }
+});
+
+test('edge: helping is a risk: shaky helpers go over, heavy gravity makes it worse, a push from behind ends it', () => {
+  let [s, h, c] = edge(); c.balance = 5; let near = false, log = []; for (let i = 0; i < 130; i++) { log.push(...run(s, 1, () => press(1, BTN.GRAB)(i))); if (has(log, 'overboard', { id: 1, treason: false }) && c.state === 'hanging') near = true; } assert.ok(near, 'over, and hanging next to them'); assert.ok(!has(log, 'rescued')); s.dispose();
+  [s, h, c] = edge(); c.balance = 80; s.gravity.announce('heavy', 0.01); run(s, 60); h.grip = 9; log = run(s, 90, press(1, BTN.GRAB)); assert.ok(has(log, 'overboard', { id: 1 }), 'two times the weight'); s.dispose();
+  [s, h, c] = edge(); const t = s.characters[2]; t.spawn(6.7, 0.82, 2.2, Math.PI / 2); run(s, 5); log = run(s, 70, (i) => [N, cmd({ buttons: i === 1 ? BTN.GRAB : 0 }), cmd({ buttons: i === 2 ? BTN.HEAVY : 0, aim: Math.PI / 2 })]); assert.ok(has(log, 'rescueBroken', { target: 0 })); assert.ok(!has(log, 'rescued')); s.dispose();
+});
+
+test('edge: the one below can pull, the one above can let go, and both are called what they are', () => {
+  let [s, h, c] = edge(); let log = run(s, 200, (i) => [cmd({ buttons: i > 6 && i % 6 === 0 ? BTN.LIGHT : 0 }), cmd({ buttons: i === 1 ? BTN.GRAB : 0 })]);
+  assert.ok(has(log, 'overboard', { id: 1, treason: true }) && has(log, 'moment', { kind: 'BETRAYAL', id: 0, other: 1 })); assert.ok(has(log, 'climbed', { id: 0 }), 'up over the helper’s back'); s.dispose();
+  [s, h, c] = edge(); log = run(s, 200, (i) => [N, cmd({ buttons: i === 1 ? BTN.GRAB : i === 30 ? BTN.HEAVY : 0 })]); assert.ok(has(log, 'moment', { kind: 'BETRAYAL', id: 1, other: 0 })); assert.equal(log.find((e) => e.type === 'ko').by, 1); s.dispose();
+  [s, h, c] = edge(); log = run(s, 60, (i) => [N, cmd({ buttons: i === 1 || i === 30 ? BTN.GRAB : 0 })]); assert.ok(!has(log, 'moment') && h.state === 'hanging', 'letting go politely is no crime'); s.dispose();
+});
+
+test('flip: everybody floats, nobody leaves for good, then it all comes down; steering decides where', () => {
+  const s = fight([[0, 0], [3, 2], [-3, -2], [0, 4]]), top = [0, 0, 0, 0]; s.gravity.announce('flip', 0.02); s.gravity.dir = { x: 1, z: 0 }; let landed = 0, cone = 0;
+  const home = (c) => { const l = Math.hypot(c.pos.x, c.pos.z) || 1; return cmd({ mx: -c.pos.x / l, mz: -c.pos.z / l }); };
+  for (let i = 0; i < 60 * 8; i++) { const l = run(s, 1, () => [N, home(s.characters[1]), home(s.characters[2]), home(s.characters[3])]); landed += l.filter((e) => e.type === 'land' && e.speed > 8).length; s.characters.forEach((c, k) => { top[k] = Math.max(top[k], c.pos.y); }); cone = Math.max(cone, s.props[0].pos.y); }
+  assert.ok(top.every((y) => y > 7 && y < 16), `heights ${top.map((y) => y.toFixed(1))}`); assert.ok(cone > 5, 'loose things fly, too'); assert.ok(landed >= 3); assert.equal(s.gravity.vector.y, CONFIG.physics.gravity);
+  for (const k of [1, 2, 3]) assert.ok(s.characters[k].grounded && s.characters[k].lives === 3); s.dispose();
+  const q = fight([[5.5, 0]]), c = q.characters[0]; q.gravity.announce('flip', 0.02); q.gravity.dir = { x: 1, z: 0 }; assert.ok(has(run(q, 60 * 9), 'ko', { id: 0 }), 'sitting still near the edge is not a plan'); q.dispose();
+});
+
+test('flip: brings back the fallen and frees the hanging', () => {
+  const s = fight([[0, 0]]), c = s.characters[0], h = s.characters[1]; h.spawn(9.55, 0.3, 2.2, -Math.PI / 2); run(s, 25); h.grip = 9; c.spawn(12, 3.2, 0, 0); s.gravity.announce('flip', 0.35);
+  const l = run(s, 60 * 7, (i) => [cmd({ mx: i > 45 && c.pos.x > 3 ? -1 : 0 }), cmd({ mx: h.pos.x > 3 ? -1 : 0 })]); assert.ok(has(l, 'fall', { id: 0 }) && has(l, 'lifted', { id: 0 }), l.filter((e) => e.id === 0).map((e) => e.type).join()); assert.ok(has(l, 'moment', { kind: 'NOT_TODAY', id: 0, how: 'gravity' })); assert.ok(c.lives === 3 && c.grounded && h.lives === 3 && h.grounded && !h.hanging); s.dispose();
+});
+
+test('roof: four strips in the last half minute, each with a warning; what is on them goes along', () => {
+  const s = fight(); s.timeLeft = 30.5; const sizes = [], log = []; const c = s.characters; c.forEach((x, i) => { x.lives = 3; }); let hit = 0;
+  for (let i = 0; i < 60 * 30; i++) { for (const x of c) if (x.active && Math.hypot(x.pos.x, x.pos.z) > 4) x.spawn(x.id - 1.5, 0.82, 0, 0); const l = run(s, 1); log.push(...l); if (has(l, 'crumble')) { sizes.push([s.roof.x1 - s.roof.x0, s.roof.z1 - s.roof.z0].map((v) => +v.toFixed(1)).join('x')); for (const p of s.props) if (p.pos.y > 0 && s.roof.has(p.pos.x, p.pos.z, 0.3)) hit++; } }
+  assert.equal(log.filter((e) => e.type === 'crumbleWarn').length, 4); assert.equal(sizes.length, 4); assert.equal(sizes.at(-1), '12x8.4'); const w = log.filter((e) => e.type === 'crumbleWarn'), f = log.filter((e) => e.type === 'crumble'); w.forEach((e, i) => assert.ok(Math.abs((f[i].tick - e.tick) / 60 - CONFIG.crumble.warning) < 0.05));
+  assert.ok(s.props.every((p) => p.pos.y < 0 || s.roof.has(p.pos.x, p.pos.z, -0.4)), 'nothing floats where the roof was'); assert.ok(s.roof.solids.every((x) => !x.col.isEnabled()), 'hut, fans and vent are gone'); s.dispose();
+});
+
+test('roof: standing on the shaking strip costs a life, the new edge can be held, bots leave in time', () => {
+  const s = fight(), c = s.characters[0]; s.timeLeft = 30; run(s, 3); const st = s.roof.strip(), out = [[1, 0], [-1, 0], [0, 1], [0, -1]][st.side], mid = { x: (st.x0 + st.x1) / 2, z: (st.z0 + st.z1) / 2 };
+  assert.equal(s.roof.phase, 'warn'); assert.ok(!(mid.x > s.roof.safe.x0 && mid.x < s.roof.safe.x1 && mid.z > s.roof.safe.z0 && mid.z < s.roof.safe.z1)); const x = out[0] ? mid.x : 1, z = out[1] ? mid.z : 0.6;
+  c.spawn(x + out[0] * 0.8, 0.82, z + out[1] * 0.8, 0); const near = s.characters[1]; near.spawn(out[0] ? (st.side ? st.x1 - 0.5 : st.x0 + 0.5) : -2, 0.82, out[1] ? (st.side === 3 ? st.z1 - 0.5 : st.z0 + 0.5) : -1.6, 0);
+  let hung = false; const l = run(s, 60 * 5, () => { hung ||= near.state === 'hanging'; return []; }); assert.ok(has(l, 'crumble') && has(l, 'ko', { id: 0 })); assert.ok(hung, 'the new edge works like the old one'); s.dispose();
+  let on = 0, all = 0; for (let k = 0; k < 10; k++) { const h = new MatchHost(ROSTER.map((r) => ({ rosterId: r.id, ai: r.ai })), 700 + k); h.sim.timeLeft = 30; h.sim.countdown = 0.01; for (let i = 0; i < 60 * 20 && h.sim.phase !== 'over'; i++) { const r = h.sim.roof, about = r.phase === 'warn' && r.t < 0.02; h.step([]); if (about) for (const b of h.sim.characters) if (b.active && b.grounded) { all++; if (b.edge < 0) on++; } h.sim.events.length = 0; } h.dispose(); }
+  assert.ok(all > 60 && on / all < 0.2, `${on} of ${all} still on it`);
+});
+
+test('moments: revenge once per grudge, double, karma, denied; chains only when the stories touch', () => {
+  const s = fight(), tell = []; const out = (id, by) => { s.characters[id].lastHitBy = by; s.emit('ko', { id, by, lives: 2, out: false, x: 0, z: 0 }); }, wait = (sec) => { s.tick += Math.round(sec * 60); }, take = () => { const m = s.events.filter((e) => e.type === 'moment').map((e) => `${e.kind}:${e.id}>${e.other}x${e.chain}`); s.events.length = 0; return m; };
+  out(0, 1); wait(6); out(1, 0); assert.deepEqual(take(), ['REVENGE:0>1x1']); wait(9); out(1, 0); assert.deepEqual(take(), [], 'even is even');
+  wait(9); out(2, 3); wait(1); out(1, 3); assert.deepEqual(take(), ['DOUBLE:3>2x1']); wait(9); out(0, 2); wait(1); out(2, 0); assert.deepEqual(take(), ['DOUBLE:2>0x1'.replace('2>0', '0>2'), 'REVENGE:0>2x2'], 'both at once, linked');
+  wait(12); s.emit('stomp', { id: 1, by: 3, how: 'kick', climbing: true }); assert.deepEqual(take(), ['DENIED:3>1x1']); wait(3); out(3, null); assert.deepEqual(take(), ['KARMA:3>1x2']); wait(12); out(3, null); assert.deepEqual(take(), [], 'forgiven');
+  s.dispose();
+});
+
+test('moments: nobody helps you and gets away with a knockout unnoticed', () => {
+  const s = fight(); s.emit('rescued', { id: 2, target: 1 }); s.events.length = 0; s.tick += 200; s.emit('ko', { id: 2, by: 1, lives: 1, out: false, x: 0, z: 0 }); assert.ok(s.events.some((e) => e.type === 'moment' && e.kind === 'BETRAYAL' && e.id === 1 && e.other === 2 && e.how === 'ungrateful')); s.dispose();
+});
+
+test('network: a broken roof, a flipped sky and a rescue in progress survive a snapshot', () => {
+  const [s, h, c] = edge(); s.timeLeft = 29.9; h.grip = 9; run(s, 60 * 5); s.gravity.announce('flip', 0.01); run(s, 40); const w = new Writer(8192); syncState(w, s); const t = new Simulation({ seed: 99, roster: ROSTER.map((r) => r.id) }); syncState(new Reader(w.done()), t);
+  assert.deepEqual([t.roof.x0, t.roof.x1, t.roof.z0, t.roof.z1, t.roof.n, t.roof.phase], [s.roof.x0, s.roof.x1, s.roof.z0, s.roof.z1, s.roof.n, s.roof.phase]); assert.ok(s.roof.n === 1 && t.gravity.rising); s.roof.barriers.forEach((b, i) => { assert.equal(t.roof.barriers[i].on, b.on); assert.equal(t.roof.barriers[i].col.isEnabled(), b.on); });
+  run(s, 60); run(t, 60); s.characters.forEach((x, i) => assert.ok(Math.hypot(x.pos.x - t.characters[i].pos.x, x.pos.y - t.characters[i].pos.y, x.pos.z - t.characters[i].pos.z) < 0.05, `player ${i} drifts`)); s.dispose(); t.dispose();
+  const [q, a, b] = edge(); run(q, 20, press(1, BTN.GRAB)); assert.equal(b.rescue, 0); const v = new Writer(8192); syncState(v, q); const u = new Simulation({ seed: 3, roster: ROSTER.map((r) => r.id) }); syncState(new Reader(v.done()), u); assert.ok(u.characters[1].rescue === 0 && u.characters[0].savior === 1); assert.ok(has(run(u, 90), 'rescued', { id: 1, target: 0 })); q.dispose(); u.dispose();
+});

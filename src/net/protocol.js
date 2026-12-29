@@ -7,7 +7,7 @@
  */
 import { Reader, syncState, Writer } from './codec.js';
 
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 export const TICK_MS = 1000 / 60;
 /** Commands per message and ticks per snapshot. Both 30 messages per second. */
 export const BATCH = 2;

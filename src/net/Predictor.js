@@ -11,11 +11,11 @@ const SETTLE = 13;           // 1/s, how fast visible corrections fade
 /** Things the local player causes. They are shown at once; the server's copy is then skipped. */
 const OWN = {
   attack: 'id', jump: 'id', land: 'id', dash: 'id', block: 'id', recover: 'id', struggle: 'id', braced: 'id', grab: 'id', throw: 'id', release: 'id', fall: 'id',
-  stumble: 'id', trip: 'id', teeter: 'id', flap: 'id', hang: 'id', climb: 'id', climbed: 'id', slip: 'id',
+  stumble: 'id', trip: 'id', teeter: 'id', flap: 'id', hang: 'id', climb: 'id', climbed: 'id', slip: 'id', reach: 'id', rescue: 'id', rescued: 'id', overboard: 'id', yank: 'id', betray: 'id', lifted: 'id',
   hit: 'by', guardBreak: 'by', propHit: 'by', stomp: 'by',
 };
 /** Still worth telling a player who looked away for a while. */
-const LASTING = new Set(['gravityWarn', 'gravityStart', 'gravityEnd', 'suddenDeath', 'tilt', 'matchEnd']);
+const LASTING = new Set(['gravityWarn', 'gravityStart', 'gravityEnd', 'crumble', 'suddenDeath', 'tilt', 'matchEnd']);
 const keyOf = (e) => `${e.type}|${e.id}|${e.by}|${e.kind}|${e.phase}|${e.target}`;
 const lerp = (a, b, k) => a + (b - a) * k;
 

@@ -25,6 +25,10 @@ export class CombatSystem {
     if (c.attack) this._stepAttack(c, pressed, dt);
     if (c.holding) { this._stepHold(c, pressed, dt); return; }
     if (!c.free || c.jumpWindT > 0) return;
+    if (pressed & (BTN.GRAB | BTN.HEAVY | BTN.LIGHT)) {
+      const o = this._belowMe(c);
+      if (o) { if (pressed & BTN.GRAB) this.sim.ledge.help(c, o); else this._begin(c, pressed & BTN.HEAVY ? 'kick' : 'pry'); return; }
+    }
     if (pressed & BTN.GRAB) this._begin(c, 'grab');
     else if (pressed & BTN.HEAVY) this._begin(c, 'heavy');
     else if ((pressed & BTN.LIGHT) || c.queuedLight > 0) {
@@ -34,12 +38,26 @@ export class CombatSystem {
     if (c.queuedLight > 0) c.queuedLight -= dt;
   }
 
+  _want(c) {
+    const cmd = c.cmd;
+    return cmd.aim !== null ? cmd.aim : Math.hypot(cmd.mx, cmd.mz) > 0.2 ? yawOf(cmd.mx, cmd.mz) : c.facing;
+  }
+
+  /** Somebody hanging where the player is looking, unless somebody on their feet is closer to that. */
+  _belowMe(c) {
+    const o = this.sim.ledge.below(c); if (!o) return null;
+    const h = this.sim.ledge.fingers(o), want = this._want(c), off = Math.abs(wrapAngle(yawOf(h.x - c.pos.x, h.z - c.pos.z) - want));
+    if (off > 1.35) return null;
+    for (const e of this.sim.characters) {
+      if (e === c || !e.active || e.hanging || e.fallEmitted || Math.hypot(e.pos.x - c.pos.x, e.pos.z - c.pos.z) > 1.6 || Math.abs(e.pos.y - c.pos.y) > 1.2) continue;
+      if (Math.abs(wrapAngle(yawOf(e.pos.x - c.pos.x, e.pos.z - c.pos.z) - want)) < Math.min(0.8, off)) return null;
+    }
+    return o;
+  }
+
   /** Where the player wants to go, bent slightly towards a target in front of them. */
   aimFor(c, range = CONFIG.combat.assistRange) {
-    const cmd = c.cmd;
-    let want = c.facing;
-    if (cmd.aim !== null) want = cmd.aim;
-    else if (Math.hypot(cmd.mx, cmd.mz) > 0.2) want = yawOf(cmd.mx, cmd.mz);
+    const want = this._want(c);
     let best = null, bestScore = Infinity;
     for (const o of this.sim.characters) {
       if (o === c || !o.active || o.fallEmitted || o.heldBy) continue;
@@ -99,10 +117,11 @@ export class CombatSystem {
     }
     if (a.phase === 'active') {
       if (a.type === 'grab') this._tryGrab(c, a);
+      else if (a.type === 'pry' || a.type === 'kick') { const o = a.landed ? null : this.sim.ledge.below(c); if (o) { a.landed = true; this.sim.ledge.loosen(c, o, a.type); } }
       else this._sweep(c, a);
       if (c.attack === a && a.t <= 0) {
         a.phase = 'recovery'; a.t = a.spec.recovery * (a.landed && a.type === 'heavy' ? 0.7 : 1);
-        if (a.type === 'heavy' && !a.landed && c.grounded) { // all that swing has to go somewhere
+        if ((a.type === 'heavy' || a.type === 'kick') && !a.landed && c.grounded) { // all that swing has to go somewhere
           const k = CONFIG.mishap.stumble.whiffStep; c.push(Math.sin(a.yaw) * k, 0, Math.cos(a.yaw) * k);
         }
       }
@@ -131,7 +150,7 @@ export class CombatSystem {
       return true;
     }, undefined, HIT_GROUPS, undefined, c.body);
 
-    this.sim.mishaps.stomp(c, a, at, s.radius);
+    this.sim.ledge.sweep(c, a, at, s.radius);
     for (const ent of found) {
       if (a.hits.has(ent)) continue;
       a.hits.add(ent); // once per target per swing
@@ -167,7 +186,7 @@ export class CombatSystem {
    */
   applyHit(src, tgt, h) {
     if (tgt.protected || !tgt.active) { this.sim.emit('immune', { id: tgt.id }); return false; }
-    if (tgt.hanging) this.sim.mishaps.drop(tgt, 'hit', src ? src.id : null);
+    if (tgt.hanging) this.sim.ledge.drop(tgt, 'hit', src ? src.id : null);
     const C = CONFIG.combat, B = CONFIG.balance;
     const grav = this.sim.gravity;
     const strong = h.kind === 'heavy' || h.kind === 'finisher' || h.kind === 'throw' || h.kind === 'body';

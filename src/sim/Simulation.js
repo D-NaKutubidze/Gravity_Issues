@@ -4,7 +4,10 @@ import { ARENA, PROP_SPECS } from './arenaLayout.js';
 import { Character, groups, GROUP_CHAR, GROUP_PROP, GROUP_WORLD } from './Character.js';
 import { CombatSystem } from './CombatSystem.js';
 import { GravityDirector } from './GravityDirector.js';
+import { LedgeSystem } from './LedgeSystem.js';
 import { MishapSystem } from './MishapSystem.js';
+import { Moments } from './Moments.js';
+import { RoofSystem } from './RoofSystem.js';
 import { NULL_COMMAND, sanitizeCommand } from './command.js';
 import { createRng } from './rng.js';
 import { yawOf } from './math.js';
@@ -29,7 +32,9 @@ export class Simulation {
     this.world.timestep = CONFIG.physics.dt;
     /** collider handle -> Character | prop */
     this.colliderMap = new Map();
+    this.roof = new RoofSystem(this);
     this._buildArena();
+    this.ledge = new LedgeSystem(this);
     this.combat = new CombatSystem(this);
     this.mishaps = new MishapSystem(this);
     this.gravity = new GravityDirector(this);
@@ -48,10 +53,11 @@ export class Simulation {
     this.suddenT = 0;
     this.winner = null;
     this.outOrder = 0;
+    this.moments = new Moments(this);
     this.world.step();
   }
 
-  emit(type, data = {}) { data.type = type; data.tick = this.tick; this.events.push(data); }
+  emit(type, data = {}) { data.type = type; data.tick = this.tick; this.events.push(data); this.moments?.on(data); }
 
   /** Hand over and clear queued events. */
   drainEvents(out) {
@@ -67,9 +73,11 @@ export class Simulation {
     const g = groups(GROUP_WORLD, GROUP_CHAR | GROUP_PROP);
     const box = (x, y, z, hx, hy, hz) => w.createCollider(
       RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(0.6).setCollisionGroups(g), fixed);
-    box(0, -20, 0, ARENA.halfX, 20, ARENA.halfZ);
-    for (const s of ARENA.solids) box(s.x, s.y, s.z, s.hx, s.hy, s.hz);
-    for (const b of ARENA.barriers) box(b.x, b.hy, b.z, b.hx, b.hy, b.hz);
+    const { roof } = this;
+    roof.floor = box(0, -20, 0, ARENA.halfX, 20, ARENA.halfZ);
+    roof.solids = ARENA.solids.map((def) => ({ def, col: box(def.x, def.y, def.z, def.hx, def.hy, def.hz) }));
+    roof.barriers = ARENA.barriers.map((def) => ({ def, col: box(def.x, def.hy, def.z, def.hx, def.hy, def.hz) }));
+    roof.apply();
 
     this.props = ARENA.props.map((p, i) => {
       const s = PROP_SPECS[p.type];
@@ -102,7 +110,7 @@ export class Simulation {
     for (const p of this.props) { Object.assign(p.prevPos, p.pos); Object.assign(p.prevRot, p.rot); }
 
     this._stepMatch(dt);
-    if (this.phase === 'fight') this.gravity.step(dt);
+    if (this.phase === 'fight') { this.gravity.step(dt); this.roof.step(dt); }
     const v = this.gravity.vector, wg = this.world.gravity;
     wg.x = v.x; wg.y = v.y; wg.z = v.z;
 
@@ -115,6 +123,7 @@ export class Simulation {
     this.combat.bodyContacts();
     this.world.step();
     for (const c of this.characters) if (c.active) c.readBody();
+    this.moments.step();
     this._stepProps(dt);
     if (this.phase !== 'countdown') this._checkFalls();
   }
@@ -130,9 +139,10 @@ export class Simulation {
     for (const p of this.props) {
       const t = this.readProp(p);
       if (this.gravity.weight > 0 && p.body.isSleeping()) p.body.wakeUp();
+      if (this.gravity.rising) { const v = p.body.linvel(), m = CONFIG.gravity.flip.rise * 1.15; if (v.y > m) p.body.setLinvel({ x: v.x, y: m, z: v.z }, true); }
       if (t.y < ARENA.killY) {
         p.lostT += dt;
-        if (p.lostT > 6) { // a fresh one drops back in
+        if (p.lostT > 6 && this.roof.has(p.home.x, p.home.z)) { // a fresh one drops back in
           p.lostT = 0;
           p.body.setTranslation({ x: p.home.x, y: 5, z: p.home.z }, true);
           p.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -202,7 +212,9 @@ export class Simulation {
 
   _respawn(c) {
     let best = null, bs = -Infinity;
+    const { x0, x1, z0, z1 } = this.roof.safe;
     for (const s of ARENA.respawns) {
+      if (s.x < x0 + 1 || s.x > x1 - 1 || s.z < z0 + 1 || s.z > z1 - 1) continue;
       let near = 6;
       for (const o of this.characters) if (o !== c && o.active) near = Math.min(near, Math.hypot(o.pos.x - s.x, o.pos.z - s.z));
       let score = near + this.rng.next() * 0.5;
@@ -278,6 +290,7 @@ export class Simulation {
     this.gravity.tilt = null;
     if (this.gravity.phase !== 'idle') { this.gravity.phase = 'idle'; this.gravity.kind = null; }
     this.gravity._updateVector();
+    this.roof.calm();
     this.emit('matchEnd', { winner: w.id });
   }
 

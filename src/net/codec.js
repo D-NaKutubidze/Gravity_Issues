@@ -32,7 +32,7 @@ export class Reader {
 }
 
 const PHASES = ['idle', 'warn', 'active', 'recover'], MATCH = ['countdown', 'fight', 'over'];
-const STATES = Object.values(STATE), ATTACKS = ['light', 'finisher', 'heavy', 'grab'], SWING = ['windup', 'active', 'recovery'];
+const STATES = Object.values(STATE), ATTACKS = ['light', 'finisher', 'heavy', 'grab', 'pry', 'kick'], ROOF = ['whole', 'wait', 'warn'], SWING = ['windup', 'active', 'recovery'];
 const NONE = 255;
 
 const enumOf = (io, list, v) => { const i = io.u8(v == null ? NONE : list.indexOf(v)); return io.writing ? v : i === NONE ? null : list[i]; };
@@ -60,8 +60,9 @@ const NUMBERS = [
   'immuneT', 'grabImmuneT', 'attackCd', 'comboT', 'queuedLight', 'holdT', 'holdAge', 'blockT', 'guardBreakT', 'dashT', 'dashCd', 'balanceT',
   'staminaT', 'lastHitT', 'lastVy', 'respawnT', 'protectT', 'moveX', 'moveZ',
   'stumble', 'stumbleX', 'stumbleZ', 'stumbleNext', 'tripCd', 'teeter', 'teeterX', 'teeterZ', 'hangX', 'hangZ', 'grip', 'gripMax', 'climb', 'ledgeCd', 'flaps',
+  'hands', 'handT', 'reachT', 'reached', 'rescue', 'savior', 'pullT', 'strain', 'yanks', 'ghostT',
 ];
-const COUNTS = ['kos', 'falls', 'hits', 'throws', 'trips', 'hangs'];
+const COUNTS = ['kos', 'falls', 'hits', 'throws', 'trips', 'hangs', 'saves', 'moments'];
 const vec = { x: 0, y: 0, z: 0 }, quat = { x: 0, y: 0, z: 0, w: 1 };
 
 function syncCharacter(io, sim, c, links) {
@@ -133,6 +134,12 @@ function syncGravity(io, g) {
   g._updateVector();
 }
 
+function syncRoof(io, r) {
+  r.n = io.u8(r.n); r.phase = enumOf(io, ROOF, r.phase); r.t = io.f32(r.t);
+  for (let i = 0; i < r.order.length; i++) r.order[i] = io.u8(r.order[i]);
+  if (!io.writing) r.apply();
+}
+
 /** Write `sim` into a Writer, or overwrite `sim` from a Reader. */
 export function syncState(io, sim) {
   sim.tick = io.u32(sim.tick);
@@ -142,7 +149,7 @@ export function syncState(io, sim) {
   sim.outOrder = io.u8(sim.outOrder);
   const w = id(io, sim.winner ? sim.winner.id : null); if (!io.writing) sim.winner = w === null ? null : sim.characters[w];
   const rng = io.u32(sim.rng.state); if (!io.writing) sim.rng.state = rng;
-  syncGravity(io, sim.gravity);
+  syncGravity(io, sim.gravity); syncRoof(io, sim.roof);
 
   const links = [];
   for (const c of sim.characters) syncCharacter(io, sim, c, links);
@@ -152,7 +159,7 @@ export function syncState(io, sim) {
   // --- everything derived from the values above
   sim.combat.relink(links);
   for (const c of sim.characters) {
-    c.collider.setFriction(c.tumble > 0 ? 0.45 : 0);
+    c.collider.setFriction(c.tumble > 0 ? 0.45 : 0); c.syncGroups();
     c.body.setGravityScale(c.hanging ? 0 : c.heldBy ? 0.15 : 1, true);
     c.readBody(); Object.assign(c.prevPos, c.pos); Object.assign(c.prevRot, c.rot);
   }
