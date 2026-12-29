@@ -141,15 +141,18 @@ test('gravity pulse: radial, weaker with distance, block helps', () => {
   assert.ok(v[0] > v[1] + 1, `near ${v[0]} far ${v[1]}`); assert.ok(v[2] < v[0] * 0.5, `blocked ${v[2]}`); assert.ok(s.characters[0].vel.x > 0); s.dispose();
 });
 
-test('schedule: first event at 15 s after a 3 s warning, 15-22 s apart, no repeats, durations in range', () => {
+test('schedule: low gravity after 8-10 s with a 3 s warning, then 12-18 s apart with 2.5 s, no repeats, durations in range', () => {
+  const firsts = [], second = new Set();
   for (let seed = 0; seed < 25; seed++) {
-    const s = fight([], seed); s.gravity.scheduling = true; s.gravity.clock = 0; s.timeLeft = 1e9; const g = s.gravity, W = [], St = [], En = [];
-    s.emit = (type, d) => { if (type === 'gravityWarn') W.push(g.clock); if (type === 'gravityStart') St.push([g.clock, d.kind, d.duration]); };
+    const s = new Simulation({ seed, roster: ROSTER.map((r) => r.id) }); s.phase = 'fight'; s.timeLeft = 1e9; const g = s.gravity, W = [], St = [];
+    s.emit = (type, d) => { if (type === 'gravityWarn') W.push([g.clock, d.time]); if (type === 'gravityStart') St.push([g.clock, d.kind, d.duration]); };
     s.combat.pulse = () => {};
     for (let i = 0; i < 60 * 130; i++) g.step(1 / 60);
-    assert.ok(Math.abs(St[0][0] - 15) < 0.1); St.forEach(([t, k, d], i) => { assert.ok(Math.abs(t - W[i] - 3) < 0.1); if (i) { const gap = t - St[i - 1][0]; assert.ok(gap > 14.9 && gap < 22.2, `gap ${gap}`); assert.notEqual(k, St[i - 1][1]); } if (k !== 'pulse') assert.ok(d >= 6 && d <= 10); });
+    firsts.push(St[0][0]); second.add(St[1][1]); assert.equal(St[0][1], 'low'); assert.deepEqual(new Set(St.slice(0, 4).map((x) => x[1])).size, 4, 'all four kinds in the first round');
+    St.forEach(([t, k, d], i) => { const warn = i ? 2.5 : 3; assert.ok(Math.abs(t - W[i][0] - warn) < 0.1 && W[i][1] === warn, `warning ${t - W[i][0]}`); if (i) { const gap = t - St[i - 1][0]; assert.ok(gap > 11.9 && gap < 18.2, `gap ${gap}`); assert.notEqual(k, St[i - 1][1]); } if (k !== 'pulse') assert.ok(d >= 6 && d <= 10); });
     s.dispose();
   }
+  assert.ok(firsts.every((t) => t > 7.9 && t < 10.1) && Math.max(...firsts) - Math.min(...firsts) > 1, 'varies within the window'); assert.equal(second.size, 3, 'and only the opener is fixed');
 });
 
 test('falling: life lost, attacker credited, respawn after 2 s with 1.5 s protection', () => {

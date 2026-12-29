@@ -10,7 +10,8 @@
 - [x] Stumbling after solid hits, tripping over cones, crates, barrels, kerbs and people when sprinting or off balance
 - [x] Teetering on the brink, flapping over the void, hanging from the edge, climbing back, stepping on fingers
 - [x] Balance meter that scales knockback and stagger, with regeneration
-- [x] Four gravity events (low, heavy, side, pulse) with 3 s warnings, floor telegraphs, smooth return
+- [x] Four gravity events (low, heavy, side, pulse) with warnings, floor telegraphs, smooth return. Low gravity always opens after 8 to 10 s
+  with a 3 s warning; the others follow every 12 to 18 s with 2.5 s
 - [x] Knockout credit, 3 lives, 2 s respawn, 1.5 s protection, safe spawn choice
 - [x] 90 s matches, all tie-breaks, sudden death on a tilting roof
 - [x] Three bot personalities, plus a fourth ("chaotic") for Bonk when you pick someone else; three difficulty levels

@@ -256,7 +256,7 @@ export class UI {
       const warn = g.phase === 'warn';
       if (warn) {
         const n = Math.ceil(g.t); this._once('gn', n, () => { $('strong', E.grav).textContent = n; if (n < 3 && n > 0) this.g.audio.play('warn', { n: 3 - n }); });
-        $('.gbar i', E.grav).style.transform = `scaleX(${1 - g.t / CONFIG.gravity.warning})`;
+        $('.gbar i', E.grav).style.transform = `scaleX(${Math.max(0, 1 - g.t / g.warningTime)})`;
       } else if (g.phase === 'active' && g.kind !== 'pulse') { const n = Math.ceil(g.t); this._once('gn', -n, () => { $('strong', E.grav).textContent = n; }); $('.gbar i', E.grav).style.transform = `scaleX(${g.t / g.duration})`; }
     }
   }

@@ -215,7 +215,7 @@ export class Effects {
     let a = 0;
     if (g && g.kind) {
       u.uMode.value = modes[g.kind];
-      if (g.phase === 'warn') { a = 0.95; u.uK.value = Math.max(0, 1 - g.t / 3); } else if (g.phase === 'active' && g.kind !== 'pulse') { a = 0.75; u.uK.value = 1; }
+      if (g.phase === 'warn') { a = 0.95; u.uK.value = Math.max(0, 1 - g.t / g.warningTime); } else if (g.phase === 'active' && g.kind !== 'pulse') { a = 0.75; u.uK.value = 1; }
       u.uDir.value.set(g.dir.x, g.dir.z); u.uPt.value.set(g.point.x, g.point.z);
     }
     u.uA.value += (a - u.uA.value) * (1 - Math.exp(-dt * 8));

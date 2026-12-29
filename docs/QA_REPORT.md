@@ -32,7 +32,11 @@ Environment: Node 22 and headless Chromium with **software** WebGL (no GPU), Lin
 | Production build served from a sub-folder: no errors, no requests during play | Scripted run | Pass |
 | Bot-only matches: 24 per difficulty, every one finished, no unstable physics samples | `sim:matches` | Pass |
 
-Average bot-only match length: 81 s on Easy, 64 s on Normal, 65 s on Hard, with roughly 10 knockouts (it varies a few seconds between runs).
+Average bot-only match length: 82 s on Easy, 67 s on Normal, 67 s on Hard, with roughly 10 knockouts (it varies a few seconds between runs).
+Gravity pacing, 48 bot matches per difficulty (Easy / Normal / Hard), before and after moving the first event from 15 s to 8 to 10 s:
+lives lost before it 1.8 / 2.9 / 2.8, now 1.0 / 1.6 / 1.5; matches in which somebody had already lost two lives 8 / 27 / 33 %, now none; events
+per match 4.2 / 3.1 / 2.9, now 5.4 / 4.3 / 4.4. The first knockout still tends to come first (median 4.6 s on Normal).
+
 Per match, bots stumble 10 to 17 times, trip once or twice and hang from the edge 2 to 4 times; more than half of those climb back up.
 A simple scripted player won 6 of the 8 Normal soak matches, so Normal should suit newcomers.
 

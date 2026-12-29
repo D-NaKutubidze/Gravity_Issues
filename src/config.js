@@ -125,10 +125,15 @@ export const CONFIG = {
   },
 
   gravity: {
-    warning: 3,
-    firstEventAt: 15,
-    minInterval: 15,
-    maxInterval: 22,
+    /** The first event comes early, is always the friendliest kind, and gets a longer warning: it introduces the rule. */
+    firstKind: 'low',
+    firstMin: 8,
+    firstMax: 10,
+    firstWarning: 3,
+    warning: 2.5,
+    /** Start to start. */
+    minInterval: 12,
+    maxInterval: 18,
     minDuration: 6,
     maxDuration: 10,
     rampIn: 0.7,

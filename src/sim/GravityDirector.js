@@ -18,7 +18,7 @@ export class GravityDirector {
     this.dir = { x: 0, z: 0 };
     this.point = { x: 0, z: 0 };
     this.clock = 0;
-    this.nextAt = CONFIG.gravity.firstEventAt;
+    this.nextAt = sim.rng.range(CONFIG.gravity.firstMin, CONFIG.gravity.firstMax);
     this.lastKind = null;
     this.bag = [];
     this.history = [];
@@ -31,7 +31,15 @@ export class GravityDirector {
     this.tilt = null;
   }
 
+  /** Seconds of warning for the event that is due now. Follows from the clock, so snapshots need not carry it. */
+  get warningTime() { const g = CONFIG.gravity; return this.clock <= g.firstMax ? g.firstWarning : g.warning; }
+
   _draw() {
+    const opener = CONFIG.gravity.firstKind;
+    if (this.lastKind === null && opener) { // the rest of the first round follows in random order
+      this.bag = GRAVITY_KINDS.filter((k) => k !== opener).sort(() => this.sim.rng.next() - 0.5);
+      return opener;
+    }
     if (!this.bag.length) {
       this.bag = [...GRAVITY_KINDS];
       for (let i = this.bag.length - 1; i > 0; i--) {
@@ -44,7 +52,7 @@ export class GravityDirector {
   }
 
   /** Begin the warning for an event. Also used by the debug panel. */
-  announce(kind, warning = CONFIG.gravity.warning) {
+  announce(kind, warning = this.warningTime) {
     const rng = this.sim.rng;
     this.kind = kind;
     this.lastKind = kind;
@@ -63,7 +71,7 @@ export class GravityDirector {
     const g = CONFIG.gravity;
     this.clock += dt;
     if (this.phase === 'idle') {
-      if (this.scheduling && this.clock >= this.nextAt - g.warning) this.announce(this._draw());
+      if (this.scheduling && this.clock >= this.nextAt - this.warningTime) this.announce(this._draw());
     } else {
       this.t -= dt;
       if (this.t <= 0) {

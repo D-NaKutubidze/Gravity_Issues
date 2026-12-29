@@ -74,7 +74,7 @@ class MatchBase {
     const C = this.actors, { stage } = this.g, won = this.sim.winner;
     this.trail += dt;
     const puff = this.trail > 0.035; if (puff) this.trail = 0;
-    const warn = this.sim.gravity.phase === 'warn' && this.sim.gravity.t > 2.2;
+    const warn = this.sim.gravity.phase === 'warn' && this.sim.gravity.t > this.sim.gravity.warningTime - 0.8;
     C.forEach((c, i) => {
       const v = this.views[i];
       v.root.visible = c.active;
