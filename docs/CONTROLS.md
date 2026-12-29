@@ -15,6 +15,7 @@
 | Pull somebody up | E above somebody hanging | Takes about a second. The bar shows how long you can still hold them; E again lets go. With little balance, or under heavy gravity, you go over |
 | Being pulled up | SPACE, or a punch | SPACE helps. Punches drag the helper over the edge. The match will remember |
 | Flap | SPACE while over the void | Three tiny lifts per fall |
+| Dig in | Q (hold) | Against sideways gravity and the black hole |
 | Escape a grab | Mash any action | Harder at low balance |
 | Pause | ESC | Also pauses when the window loses focus. Online it opens the menu, but the match goes on |
 | Skip intro | SPACE or ENTER | Offline only |

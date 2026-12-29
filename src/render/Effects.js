@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ARENA } from '../sim/arenaLayout.js';
+import { BlackHole } from './BlackHole.js';
 import { ROOF } from './liveRoof.js';
 import { hull } from './geometry.js';
 import { INK, SHARED } from './materials.js';
@@ -41,6 +42,7 @@ export class Effects {
   constructor() {
     this.group = new THREE.Group();
     this._sprites(); this._rings(); this._ground(); this._debris(); this._shadows();
+    this.hole = new BlackHole(); this.group.add(this.hole.group);
   }
 
   // --------------------------------------------------------------- sprites ---
@@ -85,6 +87,11 @@ export class Effects {
   }
 
   update(dt, gravity) {
+    const pull = this.hole.update(dt, gravity);
+    if (pull > 0.3 && Math.random() < dt * 46) { // crumbs on their way in
+      const p = this.hole.group.position, a = Math.random() * 6.28, r = 1.8 + Math.random() * 5, c = Math.cos(a), s = Math.sin(a), y = 0.15 + Math.random() * 2.6;
+      this.streak(p.x + c * r, y, p.z + s * r, -c * 13 - s * 5, (p.y - y) * 2, -s * 13 + c * 5, Math.random() < 0.6 ? '#FFF5E5' : '#100B16');
+    }
     let n = 0;
     const gx = gravity ? gravity.vector.x : 0, gy = gravity ? gravity.vector.y : -18, gz = gravity ? gravity.vector.z : 0;
     for (const p of this.pool) {
@@ -199,6 +206,11 @@ export class Effects {
           } else if (uMode < 3.5) { // low: rising bubbles
             vec2 q = vP * 1.1 + vec2(sin(uTime + vP.y) * .1, 0.); vec2 f = fract(q) - .5; float ph = fract(sin(dot(floor(q), vec2(12.9, 78.2))) * 43758.5);
             float r = length(f), g = fract(uTime * .55 + ph); a = step(r, g * .36) * step(g * .36 - .06, r) * (1. - g); c = s2l(vec3(.0,.85,1.)); a *= 1.25;
+          } else if (uMode > 6.5) { // black hole at work: the floor swirls towards it
+            vec2 d = vP - uPt; float r = length(d), s = fract(atan(d.y, d.x) / 6.28318 * 5. + log(r + .4) * 1.7 + uTime * .9); a = step(s, .30) * smoothstep(9., 2., r) * .8 + step(s, .30) * .10; c = mix(s2l(vec3(.45,.10,.85)), s2l(vec3(1.,.96,.9)), step(s, .07));
+          } else if (uMode > 5.5) { // about to open: a cross here, and the way it is going to take
+            vec2 d = vP - uPt; float r = length(d), l = length(uDir), u = dot(d, uDir) / l, v = abs(dot(d, vec2(-uDir.y, uDir.x)) / l), R = .9 + .5 * fract(uTime * 1.4);
+            a = step(abs(r - R), .09) + step(r, .45 + uK * .4); float w = fract(u * .55 - uTime * 1.2), tip = step(v, (1. - w) * .62) * step(.3, w) * step(1.2, u) * step(u, l); a = min(1., a + tip * .85); c = mix(s2l(vec3(1.,.96,.9)), vec3(.01,.0,.03), step(r, .45 + uK * .4));
           } else if (uMode > 4.5) { // flip: the floor gives way to arrows, pointing out of it
             vec2 q = vP * .52; q.x += step(1., mod(floor(q.y), 2.)) * .5; vec2 f = fract(q) - .5; float g = fract(uTime * 1.3 + floor(q.y) * .17), s = .35 + g * .75; f /= s;
             float head = step(abs(f.x), (f.y + .34) * .8) * step(f.y, .06), stem = step(abs(f.x), .13) * step(.0, f.y) * step(f.y, .36); a = max(head, stem) * (1. - g * g) * 1.1; c = s2l(vec3(1.,.93,.0));
@@ -215,12 +227,13 @@ export class Effects {
   }
 
   _updateGround(dt, g) {
-    const u = this.gm.uniforms, modes = { side: 1, pulse: 2, low: 3, heavy: 4, flip: 5 };
+    const u = this.gm.uniforms, modes = { side: 1, pulse: 2, low: 3, heavy: 4, flip: 5, hole: 6 };
     let a = 0;
     if (g && g.kind) {
       u.uMode.value = modes[g.kind];
       if (g.phase === 'warn') { a = 0.95; u.uK.value = Math.max(0, 1 - g.t / g.warningTime); } else if (g.phase === 'active' && g.kind !== 'pulse') { a = 0.75; u.uK.value = 1; }
       u.uDir.value.set(g.dir.x, g.dir.z); u.uPt.value.set(g.point.x, g.point.z);
+      if (g.kind === 'hole' && g.phase !== 'warn') { u.uMode.value = 7; u.uPt.value.set(g.hole.x, g.hole.z); }
     }
     u.uA.value += (a - u.uA.value) * (1 - Math.exp(-dt * 8));
     this.groundFx.visible = u.uA.value > 0.02;
@@ -297,7 +310,7 @@ export class Effects {
     for (const p of this.pool) p.life = 0;
     for (const m of this.rings) m.visible = false;
     for (const r of this.rocks) { r.y = -0.2; r.vy = 0; }
-    this.gm.uniforms.uA.value = 0;
+    this.gm.uniforms.uA.value = 0; this.hole.hide();
     this.updateMarkers(null, null, -1, 0);
   }
 }

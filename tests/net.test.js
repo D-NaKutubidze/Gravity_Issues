@@ -114,3 +114,10 @@ test('empty rooms stop computing', () => {
   const [lab, a, b] = room({ delay: 5, jitter: 0 }, { name: 'A' }, { name: 'B' }); lab.run(1000);
   a.drop(); b.say({ t: 'leave' }); lab.run(9000); assert.equal(lab.room.busy, false); assert.deepEqual(lab.room.players, [null, null, null, null]); lab.dispose();
 });
+
+test('after a match the server keeps a technical summary, without a word about who played', () => {
+  const lab = new Lab({ delay: 40, seed: 5 }), log = []; lab.room.io.log = (r) => log.push(r); const a = lab.join({ name: 'Secretname' }), b = lab.join({ name: 'Otherperson' }); lab.run(400); lab.start(); lab.run(7500);
+  const s = lab.room.match.sim; s.characters.forEach((c, i) => { c.lives = i ? 1 : 3; if (i) c.spawn(14, -4, i, 0); }); lab.run(1700); assert.equal(s.phase, 'over'); a.say({ t: 'report', rtt: 81.234, error: 0.05, fps: 58, slow: 3.1, scale: 1, name: 'x' }); b.say({ t: 'report', rtt: 'lots', fps: -4, error: Infinity, slow: {}, scale: 1e9 }); lab.run(4000);
+  assert.equal(log.length, 1); const r = log[0]; assert.equal(r.event, 'match'); assert.equal(r.people, 2); assert.equal(r.end, 'ko'); assert.ok(r.kos >= 3 && r.lead > 0 && r.stalls === 0); const good = r.clients.find((c) => c.rtt !== null), bad = r.clients.find((c) => c !== good); assert.deepEqual(good, { rtt: 81.23, error: 0.05, fps: 58, slow: 3.1, scale: 1 }); assert.ok(Object.values(bad).every((x) => x === null), 'nonsense is not kept');
+  const text = JSON.stringify(r); for (const secret of ['Secretname', 'Otherperson', 'ABCDE', a.lobby.token]) assert.ok(!text.includes(secret)); assert.ok(!lab.room.busy); lab.dispose();
+});

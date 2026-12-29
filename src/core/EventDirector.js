@@ -8,6 +8,7 @@ export const GRAVITY_INFO = {
   side:  { name: 'SIDE GRAVITY', hint: 'Down is over there now. Hold Q to brace.', color: '#FF7847' },
   pulse: { name: 'GRAVITY PULSE', hint: 'Get out of the circle, or block it.', color: '#FF358D' },
   flip:  { name: 'GRAVITY FLIP', hint: 'Everybody up! Then try to hit the roof.', color: '#FFF000' },
+  hole:  { name: 'BLACK HOLE', hint: 'It’s going for a walk. Don’t go with it.', color: '#FFF5E5' },
 };
 const YEET = ['yeeted', 'evicted', 'launched', 'unfriended', 'gently removed', 'out-physicsed', 'returned to sender'];
 const SELF = ['misjudged the roof', 'chose freedom', 'forgot about down', 'tested gravity. It works', 'left the chat'];
@@ -105,6 +106,10 @@ export class EventDirector {
       case 'rescued': { const p = C[e.target].pos; fx.sparkle(p.x, 1.2, p.z, '#00D9FF', 12); views[e.id].happyT = views[e.target].happyT = 1.4; audio.play('rescued', { x: p.x }); break; }
       case 'overboard': fx.word(FX.OOPS, C[e.id].pos.x, 2, C[e.id].pos.z, 1.5); audio.play('trip', { x: px, id: rid(e.id) }); if (e.id === me) rig.shake(0.35, 0, 0); break;
       case 'lifted': fx.sparkle(C[e.id].pos.x, C[e.id].pos.y, C[e.id].pos.z, '#FFF000', 8); audio.play('reach', { x: px, id: rid(e.id) }); break;
+      // --- the first seconds
+      case 'boing': stage.arena.bumper.hit(e.x, e.z, e.power); fx.sprite(FX.BURST2, e.x, 0.7, e.z, { size: 0.8, life: 0.16, pop: 1 }); audio.play('boing', { x: px, power: e.power }); views[e.id].popV += 8; if (e.id === me) { rig.shake(0.16); ui.announce('BOING!', 0.6, 'pink'); } break;
+      case 'bumperPop': audio.play('deflate'); ui.announce('NO MORE BUMPERS!', 1.3, 'yellow', { prio: PRIO.WARNING }); break;
+      case 'swallow': fx.sprite(FX.BURST2, e.x, 1.5, e.z, { size: 1.1, life: 0.18, pop: 1 }); audio.play('gulp', { x: e.x }); break;
       // --- the roof
       case 'crumbleWarn': if (!match.crumbled) { match.crumbled = true; ui.announce('THE ROOF IS FALLING APART!', 1.8, 'pink', { prio: PRIO.WARNING }); } audio.play('crack', { x: (e.x0 + e.x1) / 2 }); rig.shake(0.22); break;
       case 'crumble': audio.play('crumble', { x: (e.x0 + e.x1) / 2 }); rig.shake(0.7); break;
@@ -113,14 +118,15 @@ export class EventDirector {
       case 'gravityWarn': ui.gravityWarn(e.kind, GRAVITY_INFO[e.kind], e.dir); this.warned = 0; audio.play('warn', { n: 0 }); break;
       case 'gravityStart': {
         const i = GRAVITY_INFO[e.kind];
-        audio.play({ low: 'gravLow', heavy: 'gravHeavy', side: 'gravSide', pulse: 'gravPulse', flip: 'gravFlip' }[e.kind], { x: e.kind === 'pulse' ? e.point.x : 0, dx: e.dir.x });
+        audio.play({ low: 'gravLow', heavy: 'gravHeavy', side: 'gravSide', pulse: 'gravPulse', flip: 'gravFlip', hole: 'gravHole' }[e.kind], { x: e.kind === 'pulse' ? e.point.x : 0, dx: e.dir.x });
         if (e.kind === 'pulse') { fx.ring(e.point.x, 0.06, e.point.z, 10, 0.75, i.color, 0.35); fx.ring(e.point.x, 0.6, e.point.z, 7.5, 0.6, '#FFF5E5', 0.12); fx.dust(e.point.x, 0, e.point.z, 14, 2.2); fx.sprite(FX.BURST, e.point.x, 0.8, e.point.z, { size: 4, life: 0.3, pop: 1 }); rig.shake(0.55); }
         if (e.kind === 'flip') { rig.shake(0.3); for (const c of C) if (c.active) { fx.dust(c.pos.x, 0, c.pos.z, 7, 1.1); for (let i = 0; i < 4; i++) fx.streak(c.pos.x, c.pos.y, c.pos.z, 0, 12, 0, i % 2 ? '#FFF000' : '#100B16'); views[c.id].popV += 9; } }
+        if (e.kind === 'hole') { rig.shake(0.4); fx.ring(e.point.x, 0.06, e.point.z, 5, 0.6, '#FFF5E5', 0.25); }
         if (e.kind === 'heavy') { rig.shake(0.35); for (const v of views) v.onLand(12); }
         ui.gravityActive(e.kind, i, e.duration);
         break;
       }
-      case 'gravityEnd': ui.gravityEnd(); if (e.kind === 'flip') audio.play('gravDrop'); else if (e.kind !== 'pulse') audio.play('gravEnd'); break;
+      case 'gravityEnd': ui.gravityEnd(); if (e.kind === 'flip') audio.play('gravDrop'); else if (e.kind === 'hole') audio.play('holeEnd'); else if (e.kind !== 'pulse') audio.play('gravEnd'); break;
       case 'count': ui.announce(String(e.n), 0.8, 'yellow', { big: true, prio: PRIO.RULES }); audio.play('count'); break;
       case 'fight': ui.announce('FIGHT!', 0.9, 'pink', { big: true, prio: PRIO.RULES }); audio.play('go'); break;
       case 'timeTick': audio.play('tick'); break;

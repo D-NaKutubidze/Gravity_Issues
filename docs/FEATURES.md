@@ -13,11 +13,14 @@
 - [x] Whoever stands above decides: pry one hand loose, kick, or pull up. Pulling restores balance for both. Shaky helpers, and everybody under
   heavy gravity, go over; the one below can drag the helper down and climb up instead; a push from behind ends it for both
 - [x] Balance meter that scales knockback and stagger, with regeneration
-- [x] Five gravity events (low, heavy, side, pulse, flip) with warnings, floor telegraphs, smooth return. Low gravity always opens after 8 to 10 s
+- [x] Bumpers: an inflatable ring around the roof bounces everybody back until the first gravity warning (5 to 7 s). A jump clears it
+- [x] Six gravity events (low, heavy, side, pulse, flip, black hole) with warnings, floor telegraphs, smooth return. Low gravity always opens after 8 to 10 s
   with a 3 s warning; the others follow every 12 to 18 s with 2.5 s
 - [x] Gravity flip: 1.4 s of warning, then everybody and everything loose floats up for about three seconds and has to come down on the roof
   again. It also lifts those who had just fallen
 - [x] Knockout credit, 3 lives, 2 s respawn, 1.5 s protection, safe spawn choice
+- [x] Black hole: opens near the middle and wanders off over one of the edges within 5.5 to 7 s, on a route the floor shows beforehand. It drags
+  along whoever does not walk away, digging in helps, and it eats cones, crates and barrels for a while
 - [x] 90 s matches, all tie-breaks, sudden death on a tilting roof
 - [x] Crumbling roof: from 30 s before the end (or 40 s into the match once two are left) one side after another cracks for 2.4 s and falls, from
   18 x 14 m to 12 x 8.4 m. Everything that stood there goes along, broken edges can be held like the old ones
@@ -33,6 +36,8 @@
 - [x] Bot takes over for a lost player; reconnecting returns the seat, also in the middle of a match
 - [x] Results, back to the room, rematch
 - [x] Name tags, ping display, notices for connection problems
+- [x] After every online match the server logs one technical summary (length, events, knockouts, stalls, late inputs, ping and frame rate of each
+  player). No names, room codes or addresses
 - [x] Limits: input validation, message flood protection, origin check, ten new rooms a minute per address
 
 **Physical comedy**
@@ -62,7 +67,7 @@
 - [x] Visual hit-stop (36 ms light, 60 to 85 ms heavy) that never pauses the physics
 - [x] Quiet HUD: list of controls in the first match only, then one contextual hint at a time that stops once learned; full stamina and dash bars hide
 - [x] Menu, how to play, settings, character select, intro, countdown, HUD, pause, spectate, results, rematch
-- [x] 49 synthesised sounds; master and effects volume; music bus with `playMusic()`
+- [x] 54 synthesised sounds; master and effects volume; music bus with `playMusic()`
 
 **Technical**
 - [x] Fixed 1/60 s timestep with interpolation; deterministic for a given seed and inputs

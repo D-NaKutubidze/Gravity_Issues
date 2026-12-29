@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { ARENA, PROP_SPECS } from '../sim/arenaLayout.js';
+import { Bumper } from './Bumper.js';
 import { Crumble } from './Crumble.js';
+import { ROOF } from './liveRoof.js';
 import { lerp } from '../sim/math.js';
 import { at, ball, box, hull, merge, paint } from './geometry.js';
 import { comicMaterial, INK, SHARED } from './materials.js';
@@ -67,6 +69,7 @@ export class ArenaView {
     this._fans(solid);
     this._props();
     this.crumble = new Crumble(this, floor, this.pieces, this.intact);
+    this.bumper = new Bumper(comicMaterial({ vertexColors: true, halftone: 0.35, gloss: 0.9, rim: 0.35, sunset: true })); this.group.add(this.bumper.group);
   }
 
   _add(geo, mat, shadow = true) {
@@ -213,6 +216,7 @@ export class ArenaView {
   }
 
   resetProps() {
+    this.bumper?.reset();
     this.updateProps(ARENA.props.map((p) => { const o = { x: p.x, y: PROP_SPECS[p.type].half, z: p.z }, r = { x: 0, y: 0, z: 0, w: 1 }; return { type: p.type, pos: o, prevPos: o, rot: r, prevRot: r }; }), 1);
   }
 
@@ -229,7 +233,7 @@ export class ArenaView {
   }
 
   update(dt) {
-    this.crumble.update(dt);
+    this.crumble.update(dt); this.bumper.update(dt, ROOF.bumper);
     const t = SHARED.uTime.value;
     for (const f of this.fans) f.rotation.y += dt * 9;
     this.beacon.material.color.setScalar(0).setRGB(Math.sin(t * 3) > 0 ? 1 : 0.25, 0.05, 0.12);

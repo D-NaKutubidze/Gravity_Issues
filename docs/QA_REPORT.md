@@ -1,7 +1,9 @@
 # QA report
 
 Environment: Node 22 and headless Chromium with **software** WebGL (no GPU), Linux. The game server ran locally in
-`workerd`, the runtime Cloudflare uses. **Nothing has been deployed, and no match has been played over the real internet.**
+`workerd`, the runtime Cloudflare uses. The game is deployed, and page, room creation and an offline match were checked there, but **no online
+match has been played over the real internet yet**: the logs of the first days show no connection to a room. Once there is one, the server
+writes a technical summary of it, see `_summary` in `server/Room.js`.
 
 ## Tested
 
@@ -16,8 +18,10 @@ Environment: Node 22 and headless Chromium with **software** WebGL (no GPU), Lin
 | The edge: reaching in time and too late, one hand, prying, kicking, pulling up on every side, shaky helpers, dragging the helper down | `npm test` | Pass |
 | Gravity flip: height, loose things, landing, bringing back the fallen | `npm test` | Pass |
 | Crumbling roof: four strips with warnings, what stands on them, the new edges, bots leaving in time | `npm test` | Pass |
+| Bumpers: hits, sprints, jumping over, giving out at the first warning; black hole: route, pull, running, digging in, eating props | `npm test` | Pass |
+| Technical summary of an online match: numbers only, nonsense from clients dropped | `npm test` | Pass |
 | Moments: each of the six, chains, grudges settled once, forgiveness | `npm test` | Pass |
-| The same with real keys and the real screen: prompts, banners, falling slabs, recap, a whole roof for the rematch | `e2e drama` | 17 of 17 |
+| The same with real keys and the real screen: prompts, banners, falling slabs, recap, a whole roof for the rematch | `e2e drama` | 19 of 19 |
 | Falling, credit, respawn, protection, win conditions, tie-breaks, sudden death | `npm test` | Pass |
 | Determinism | `npm test` | Pass |
 | Menus, settings, persistence, character select, pause, focus loss, resize, results, rematch | `e2e flow` | 33 of 33 |
@@ -25,7 +29,7 @@ Environment: Node 22 and headless Chromium with **software** WebGL (no GPU), Lin
 | HUD: controls in the first match only, hints, hiding bars, looking up controls while paused | `e2e hud` | 13 of 13 |
 | Big moments: slow motion only on the final knockout and once, zooms that return, last two in frame, four dances | `npm test` | Pass |
 | The same through the real frame loop: every character wins once | `e2e cinema` | 10 of 10 |
-| Real keyboard and mouse events for every action, F3 panel | `e2e input` | 24 of 24 |
+| Real keyboard and mouse events for every action, F3 panel | `e2e input` | 25 of 25 |
 | Network formats, snapshot accuracy, malformed messages | `npm test` | Pass |
 | Whole online matches over a simulated connection (30, 80 and 160 ms ping with jitter): same ending for everybody, no late input, no lost or invented knockouts | `npm test` | Pass |
 | Lobby rules, seats, host change, flooding, lost player, reconnect, background tab, frozen server, abandoned room | `npm test` | Pass |
@@ -35,16 +39,21 @@ Environment: Node 22 and headless Chromium with **software** WebGL (no GPU), Lin
 | Server killed in the middle of a match: clients are back in the lobby about 2 s later, with a notice | Scripted run | Pass |
 | Lobby hibernates when idle (checked after 14 s) and wakes up with seats and settings intact | Scripted run | Pass |
 | Production build served by the Worker, invite link through the clipboard | Scripted run | Pass |
-| 8 full matches in one page: all end, GPU objects constant, JS heap 52 to 53 MB | `e2e soak` | Pass |
-| All 49 sounds rendered: audible, no clipping, heavy louder than light | `e2e audio` | Pass |
-| CPU cost: median 0.6 ms, 99th percentile 2.8 ms per frame; 209 draw calls, up to 257 while the roof falls apart | `e2e perf` | Pass |
+| 8 full matches in one page: all end, nothing left behind on the GPU, JS heap 53 to 55 MB | `e2e soak` | Pass |
+| All 54 sounds rendered: audible, no clipping, heavy louder than light | `e2e audio` | Pass |
+| CPU cost: median 0.6 ms, 99th percentile 2.7 ms per frame; 212 draw calls, up to 257 while the roof falls apart | `e2e perf` | Pass |
 | Production build served from a sub-folder: no errors, no requests during play | Scripted run | Pass |
 | Bot-only matches: 24 per difficulty, every one finished, no unstable physics samples | `sim:matches` | Pass |
 
-Average bot-only match length: 80 s on Easy, 70 s on Normal, 65 s on Hard, with roughly 10 knockouts (it varies a few seconds between runs).
+Average bot-only match length: 84 s on Easy, 78 s on Normal, 70 s on Hard, with roughly 10 knockouts (it varies a few seconds between runs).
 Gravity pacing, 48 bot matches per difficulty (Easy / Normal / Hard), before and after moving the first event from 15 s to 8 to 10 s:
 lives lost before it 1.8 / 2.9 / 2.8, now 1.0 / 1.6 / 1.5; matches in which somebody had already lost two lives 8 / 27 / 33 %, now none; events
 per match 4.2 / 3.1 / 2.9, now 5.4 / 4.3 / 4.4. The first knockout still tends to come first (median 4.6 s on Normal).
+
+Bumpers, 30 to 40 bot matches each. Without them the first knockout came after 6 to 7 s (median, Normal and Hard), before the first event at 9 s,
+and only 27 % of the matches reached that event without one. With them it comes after 15 / 17 / 10 s (Easy / Normal / Hard) and 73 / 83 / 63 % of the
+matches reach the event complete; lives lost before it fell from 1.2 to 0.3 / 0.2 / 0.5. Keeping them up until gravity really changes was tried
+and dropped: the first knockout then took 20 s. The black hole shows up in two of three matches; about one life is lost while it is there.
 
 Final knockout, 90 bot matches: the point of no return was spotted in 68, never by mistake; the other 22 ended on the clock and
 have no slow motion. On average it comes about a second before the knockout counts. With two left the fighters are about

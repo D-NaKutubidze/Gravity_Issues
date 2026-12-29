@@ -11,7 +11,7 @@ const SETTLE = 13;           // 1/s, how fast visible corrections fade
 /** Things the local player causes. They are shown at once; the server's copy is then skipped. */
 const OWN = {
   attack: 'id', jump: 'id', land: 'id', dash: 'id', block: 'id', recover: 'id', struggle: 'id', braced: 'id', grab: 'id', throw: 'id', release: 'id', fall: 'id',
-  stumble: 'id', trip: 'id', teeter: 'id', flap: 'id', hang: 'id', climb: 'id', climbed: 'id', slip: 'id', reach: 'id', rescue: 'id', rescued: 'id', overboard: 'id', yank: 'id', betray: 'id', lifted: 'id',
+  stumble: 'id', trip: 'id', teeter: 'id', flap: 'id', hang: 'id', climb: 'id', climbed: 'id', slip: 'id', reach: 'id', rescue: 'id', rescued: 'id', overboard: 'id', yank: 'id', betray: 'id', lifted: 'id', boing: 'id',
   hit: 'by', guardBreak: 'by', propHit: 'by', stomp: 'by',
 };
 /** Still worth telling a player who looked away for a while. */
@@ -50,7 +50,7 @@ export class Predictor {
     this.out = []; this.outTick = 0;
     this.predicted = []; this.fresh = [];
     this.alpha = 0; this.lastNow = null; this.stalled = false; this.steps = 0;
-    this.stats = { lead: 0, ahead: 0, error: 0, resims: 0 };
+    this.stats = { lead: 0, ahead: 0, error: 0, resims: 0, off: 0, corrections: 0 };
   }
 
   /** Accept a snapshot buffer from the server. */
@@ -180,6 +180,7 @@ export class Predictor {
     this._pose(g, this.alpha, now);
     const x = was.pos.x - now.pos.x, y = was.pos.y - now.pos.y, z = was.pos.z - now.pos.z, d = Math.hypot(x, y, z);
     if (!g.shown || !(d < SNAP_DISTANCE)) return;
+    if (g.src.id === this.me && !g.isProp) { this.stats.off += d; this.stats.corrections++; }
     if (!g.isProp) this.stats.error = Math.max(this.stats.error * 0.98, d);
     Object.assign(g.off, { x, y, z });
     const n = now.rot, t = mul(was.rot, { x: -n.x, y: -n.y, z: -n.z, w: n.w }), s = t.w < 0 ? -1 : 1;

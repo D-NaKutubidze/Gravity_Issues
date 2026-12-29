@@ -58,6 +58,7 @@ export class RoofSystem {
   }
 
   _warn() {
+    this.sim.bumper.pop();
     this.phase = 'warn'; this.t = CONFIG.crumble.warning; this._measure();
     this.sim.emit('crumbleWarn', { n: this.n, ...this.strip() });
   }

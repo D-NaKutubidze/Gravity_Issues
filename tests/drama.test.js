@@ -110,3 +110,30 @@ test('network: a broken roof, a flipped sky and a rescue in progress survive a s
   run(s, 60); run(t, 60); s.characters.forEach((x, i) => assert.ok(Math.hypot(x.pos.x - t.characters[i].pos.x, x.pos.y - t.characters[i].pos.y, x.pos.z - t.characters[i].pos.z) < 0.05, `player ${i} drifts`)); s.dispose(); t.dispose();
   const [q, a, b] = edge(); run(q, 20, press(1, BTN.GRAB)); assert.equal(b.rescue, 0); const v = new Writer(8192); syncState(v, q); const u = new Simulation({ seed: 3, roster: ROSTER.map((r) => r.id) }); syncState(new Reader(v.done()), u); assert.ok(u.characters[1].rescue === 0 && u.characters[0].savior === 1); assert.ok(has(run(u, 90), 'rescued', { id: 1, target: 0 })); q.dispose(); u.dispose();
 });
+
+// ------------------------------------------------------------ the first seconds ---
+test('bumper: sends people back until the first gravity warning, and only for people who stay down', () => {
+  const blow = (up) => { const s = fight([[7.6, 2.2]]), c = s.characters[0]; if (up) s.bumper.inflate(); c.balance = 10; s.combat.applyHit(s.characters[1], c, { kind: 'heavy', dx: 1, dz: 0, speed: 6.4, lift: 3.2, damage: 20, stagger: 0.6, at: { x: 7, y: 1, z: 2.2 } }); const log = run(s, 180), r = { ko: has(log, 'ko'), boing: has(log, 'boing', { id: 0 }), x: c.pos.x }; s.dispose(); return r; };
+  assert.ok(blow(false).ko); const b = blow(true); assert.ok(!b.ko && b.boing && b.x < 7.8, JSON.stringify(b));
+  for (const [x, z, mx, mz] of [[-7, 1, -1, 0], [1, 5, 0, 1], [3.5, -5, 0, -1]]) { const s = fight([[x, z]]); s.bumper.inflate(); const log = run(s, 120, () => [cmd({ mx, mz, buttons: BTN.DASH })]); assert.ok(!has(log, 'fall') && has(log, 'boing'), `running into it at ${x} ${z}`); s.dispose(); }
+  const j = fight([[5.5, 2.2]]); j.bumper.inflate(); const over = run(j, 150, (i) => [cmd({ mx: 1, buttons: j.characters[0].pos.x > 5.8 ? BTN.JUMP : 0 })]); assert.ok(has(over, 'fall', { id: 0 }), 'a jump clears it'); j.dispose();
+  const s = new Simulation({ seed: 4, roster: ROSTER.map((r) => r.id) }); s.countdown = 0.05; const log = []; let up = 0; for (let i = 0; i < 60 * 14; i++) { log.push(...run(s, 1)); if (s.bumper.up) up++; }
+  const warn = log.find((e) => e.type === 'gravityWarn').tick, pop = log.filter((e) => e.type === 'bumperPop'); assert.ok(pop.length === 1 && pop[0].tick === warn && up / 60 > 4.5 && up / 60 < 7.5, `${up / 60} s`); assert.ok(!s.bumper.up && s.bumper.cols.every((c) => !c.isEnabled())); s.dispose();
+});
+
+test('black hole: opens on the roof, leaves over an edge, whatever is left of it', () => {
+  const sides = new Set(); for (let seed = 0; seed < 24; seed++) { const s = fight([], seed); if (seed % 2) { s.roof.n = 4; s.roof.phase = 'wait'; s.roof.t = 99; s.roof.apply(); } s.gravity.announce('hole', 0.01); const g = s.gravity, a = { ...g.point }, b = { x: a.x + g.dir.x, z: a.z + g.dir.z }; assert.ok(s.roof.has(a.x, a.z, 1.5)); assert.ok(!s.roof.has(b.x, b.z, -2)); sides.add(Math.abs(b.x) > s.roof.x1 + 1 ? Math.sign(b.x) : 2 * Math.sign(b.z)); s.dispose(); } assert.equal(sides.size, 4);
+});
+
+test('black hole: takes who stands around, not who runs; digging in helps; eats loose things and gives them back', () => {
+  const s = fight([[2.6, 0.6], [-6.5, 0.5], [2.6, -0.6], [-6, -3]]); s.gravity.announce('hole', 0.01); Object.assign(s.gravity, { point: { x: 0, z: 0 }, dir: { x: 11.2, z: 0 }, duration: 6 }); s.gravity.t = 0.01; s.props[0].body.setTranslation({ x: 1.5, y: 0.4, z: 1.2 }, true);
+  const log = run(s, 60 * 8, () => { const c = s.characters[2]; return [N, N, cmd({ mx: c.pos.x > -5 ? -1 : 0, mz: c.pos.z > -3 ? -0.6 : 0 }), N]; });
+  assert.ok(has(log, 'ko', { id: 0 }), 'the one who stood there'); assert.equal(s.characters[2].lives, 3); assert.equal(s.characters[1].lives, 3); assert.ok(has(log, 'swallow')); assert.equal(s.gravity.hole.w, 0); run(s, 60 * 8); assert.ok(s.props.every((p) => p.pos.y > -1 && p.body.isEnabled()), 'all props are back'); s.dispose();
+  const drag = (b) => { const q = fight([[4, 0]]), x = q.characters[0]; q.gravity.announce('hole', 0.01); Object.assign(q.gravity, { point: { x: 0, z: 0 }, dir: { x: 0.1, z: 0 }, duration: 6 }); run(q, 70, () => [cmd({ buttons: b })]); const r = 4 - x.pos.x; q.dispose(); return r; }; assert.ok(drag(0) > 1.5 && drag(BTN.BLOCK) < drag(0) * 0.6, `${drag(0)} ${drag(BTN.BLOCK)}`);
+});
+
+test('network: ring and black hole are the same on both ends', () => {
+  const s = fight([[2, 1]]); s.bumper.inflate(); const copy = () => { const w = new Writer(8192); syncState(w, s); const t = new Simulation({ seed: 9, roster: ROSTER.map((r) => r.id) }); syncState(new Reader(w.done()), t); return t; };
+  let t = copy(); assert.ok(t.bumper.up && t.bumper.cols.every((c) => c.isEnabled())); t.dispose(); s.gravity.announce('hole', 0.01); run(s, 90); t = copy(); assert.ok(!t.bumper.up && Math.abs(t.gravity.hole.x - s.gravity.hole.x) < 1e-3 && t.gravity.hole.w === s.gravity.hole.w);
+  run(s, 45); run(t, 45); s.characters.forEach((c, i) => assert.ok(Math.hypot(c.pos.x - t.characters[i].pos.x, c.pos.z - t.characters[i].pos.z) < 0.05)); s.dispose(); t.dispose();
+});

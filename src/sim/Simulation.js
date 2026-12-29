@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { CONFIG } from '../config.js';
 import { ARENA, PROP_SPECS } from './arenaLayout.js';
 import { Character, groups, GROUP_CHAR, GROUP_PROP, GROUP_WORLD } from './Character.js';
+import { BumperSystem } from './BumperSystem.js';
 import { CombatSystem } from './CombatSystem.js';
 import { GravityDirector } from './GravityDirector.js';
 import { LedgeSystem } from './LedgeSystem.js';
@@ -33,6 +34,7 @@ export class Simulation {
     /** collider handle -> Character | prop */
     this.colliderMap = new Map();
     this.roof = new RoofSystem(this);
+    this.bumper = new BumperSystem(this);
     this._buildArena();
     this.ledge = new LedgeSystem(this);
     this.combat = new CombatSystem(this);
@@ -78,6 +80,7 @@ export class Simulation {
     roof.solids = ARENA.solids.map((def) => ({ def, col: box(def.x, def.y, def.z, def.hx, def.hy, def.hz) }));
     roof.barriers = ARENA.barriers.map((def) => ({ def, col: box(def.x, def.hy, def.z, def.hx, def.hy, def.hz) }));
     roof.apply();
+    this.bumper.build(fixed, g);
 
     this.props = ARENA.props.map((p, i) => {
       const s = PROP_SPECS[p.type];
@@ -140,6 +143,10 @@ export class Simulation {
       const t = this.readProp(p);
       if (this.gravity.weight > 0 && p.body.isSleeping()) p.body.wakeUp();
       if (this.gravity.rising) { const v = p.body.linvel(), m = CONFIG.gravity.flip.rise * 1.15; if (v.y > m) p.body.setLinvel({ x: v.x, y: m, z: v.z }, true); }
+      if (this.gravity.hole.w > 0 && p.body.isEnabled() && this.gravity.tug(p.body, p.body.mass(), CONFIG.gravity.hole.props, dt) < 0.7) { // gulp
+        this.emit('swallow', { x: t.x, z: t.z, what: p.type });
+        p.body.setTranslation({ x: t.x, y: ARENA.killY - 11, z: t.z }, true); p.body.setLinvel({ x: 0, y: 0, z: 0 }, true); this.readProp(p); Object.assign(p.prevPos, p.pos);
+      }
       if (t.y < ARENA.killY) {
         p.lostT += dt;
         if (p.lostT > 6 && this.roof.has(p.home.x, p.home.z)) { // a fresh one drops back in
@@ -164,7 +171,7 @@ export class Simulation {
       this.countdown -= dt;
       const now = Math.ceil(this.countdown);
       if (now !== before && now >= 1 && now <= CONFIG.match.countdown) this.emit('count', { n: now });
-      if (this.countdown <= 0) { this.phase = 'fight'; this.emit('fight'); }
+      if (this.countdown <= 0) { this.phase = 'fight'; this.bumper.inflate(); this.emit('fight'); }
       return;
     }
     for (const c of this.characters) {
@@ -220,6 +227,7 @@ export class Simulation {
       let score = near + this.rng.next() * 0.5;
       const g = this.gravity;
       if (g.kind === 'side') score -= (s.x * g.dir.x + s.z * g.dir.z) * 0.6;
+      if (g.kind === 'hole') score += Math.min(6, Math.hypot(s.x - g.hole.x, s.z - g.hole.z)) * 0.6;
       if (g.kind === 'pulse' && g.phase === 'warn') score += Math.min(4, Math.hypot(s.x - g.point.x, s.z - g.point.z)) * 0.5;
       if (score > bs) { bs = score; best = s; }
     }

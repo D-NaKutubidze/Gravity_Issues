@@ -20,7 +20,7 @@ async function page(hash = '') {
   await p.evaluate(() => {
     const g = __game;
     window.adv = (s) => { for (let i = 0; i < Math.round(s * 60) && g.match; i++) { g.match.update(1 / 60); if (g.match) { g.ui.updateHud(g.match, 1 / 60); g.stage.rig.update(1 / 60, g.match.sim.characters, g.focus); g.stage.fx.update(1 / 60, g.match.sim.gravity); } } };
-    window.fight = (bots = true) => { g.startMatch(); if (!bots) { g.match.host.bots.fill(null); g.match.sim.gravity.scheduling = false; } g.match.sim.countdown = 0.01; adv(0.1); };
+    window.fight = (bots = true) => { g.startMatch(); if (!bots) { g.match.host.bots.fill(null); g.match.sim.gravity.scheduling = false; } g.match.sim.countdown = 0.01; adv(0.1); if (!bots) { g.match.sim.bumper.up = false; g.match.sim.bumper.apply(); } };
     window.me = () => g.match.sim.characters[0];
   });
   p.done = async (n) => { ok(p.errs.length === 0, `${n}: no console errors`, p.errs.join('\n')); await b.close(); };
@@ -38,7 +38,7 @@ const T = {
     await p.uncheck('[data-set=shake]'); ok(await p.evaluate(() => { __game.stage.rig.shake(1); return __game.stage.rig.trauma === 0; }), 'camera shake off');
     await p.locator('[data-set=sfx]').fill('30'); ok(await p.evaluate(() => Math.abs(__game.audio.sfx - 0.3) < 0.01), 'sfx volume'); await p.locator('[data-set=master]').fill('50'); await p.keyboard.press('Escape');
     await p.click('#menu [data-act=mute]'); ok(await p.evaluate(() => __game.audio.muted), 'sound toggle');
-    await p.click('[data-act=play]'); ok(await vis(p, '#select .cast'), 'character select');
+    await p.click('[data-act=play]'); ok(await p.waitForSelector('#select .cast', { state: 'visible' }).then(() => true, () => false), 'character select');
     for (const id of ['zip', 'bubble', 'bruiser', 'bonk', 'zip']) { await p.click(`[data-pick=${id}]`); ok(await p.evaluate((i) => __game.settings.character === i && __game.scene.sel === i, id), `pick ${id}`); }
     await p.click('[data-act=fight]'); ok(await p.evaluate(() => __game.state === 'match' && me().rosterId === 'zip' && new Set(__game.match.sim.characters.map((c) => c.rosterId)).size === 4), 'match starts with the chosen toy');
     await p.keyboard.press('Space'); ok(await p.evaluate(() => __game.match.sim.countdown <= 3), 'intro can be skipped');
@@ -117,6 +117,9 @@ const T = {
     // --- upside down
     await p.evaluate(() => { __game.paused = true; __game.match.sim.characters.forEach((c, i) => c.spawn(i * 1.6 - 2.4, 0.82, 0, 0)); __game.match.sim.gravity.announce('flip'); adv(0.2); }); ok(/GRAVITY FLIP/.test(await txt('.grav')), 'the flip is announced');
     const f = await p.evaluate(() => { const g = __game, s = g.match.sim; let top = 0, plumb = false; for (let i = 0; i < 40 && s.gravity.kind; i++) { adv(0.15); top = Math.max(top, me().pos.y); plumb ||= g.stage.fx.plumb.visible; } adv(1.5); return { top, plumb, cam: g.stage.rig.high }; }); ok(f.top > 7 && f.plumb, 'everybody floats, a line shows what is below', JSON.stringify(f));
+    // --- the first seconds, and the hungry one
+    const g6 = await p.evaluate(() => { const g = __game, s = g.match.sim, B = g.stage.arena.bumper; s.bumper.inflate(); adv(0.5); g.stage.render(0.3, null); const up = B.group.visible && B.air > 0.5; me().spawn(7, 0.82, 2.2, 0); s.combat.applyHit(s.characters[1], me(), { kind: 'heavy', dx: 1, dz: 0, speed: 7, lift: 2, damage: 20, stagger: 0.5, at: { x: 7, y: 1, z: 2.2 } }); adv(1); const kept = me().pos.y > 0.5 && B.push.some((x) => Math.abs(x) > 0.001) || me().pos.y > 0.5; s.gravity.announce('hole'); adv(0.1); const text = g.ui.shouts.now?.text; s.characters.forEach((c, i) => c.spawn(-6 + i, 0.82, -3, 0)); adv(3.5); g.stage.render(0.4, s.gravity); const open = g.stage.fx.hole.group.visible; for (let i = 0; i < 40 && s.gravity.kind; i++) { adv(0.25); g.stage.render(0.25, s.gravity); } for (let i = 0; i < 12; i++) g.stage.render(0.1, s.gravity); return { up, kept, text, open, shut: !g.stage.fx.hole.group.visible, gone: !B.group.visible }; });
+    ok(g6.up && g6.kept && /BUMPERS/.test(g6.text) && g6.gone, 'the ring holds, then flies off with an announcement', JSON.stringify(g6)); ok(g6.open && g6.shut, 'a black hole opens and closes', JSON.stringify(g6));
     // --- the roof
     const r = await p.evaluate(() => { const g = __game, s = g.match.sim, K = g.stage.arena.crumble; s.characters.forEach((c, i) => { c.lives = 3; c.spawn(i * 1.2 - 1.8, 0.82, 0, 0); }); s.timeLeft = 30.1; adv(0.5); g.stage.render(0.02, null); const warn = { slabs: K.slabs.length, alarm: K.alarm.visible, shout: g.ui.shouts.now?.text }; adv(2.6); g.stage.render(0.02, null); const fell = { falling: K.falling.length, n: K.n, alarm: K.alarm.visible, tower: g.stage.city.tower.n, cuts: g.stage.city.tower.cuts.length }; for (let i = 0; i < 90; i++) { adv(0.25); for (const c of s.characters) if (c.active && Math.hypot(c.pos.x, c.pos.z) > 3.5) c.spawn(0, 0.82, c.id - 1.5, 0); g.stage.render(0.25, null); } return { warn, fell, end: { n: K.n, falling: K.falling.length, up: K.pieces.filter((q) => !q.down).length, size: s.roof.x1 - s.roof.x0 } }; });
     ok(r.warn.slabs >= 5 && r.warn.alarm && /ROOF/.test(r.warn.shout), 'a strip cracks and shakes, with a warning', JSON.stringify(r.warn)); ok(r.fell.n === 1 && r.fell.falling > 5 && !r.fell.alarm && r.fell.tower === 1 && r.fell.cuts === 1, 'then falls, and the floors below are open', JSON.stringify(r.fell)); ok(r.end.n === 4 && r.end.falling === 0 && r.end.up === 0 && r.end.size === 12, 'four strips later only the middle stands', JSON.stringify(r.end));
@@ -147,7 +150,7 @@ const T = {
     }
     await p.keyboard.press('F3'); ok(await vis(p, '#debug'), 'F3 opens the dev panel'); await p.evaluate(() => { adv(0.1); __game.debug.collide = true; }); await p.waitForTimeout(600);
     ok(/draw calls \d+/.test(await p.locator('#debug pre').textContent()) && /active bodies/.test(await p.locator('#debug pre').textContent()), 'live stats');
-    for (const k of ['low', 'heavy', 'side', 'pulse', 'flip']) { await p.locator('#debug .g button', { hasText: k }).click(); ok(await p.evaluate((x) => __game.match.sim.gravity.kind === x && !document.querySelector('.grav').hidden, k), `trigger ${k}`); }
+    for (const k of ['low', 'heavy', 'side', 'pulse', 'flip', 'hole']) { await p.locator('#debug .g button', { hasText: k }).click(); ok(await p.evaluate((x) => __game.match.sim.gravity.kind === x && !document.querySelector('.grav').hidden, k), `trigger ${k}`); }
     await p.keyboard.press('F3'); ok(!(await vis(p, '#debug')), 'F3 hides it');
     await p.done('input');
   },
@@ -204,6 +207,15 @@ const T = {
     const p = await page();
     const r = await p.evaluate(async () => {
       const g = __game, out = []; g.stage.adapt = () => {}; const toRes = g._toResults.bind(g);
+      // Things reach the GPU when they are first seen. A tour shows every rare thing once, so that counts can be compared.
+      const tour = () => {
+        const loop = g._frame; g._frame = () => {}; g.startMatch(); const s = g.match.sim, step = (n) => { for (let i = 0; i < n; i++) g.match.update(1 / 60); g.stage.render(1 / 60, s.gravity); };
+        s.countdown = 0.01; g.match.host.bots.fill(null); s.gravity.scheduling = false; s.roof.order.splice(0, 4, 0, 1, 2, 3); step(5); s.bumper.inflate(); for (let i = 0; i < 5; i++) step(5);
+        for (const k of ['low', 'side', 'pulse', 'flip', 'hole']) { s.gravity.announce(k, 0.05); for (let i = 0; i < 16; i++) step(10); s.gravity.phase = 'idle'; s.gravity.kind = null; s.characters.forEach((c) => c.spawn(c.id - 1.5, 0.82, 0, 0)); }
+        s.timeLeft = 30; for (let i = 0; i < 170; i++) { step(10); for (const c of s.characters) if (c.active) c.spawn(c.id - 1.5, 0.82, 0, 0); }
+        g.toMenu(); g.stage.render(1 / 60, null); g._frame = loop; return g.stage.renderer.info.memory.geometries;
+      };
+      let before = 0; tour();
       for (let n = 0; n < 8; n++) {
         fight(true); g.match.host.bots[0] = null; let ko = 0, guard = 0; const res = {};
         // the human slot plays a crude but real game through the external command path
@@ -212,12 +224,15 @@ const T = {
         const s = g.match.sim; res.len = Math.round(s.suddenDeath ? 90 + s.suddenT : 90 - s.timeLeft); res.over = s.phase === 'over'; res.win = s.winner?.rosterId; res.me = s.ranking().findIndex((c) => c.id === 0) + 1; res.events = s.gravity.history.map((h) => h.kind).join(',');
         toRes(); await new Promise((q) => setTimeout(q, 150)); globalThis.gc?.();
         res.geo = g.stage.renderer.info.memory.geometries; res.tex = g.stage.renderer.info.memory.textures; res.heap = Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1e5) / 10; res.kids = g.stage.scene.children.length; out.push(res);
+        if (n === 1) before = tour(); // two real matches and everything rare have been on screen
       }
+      out[0].before = before; out[0].after = tour();
+      const known = new Set(); g.stage.scene.traverse((o) => { if (o.geometry) known.add(o.geometry.uuid); }); out[0].known = known.size; // a leaked one would be on the GPU, but no longer in the scene
       return out;
     });
     for (const x of r) console.log('      ', JSON.stringify(x));
     ok(r.every((x) => x.over), '8 consecutive full matches finish'); const a = r[1], z = r[7];
-    ok(z.geo <= a.geo + 2 && z.tex <= a.tex + 1 && z.kids === a.kids, 'GPU objects stay constant across rematches'); ok(z.heap < a.heap + 15, 'JS heap stays flat', `${a.heap} -> ${z.heap} MB`);
+    ok(r[0].after <= r[0].known && r[0].after - r[0].before <= 2 && z.tex <= a.tex + 1 && z.kids === a.kids, 'GPU objects stay constant across rematches', `${r[0].before} -> ${r[0].after}, ${r[0].known} in the scene`); ok(z.heap < a.heap + 15, 'JS heap stays flat', `${a.heap} -> ${z.heap} MB`);
     await p.done('soak');
   },
 
@@ -225,7 +240,7 @@ const T = {
     const p = await page(); await p.click('#menu [data-act=how]'); await p.waitForTimeout(200);
     const r = await p.evaluate(async () => {
       const a = __game.audio, live = a.ctx, state = live.state, res = {}; a.master = 1; a.sfx = 1;
-      const names = ['wobble', 'trip', 'flap', 'hang', 'climb', 'slip', 'stomp', 'slowmo', 'kick', 'reach', 'pull', 'rescued', 'crack', 'crumble', 'gravFlip', 'gravDrop', 'moment', 'whoosh', 'heavyWindup', 'heavySwing', 'light', 'heavy', 'ouch', 'block', 'perfect', 'guardBreak', 'jump', 'land', 'dash', 'grab', 'struggle', 'throw', 'fall', 'ko', 'warn', 'gravLow', 'gravHeavy', 'gravSide', 'gravPulse', 'gravEnd', 'count', 'go', 'tick', 'respawn', 'victory', 'defeat', 'hover', 'click', 'prop'];
+      const names = ['wobble', 'trip', 'flap', 'hang', 'climb', 'slip', 'stomp', 'slowmo', 'kick', 'reach', 'pull', 'rescued', 'crack', 'crumble', 'gravFlip', 'gravDrop', 'moment', 'boing', 'deflate', 'gravHole', 'holeEnd', 'gulp', 'whoosh', 'heavyWindup', 'heavySwing', 'light', 'heavy', 'ouch', 'block', 'perfect', 'guardBreak', 'jump', 'land', 'dash', 'grab', 'struggle', 'throw', 'fall', 'ko', 'warn', 'gravLow', 'gravHeavy', 'gravSide', 'gravPulse', 'gravEnd', 'count', 'go', 'tick', 'respawn', 'victory', 'defeat', 'hover', 'click', 'prop'];
       for (const n of names) { // render each sound through the real graph, faster than real time
         const c = new OfflineAudioContext(2, 48000 * 2.4, 48000); Object.defineProperty(c, 'state', { value: 'running' });
         a.ctx = c; a.noise = a._makeNoise(c); a._graph(c); a.play(n, { x: 2, id: 'bonk', power: 9 });

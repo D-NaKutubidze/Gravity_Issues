@@ -75,6 +75,7 @@ export class GameRoom extends DurableObject {
       send,
       close: (ws, code, why) => { try { ws.close(code, why); } catch { /* already closed */ } },
       save: (ws, p) => ws.serializeAttachment({ slot: p.slot, name: p.name, char: p.char, token: p.token, order: p.order }),
+      log: (record) => console.log(JSON.stringify(record)),
     }, { difficulty: meta.difficulty });
     for (const ws of this.ctx.getWebSockets()) { const saved = ws.deserializeAttachment(); if (saved) this.room.restore(ws, saved); }
     // Sockets that outlived a match which did not: tell them where they are.

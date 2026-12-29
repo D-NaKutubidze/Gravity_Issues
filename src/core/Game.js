@@ -170,6 +170,7 @@ export class Game {
 
   onMatchEnd(winner, tick) {
     this._countMatch();
+    if (this.match.online) this.net?.say(this.match.report(this.stage.scaleK));
     this.cinema.end(tick); this.input.enabled = false; this.ui.spectate(false); this.ui.gravityEnd();
     if (this.menuOpen) { this.menuOpen = false; this.ui.pause(false); }
     this.ui.announce(winner === this.match.me ? 'YOU WIN!' : `${this.match.players[winner].name.toUpperCase()} WINS!`, PARTY_TIME, 'yellow', { big: true, low: true, prio: PRIO.RULES });
@@ -230,6 +231,7 @@ export class Game {
     this.stage.adapt(raw);
     let grav = null, chars = null, pace = 1;
     if (this.match) {
+      const F = this.match.frames; if (raw < 0.5 && !document.hidden) { F.n++; F.t += raw; if (raw > 1 / 40) F.slow++; }
       const m = this.match, rig = this.stage.rig;
       if (m.sim.phase !== 'countdown' || m.sim.countdown < 2) rig.setShot(null); // back to the fight, unless something bigger is going on
       pace = this.cinema.frame(dt); m.update(dt * pace); grav = m.sim.gravity; chars = m.actors;

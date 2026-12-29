@@ -148,11 +148,11 @@ test('schedule: low gravity after 8-10 s with a 3 s warning, then 12-18 s apart 
     s.emit = (type, d) => { if (type === 'gravityWarn') W.push([g.clock, d.time]); if (type === 'gravityStart') St.push([g.clock, d.kind, d.duration]); };
     s.combat.pulse = () => {};
     for (let i = 0; i < 60 * 130; i++) g.step(1 / 60);
-    firsts.push(St[0][0]); second.add(St[1][1]); assert.equal(St[0][1], 'low'); assert.deepEqual(new Set(St.slice(0, 5).map((x) => x[1])).size, 5, 'all five kinds in the first round');
-    St.forEach(([t, k, d], i) => { const warn = k === 'flip' ? 1.4 : i ? 2.5 : 3; assert.ok(Math.abs(t - W[i][0] - warn) < 0.1 && W[i][1] === warn, `warning ${t - W[i][0]}`); if (i) { const gap = t - St[i - 1][0]; assert.ok(gap > 10.8 && gap < 18.2, `gap ${gap}`); assert.notEqual(k, St[i - 1][1]); } if (k === 'flip') assert.ok(d >= 2.6 && d <= 3.4); else if (k !== 'pulse') assert.ok(d >= 6 && d <= 10); });
+    firsts.push(St[0][0]); second.add(St[1][1]); assert.equal(St[0][1], 'low'); assert.deepEqual(new Set(St.slice(0, 6).map((x) => x[1])).size, 6, 'all six kinds in the first round');
+    St.forEach(([t, k, d], i) => { const warn = k === 'flip' ? 1.4 : i ? 2.5 : 3; assert.ok(Math.abs(t - W[i][0] - warn) < 0.1 && W[i][1] === warn, `warning ${t - W[i][0]}`); if (i) { const gap = t - St[i - 1][0]; assert.ok(gap > 10.8 && gap < 18.2, `gap ${gap}`); assert.notEqual(k, St[i - 1][1]); } if (k === 'flip') assert.ok(d >= 2.6 && d <= 3.4); else if (k === 'hole') assert.ok(d >= 5.5 && d <= 7); else if (k !== 'pulse') assert.ok(d >= 6 && d <= 10); });
     s.dispose();
   }
-  assert.ok(firsts.every((t) => t > 7.9 && t < 10.1) && Math.max(...firsts) - Math.min(...firsts) > 1, 'varies within the window'); assert.equal(second.size, 4, 'and only the opener is fixed');
+  assert.ok(firsts.every((t) => t > 7.9 && t < 10.1) && Math.max(...firsts) - Math.min(...firsts) > 1, 'varies within the window'); assert.equal(second.size, 5, 'and only the opener is fixed');
 });
 
 test('falling: life lost, attacker credited, respawn after 2 s with 1.5 s protection', () => {

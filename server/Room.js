@@ -1,10 +1,11 @@
-import { ROSTER } from '../src/config.js';
+import { CONFIG, ROSTER } from '../src/config.js';
 import { NULL_COMMAND } from '../src/sim/command.js';
 import { MatchHost } from '../src/sim/MatchHost.js';
 import { addressed, BATCH, cleanName, decodeCommands, encodeSnapshot, PROTOCOL, TICK_MS } from '../src/net/protocol.js';
 
 export const SEATS = 4;
 export const LEVELS = ['easy', 'normal', 'hard'];
+const CLOCK = CONFIG.match.duration;
 const RING = 128;               // buffered commands per player, about two seconds
 const NEUTRAL_AFTER = 250;      // ms without input until the character stops repeating the last command
 const BOT_AFTER = 3000;         // ms without input until a bot plays on
@@ -13,12 +14,16 @@ const OVER_TICKS = 200;         // how long the winner may celebrate before the 
 const MAX_MESSAGES = 120;       // per second and connection; a healthy client sends about 31
 const aiOf = new Map(ROSTER.map((r) => [r.id, r.ai]));
 
+/** A number a client claims, or null. */
+const claim = (x, max) => (Number.isFinite(x) && x >= 0 && x <= max ? Math.round(x * 100) / 100 : null);
+
 /**
  * One private room: lobby, seats and the authoritative match.
  *
  * Knows nothing about Cloudflare or sockets. The owner passes messages in, calls
  * `update(now)` while `busy`, and provides `io`:
  *   io.send(conn, stringOrBuffer)   io.close(conn, code, reason)   io.save(conn, player)
+ *   io.log(record)   one technical summary per match: numbers only, no names, no addresses
  */
 export class Room {
   constructor(code, io, { difficulty = 'normal', random = Math.random } = {}) {
@@ -53,6 +58,7 @@ export class Room {
     if (m.t === 'hello') { if (!p) this._hello(conn, m); return; }
     if (!p) return;
     if (m.t === 'leave') { this._leave(p); this.io.close(conn, 1000, 'bye'); return; }
+    if (m.t === 'report' && this.match?.seats.includes(p)) { p.report = { rtt: claim(m.rtt, 1e4), error: claim(m.error, 100), fps: claim(m.fps, 1000), slow: claim(m.slow, 100), scale: claim(m.scale, 4) }; return; }
     if (this.match) return; // the rest is lobby business
     if (m.t === 'pick' && aiOf.has(m.char) && !this.players.some((o) => o && o !== p && o.char === m.char)) { p.char = m.char; this._changed(p); }
     if (p !== this.host) return;
@@ -130,8 +136,8 @@ export class Room {
     const cast = seats.map((p) => p?.char ?? free.shift());
     const seed = Math.floor(this.random() * 2 ** 32);
     const host = new MatchHost(cast.map((rosterId, i) => (seats[i] ? { rosterId } : { rosterId, ai: aiOf.get(rosterId) })), seed, { difficulty: this.difficulty });
-    this.match = { host, sim: host.sim, seats, cast, names: seats.map((p) => p?.name ?? null), seed, t0: this.now, done: 0, over: 0, events: [], lastSeen: this.now, external: Array(SEATS).fill(null) };
-    seats.forEach((p) => { if (p) { p.heard = this.now + 1500; p.newest = 0; p.late = 0; p.last = NULL_COMMAND; p.ring.fill(null); p.bot = false; } });
+    this.match = { host, sim: host.sim, seats, cast, names: seats.map((p) => p?.name ?? null), seed, t0: this.now, done: 0, over: 0, events: [], lastSeen: this.now, external: Array(SEATS).fill(null), record: { stalls: 0, worst: 0, kos: 0, firstKo: null, gravity: [], moments: {}, away: 0, late: 0, leads: 0, lead: 0, thin: 0 } };
+    seats.forEach((p) => { if (p) { p.heard = this.now + 1500; p.newest = 0; p.late = 0; p.last = NULL_COMMAND; p.ring.fill(null); p.bot = false; p.report = null; } });
     this._announce();
     seats.forEach((p, i) => { if (p) this._sendStart(p, i); });
   }
@@ -150,7 +156,7 @@ export class Room {
       if (tick > m.sim.tick + RING - 8) return;
       p.newest = Math.max(p.newest, tick);
       if (tick > m.sim.tick) p.ring[tick % RING] = { tick, cmd };
-      else p.late |= cmd.buttons & ~p.last.buttons; // too late to be on time, but a button press still counts
+      else { p.late |= cmd.buttons & ~p.last.buttons; m.record.late++; } // too late to be on time, but a button press still counts
     });
   }
 
@@ -169,6 +175,7 @@ export class Room {
     const m = this.match, p = m.seats[i];
     const away = p.left || (p.conn ? this.now - p.heard > BOT_AFTER : this.now - Math.min(p.goneAt, p.heard) > BOT_AFTER / 2);
     if (away === p.bot) return;
+    if (away) m.record.away++;
     p.bot = away; p.ring.fill(null); p.late = 0; p.last = NULL_COMMAND;
     m.host.setBot(i, away ? aiOf.get(m.cast[i]) : null);
     for (const o of this.connected) this.io.send(o.conn, JSON.stringify({ t: 'seat', seat: i, bot: away }));
@@ -180,15 +187,16 @@ export class Room {
     const m = this.match;
     if (!m) return;
     if (m.seats.some((p) => p?.conn)) m.lastSeen = now;
-    if (now - m.lastSeen > EMPTY_AFTER) { this._finish(); return; }
+    if (now - m.lastSeen > EMPTY_AFTER) { this._finish('empty'); return; }
     let due = Math.floor((now - m.t0) / TICK_MS) - m.done;
+    if (due > 6) { m.record.stalls++; m.record.worst = Math.max(m.record.worst, due); }
     if (due > 20) { m.t0 += (due - 20) * TICK_MS; due = 20; } // the process stalled: resume, do not race
     for (; due > 0; due--) {
       m.done++;
       const tick = m.sim.tick + 1;
       for (let i = 0; i < SEATS; i++) if (m.seats[i]) { this._seatDriver(i); m.external[i] = this._take(m.seats[i], tick); }
       m.host.step(m.external);
-      for (const e of m.sim.events) m.events.push(e);
+      for (const e of m.sim.events) { m.events.push(e); this._note(m, e); }
       m.sim.events.length = 0;
       if (m.sim.phase === 'over' && ++m.over > OVER_TICKS) { this._finish(); return; }
       if (m.sim.tick % BATCH === 0) this._broadcast();
@@ -198,10 +206,29 @@ export class Room {
   _broadcast() {
     const m = this.match, snap = encodeSnapshot(m.sim, m.events);
     m.events.length = 0;
+    for (const p of m.seats) if (p?.conn && p.newest && !p.bot) { const l = p.newest - m.sim.tick, r = m.record; r.leads++; r.lead += l; if (l < 1) r.thin++; }
     for (const p of m.seats) if (p?.conn) this.io.send(p.conn, addressed(snap, p.newest ? p.newest - m.sim.tick : -127));
   }
 
-  _finish() {
+  _note(m, e) {
+    const r = m.record;
+    if (e.type === 'ko') { r.kos++; r.firstKo ??= Math.round(CLOCK - m.sim.timeLeft); }
+    else if (e.type === 'gravityStart') r.gravity.push(e.kind);
+    else if (e.type === 'moment') r.moments[e.kind] = (r.moments[e.kind] ?? 0) + 1;
+  }
+
+  /** What somebody needs to know to judge how the match ran, and nothing about who played it. */
+  _summary(why) {
+    const m = this.match, r = m.record, s = m.sim, people = m.seats.filter(Boolean), won = s.winner ? s.winner.id : -1;
+    return {
+      event: 'match', end: why ?? (s.suddenDeath ? 'sudden' : s.timeLeft <= 0 ? 'time' : 'ko'), people: people.length, level: this.difficulty, seconds: Math.round(CLOCK - s.timeLeft + s.suddenT), winner: won < 0 ? null : m.seats[won] ? 'person' : 'bot',
+      kos: r.kos, firstKo: r.firstKo, gravity: r.gravity, strips: s.roof.n, moments: r.moments, stalls: r.stalls, worstStall: r.worst, lateCommands: r.late, awayTimes: r.away,
+      lead: r.leads ? Math.round(r.lead / r.leads * 10) / 10 : null, thinLead: r.leads ? Math.round(1000 * r.thin / r.leads) / 1000 : null, clients: people.map((p) => p.report).filter(Boolean),
+    };
+  }
+
+  _finish(why) {
+    this.io.log?.(this._summary(why));
     this.match.host.dispose();
     this.match = null;
     this.players.forEach((p, i) => { if (p && !p.conn) this.players[i] = null; });

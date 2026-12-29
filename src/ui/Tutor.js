@@ -22,7 +22,7 @@ export const HINTS = {
   move:     { key: 'WASD', text: 'move', learn: 1 },
 };
 const ORDER = Object.keys(HINTS);
-const LONGEST = 4, SHORTEST = 1.3, PAUSE = 0.8, PER_MATCH = 3; // seconds, seconds, seconds, times
+const LONGEST = 4, SHORTEST = 1.3, PAUSE = 0.8, PER_MATCH = 2; // seconds, seconds, seconds, times
 
 /**
  * Watches one player and decides which single hint, if any, helps right now.
@@ -61,7 +61,7 @@ export class Tutor {
       case 'flap': this._did('flap'); break;
       case 'dash': this._did('dash', ...(edgeDistance(e.x, e.z, match.sim.roof) < 0 ? ['save'] : [])); break;
       case 'braced': this._did('brace'); break;
-      case 'block': this._did('block', ...(match.sim.gravity.kind === 'side' ? ['brace'] : [])); break;
+      case 'block': this._did('block', ...(['side', 'hole'].includes(match.sim.gravity.kind) ? ['brace'] : [])); break;
     }
   }
 
@@ -75,7 +75,7 @@ export class Tutor {
       case 'throw': return !!me.holding;
       case 'save': return above && me.dashCd <= 0;
       case 'flap': return above && me.dashCd > 0 && me.flaps < 3;
-      case 'brace': return me.grounded && !me.blocking && (g.kind === 'side' ? g.phase === 'active' : g.kind === 'pulse' && g.phase === 'warn' && g.t < 1.1);
+      case 'brace': return me.grounded && !me.blocking && (g.kind === 'side' ? g.phase === 'active' : g.kind === 'hole' ? g.phase === 'active' && g.pullAt(me.pos) > 0.6 : g.kind === 'pulse' && g.phase === 'warn' && g.t < 1.1);
       case 'reach': return !me.grounded && !me.reached && me.ledgeCd <= 0 && !me.heldBy && me.stun <= 0.3 && me.vel.y < -2 && me.pos.y < 0.5 && me.pos.y > -2.4 && edgeDistance(me.pos.x, me.pos.z, sim.roof) < -0.1;
       case 'fly': return g.rising || (!me.grounded && me.pos.y > 4);
       case 'edge': return me.free && near(2.4, (o) => o.hanging);

@@ -75,7 +75,7 @@ export class LedgeSystem {
       if (pressed & (BTN.LIGHT | BTN.HEAVY | BTN.GRAB)) { helper.strain += L.yank * (1.7 - 0.7 * helper.balance / CONFIG.balance.max); helper.yanks++; sim.emit('yank', { id: c.id, target: helper.id }); }
     }
     else if (c.climb <= 0) {
-      const pull = Math.max(0, g.side.x * nx + g.side.z * nz);
+      const pull = Math.max(0, c.felt.x * nx + c.felt.z * nz);
       c.grip -= dt * Math.max(0.5, g.multiplier) * (1 + pull * 0.6) * (one ? L.oneHandDrain : 1);
       if ((pressed & BTN.JUMP) || sim.phase === 'over') { c.climb = 1e-3; sim.emit('climb', { id: c.id, tired: c.grip / c.gripMax, one }); } else if (c.grip <= 0) { this.drop(c, 'slip'); return; }
     } else c.climb += dt * (0.75 + 0.25 * c.balance / CONFIG.balance.max) * (inward > 0.3 ? 1.12 : 1) * (one ? L.oneHandClimb : 1) / Math.sqrt(Math.max(0.6, g.multiplier));
@@ -204,7 +204,7 @@ export class LedgeSystem {
       }
       if (pressed & (BTN.GRAB | BTN.JUMP)) { this.stopPull(c, 'letgo'); return false; }
     }
-    const nx = o.hangX, nz = o.hangZ, shaky = 1 - c.balance / CONFIG.balance.max, out = Math.max(0, g.side.x * nx + g.side.z * nz);
+    const nx = o.hangX, nz = o.hangZ, shaky = 1 - c.balance / CONFIG.balance.max, out = Math.max(0, c.felt.x * nx + c.felt.z * nz);
     c.pullT += dt * (0.72 + 0.28 * (1 - shaky)) * (o.cmd.buttons & BTN.JUMP ? 1.15 : 1) / Math.sqrt(Math.max(0.6, g.multiplier));
     c.strain += dt * (shaky * L.shakyStrain + Math.max(0, g.multiplier - 1) * L.heavyStrain + out * 0.5);
 

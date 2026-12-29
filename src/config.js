@@ -153,7 +153,12 @@ export const CONFIG = {
     pulse: { speed: 12.5, lift: 4.2, radius: 9.5, damage: 12, recover: 1.4, blockReduction: 0.3 },
     /** Everybody up. Short notice, a few seconds of floating with a breeze, then the way down. */
     flip: { multiplier: -0.5, warning: 1.4, minDuration: 2.6, maxDuration: 3.4, kick: 2.6, rise: 3.3, drift: 0.4 },
+    /** A black hole opens near the middle and wanders off over an edge. `pull` in m/s on the ground, `air` in m/s2. */
+    hole: { minDuration: 5.5, maxDuration: 7, pull: 4.9, near: 2.2, far: 11, floor: 0.16, air: 13, y: 1.5, beyond: 2.2, props: 15 },
   },
+
+  /** The inflatable ring around the roof until the first gravity warning. Longer, and the opening gets dull. */
+  bumper: { on: true, radius: 0.46, minSpeed: 1.4, bounce: 0.75, kick: 2.2, lift: 1.6 },
 
   /** The roof falls apart, strip by strip. */
   crumble: {

@@ -125,7 +125,15 @@ export class AIController {
       if (g.t < 0.55 && rng.chance(L.react * 0.9) && this.holdBtn !== BTN.BLOCK) { this.hold(BTN.BLOCK, g.t + 0.15); this.mode = 'brace'; return; }
       if (g.t < 2 && d < 5) { this.mode = 'flee-pulse'; return; }
     }
-    const drift = g.side.x * me.pos.x / ARENA.halfX + g.side.z * me.pos.z / ARENA.halfZ;
+    if (g.kind === 'hole' && g.phase !== 'recover') { // hungry thing: be somewhere else
+      const d = Math.hypot(me.pos.x - g.hole.x, me.pos.z - g.hole.z);
+      if (d < 5.5 && rng.chance(0.3 + L.react * 0.7)) {
+        this._awayFrom(me, g.hole); this.mode = 'dodge'; this.modeT = 0.3;
+        if (d < 2.6 && me.dashCd <= 0 && g.phase === 'active' && rng.chance(L.react)) this.tap(BTN.DASH);
+        if (d > 3 && rng.chance(0.4)) this.mode = 'center'; else return;
+      }
+    }
+    const drift = me.felt.x * me.pos.x / ARENA.halfX + me.felt.z * me.pos.z / ARENA.halfZ;
     if (edge < 0 && R.phase === 'warn' && me.grounded) { // this part is about to go
       this.mode = 'center'; this.modeT = 0.3;
       if (R.t < 1.2 && me.dashCd <= 0 && rng.chance(L.react)) this.tap(BTN.DASH);
@@ -182,6 +190,16 @@ export class AIController {
     if (d > 2.6 && d < 5.5 && me.dashCd <= 0 && me.stamina > 45 && edge > 2.6 && edgeDistance(t.pos.x, t.pos.z, R.safe) > 1.4 && rng.chance(P.dash * 0.22)) this.tap(BTN.DASH);
     const lowG = g.kind === 'low' && g.phase === 'active';
     if (me.grounded && edge > 2.2 && rng.chance(lowG ? 0.12 : 0.025)) this.tap(BTN.JUMP);
+  }
+
+  /** The corner of the safe roof that is far from the danger, near to us, and not on the other side of it. */
+  _awayFrom(me, h) {
+    const S = this.sim.roof.safe, m = 1.9; let bs = -Infinity;
+    for (const x of [S.x0 + m, (S.x0 + S.x1) / 2, S.x1 - m]) for (const z of [S.z0 + m, (S.z0 + S.z1) / 2, S.z1 - m]) {
+      const dx = x - me.pos.x, dz = z - me.pos.z, l = Math.hypot(dx, dz) || 1, t = clamp(((h.x - me.pos.x) * dx + (h.z - me.pos.z) * dz) / (l * l), 0, 1), near = Math.hypot(me.pos.x + dx * t - h.x, me.pos.z + dz * t - h.z);
+      const s = Math.hypot(x - h.x, z - h.z) - l * 0.45 - Math.max(0, 2.4 - near) * 2;
+      if (s > bs) { bs = s; this.goal.x = x; this.goal.z = z; }
+    }
   }
 
   /** Imperfect reaction to a telegraphed attack nearby. */
@@ -302,13 +320,13 @@ export class AIController {
     // Edge fear, shifted by sideways gravity.
     if (this.mode !== 'save' && this.mode !== 'land') {
       const fear = this.mode === 'stomp' ? 0.55 : (0.9 + (this.mode === 'carry' ? 0 : 0.95)) * this.level.edgeSense;
-      const vx = me.vel.x * 0.16 + g.side.x * 1.3, vz = me.vel.z * 0.16 + g.side.z * 1.3;
+      const vx = me.vel.x * 0.16 + me.felt.x * 1.3, vz = me.vel.z * 0.16 + me.felt.z * 1.3;
       const px = me.pos.x + vx, pz = me.pos.z + vz;
       const right = px - (S.x1 - fear), left = S.x0 + fear - px, front = pz - (S.z1 - fear), back = S.z0 + fear - pz;
       if (right > 0) gx -= right * 2.2; else if (left > 0) gx += left * 2.2;
       if (front > 0) gz -= front * 2.2; else if (back > 0) gz += back * 2.2;
       // Lean against the drift.
-      if (g.side.x || g.side.z) { gx -= g.side.x * 0.35; gz -= g.side.z * 0.35; }
+      if (me.felt.x || me.felt.z) { gx -= me.felt.x * 0.35; gz -= me.felt.z * 0.35; }
     }
     const l = Math.hypot(gx, gz);
     if (l > 1) { gx /= l; gz /= l; }

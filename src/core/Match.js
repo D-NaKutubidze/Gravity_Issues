@@ -50,7 +50,7 @@ class Plunge {
  */
 class MatchBase {
   constructor(game, sim, me) {
-    this.g = game; this.sim = sim; this.me = me; this.time = 0; this.events = []; this.steps = 0; this.trail = 0; this.crumbled = false;
+    this.g = game; this.sim = sim; this.me = me; this.time = 0; this.events = []; this.steps = 0; this.trail = 0; this.crumbled = false; this.frames = { n: 0, t: 0, slow: 0 };
     /** Moments of this match, for the recap: {t, kind, id, other, how, chain}. */
     this.story = []; this.plunges = [null, null, null, null];
     this.actors = sim.characters; this.props = sim.props;
@@ -81,13 +81,14 @@ class MatchBase {
   render(dt, a) {
     const C = this.actors, { stage } = this.g;
     ROOF.follow(this.sim.roof);
+    ROOF.bumper = this.sim.bumper.up || (this.sim.phase === 'countdown' && this.sim.countdown < 1.6 && CONFIG.bumper.on); // blown up while everybody counts
     this.trail += dt;
     const puff = this.trail > 0.035; if (puff) this.trail = 0;
     const warn = this.sim.gravity.phase === 'warn' && this.sim.gravity.t > this.sim.gravity.warningTime - 0.8;
     C.forEach((c, i) => {
       const v = this.views[i];
       v.root.visible = c.active;
-      v.gravity = this.sim.gravity.vector;
+      const G = this.sim.gravity; v.gravity = G.hole.w > 0 ? { x: G.vector.x + c.felt.x * 11, y: G.vector.y * (1 - Math.min(0.7, G.pullAt(c.pos))), z: G.vector.z + c.felt.z * 11 } : G.vector; // loose limbs point at whatever pulls
       if (c.active) { this.plunges[i] = null; v.act = null; } else { if (this.plunges[i]) this._plunge(i, v, dt); return; }
       c.warned = warn;
       v.update(c, a, dt, this.time, C);
@@ -148,6 +149,12 @@ export class NetMatch extends MatchBase {
 
   /** True once the server has named a winner, even if this tab was not looking. */
   get decided() { return this.ended || this.p.news.some((e) => e.type === 'matchEnd'); }
+
+  /** Numbers that help to judge how it ran here. No names, nothing about the computer. */
+  report(scale) {
+    const s = this.p.stats, f = this.frames;
+    return { t: 'report', rtt: Math.round(this.net.rtt), error: Math.round(1000 * s.off / (s.corrections || 1)) / 1000, fps: Math.round(f.n / (f.t || 1)), slow: Math.round(1000 * f.slow / (f.n || 1)) / 10, scale: Math.round(scale * 100) / 100 };
+  }
 
   receive(buf) { if (!this.ended) this.p.receive(buf, performance.now()); }
 

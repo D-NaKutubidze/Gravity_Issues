@@ -57,7 +57,7 @@ the Worker variable `ALLOWED_ORIGINS`.
 ## Tests
 
 ```bash
-npm test                          # 20 gameplay, 13 drama, 11 online, 4 hint and 7 camera tests, headless, about 45 s
+npm test                          # 20 gameplay, 17 drama, 12 online, 4 hint and 7 camera tests, headless, about 45 s
 npm run sim:matches -- 40 hard    # bot-only soak test with balance statistics
 ```
 
@@ -81,6 +81,7 @@ node tests/e2e.mjs http://localhost:5173/ flow hud cinema drama input soak audio
 | `src/sim/MishapSystem.js` | Stumbling, tripping, teetering |
 | `src/sim/LedgeSystem.js` | Catching the edge, hanging, prying, kicking, pulling up |
 | `src/sim/RoofSystem.js` | What is left of the roof; the only place that knows where the edges are |
+| `src/sim/BumperSystem.js` | The inflatable ring of the first seconds |
 | `src/sim/Moments.js` | Remembers debts, grudges and close calls, reports a `moment` when one is settled |
 | `src/sim/GravityDirector.js` | Gravity event schedule and the current gravity vector |
 | `src/sim/AIController.js` | Bot personalities. Output is a command, nothing else |

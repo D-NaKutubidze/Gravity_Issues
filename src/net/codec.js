@@ -60,7 +60,7 @@ const NUMBERS = [
   'immuneT', 'grabImmuneT', 'attackCd', 'comboT', 'queuedLight', 'holdT', 'holdAge', 'blockT', 'guardBreakT', 'dashT', 'dashCd', 'balanceT',
   'staminaT', 'lastHitT', 'lastVy', 'respawnT', 'protectT', 'moveX', 'moveZ',
   'stumble', 'stumbleX', 'stumbleZ', 'stumbleNext', 'tripCd', 'teeter', 'teeterX', 'teeterZ', 'hangX', 'hangZ', 'grip', 'gripMax', 'climb', 'ledgeCd', 'flaps',
-  'hands', 'handT', 'reachT', 'reached', 'rescue', 'savior', 'pullT', 'strain', 'yanks', 'ghostT',
+  'hands', 'handT', 'reachT', 'reached', 'rescue', 'savior', 'pullT', 'strain', 'yanks', 'ghostT', 'boingT',
 ];
 const COUNTS = ['kos', 'falls', 'hits', 'throws', 'trips', 'hangs', 'saves', 'moments'];
 const vec = { x: 0, y: 0, z: 0 }, quat = { x: 0, y: 0, z: 0, w: 1 };
@@ -137,7 +137,8 @@ function syncGravity(io, g) {
 function syncRoof(io, r) {
   r.n = io.u8(r.n); r.phase = enumOf(io, ROOF, r.phase); r.t = io.f32(r.t);
   for (let i = 0; i < r.order.length; i++) r.order[i] = io.u8(r.order[i]);
-  if (!io.writing) r.apply();
+  const b = r.sim.bumper; b.up = io.u8(b.up ? 1 : 0) === 1;
+  if (!io.writing) { r.apply(); b.apply(); }
 }
 
 /** Write `sim` into a Writer, or overwrite `sim` from a Reader. */

@@ -1,0 +1,66 @@
+import * as THREE from 'three';
+import { CONFIG } from '../config.js';
+import { ARENA } from '../sim/arenaLayout.js';
+import { PALETTE as P } from './palette.js';
+
+const N = 168, M = 10, FLY = 1.5; // pieces along and around, seconds until all the air is out
+
+/** The inflatable ring around the roof: wobbles where somebody hits it, and leaves like any balloon would. */
+export class Bumper {
+  constructor(material) {
+    this.group = new THREE.Group(); this.r = CONFIG.bumper.radius;
+    // rounded rectangle, by arc length
+    const X = ARENA.halfX - this.r, Z = ARENA.halfZ - this.r, R = 1.3, a = 2 * (X - R), b = 2 * (Z - R), q = Math.PI / 2 * R, total = 2 * a + 2 * b + 4 * q;
+    this.at = Array.from({ length: N }, (_, i) => {
+      let s = (i / N) * total; const turn = (cx, cz, from) => { const w = from + s / R; return { x: cx + Math.sin(w) * R, z: cz + Math.cos(w) * R, nx: Math.sin(w), nz: Math.cos(w) }; }, H = Math.PI / 2;
+      if (s < a) return { x: -X + R + s, z: Z, nx: 0, nz: 1 }; s -= a; if (s < q) return turn(X - R, Z - R, 0); s -= q;
+      if (s < b) return { x: X, z: Z - R - s, nx: 1, nz: 0 }; s -= b; if (s < q) return turn(X - R, -Z + R, H); s -= q;
+      if (s < a) return { x: X - R - s, z: -Z, nx: 0, nz: -1 }; s -= a; if (s < q) return turn(-X + R, -Z + R, 2 * H); s -= q;
+      if (s < b) return { x: -X, z: -Z + R + s, nx: -1, nz: 0 }; s -= b; return turn(-X + R, Z - R, 3 * H);
+    });
+    this.push = new Float32Array(N); this.vel = new Float32Array(N);
+    const quads = N * M * 6, g = this.geo = new THREE.BufferGeometry(), col = new Float32Array(quads * 3), c = new THREE.Color(), tones = [P.pink, P.ivory];
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(quads * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(quads * 3), 3));
+    for (let i = 0, k = 0; i < N; i++) { c.set(tones[Math.floor(i / 4) % 2]); for (let j = 0; j < M * 6; j++, k += 3) { col[k] = c.r; col[k + 1] = c.g; col[k + 2] = c.b; } }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    this.inkGeo = new THREE.BufferGeometry(); this.inkGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(quads * 3), 3));
+    this.mesh = new THREE.Mesh(g, material); this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.ink = new THREE.Mesh(this.inkGeo, new THREE.MeshBasicMaterial({ color: P.black, side: THREE.BackSide }));
+    this.mesh.frustumCulled = this.ink.frustumCulled = false; this.group.add(this.mesh, this.ink); this.group.visible = false;
+    this.air = 0; this.airV = 0; this.gone = -1; this.on = false; this.t = 0;
+  }
+
+  reset() { this.on = false; this.air = this.airV = 0; this.gone = -1; this.group.visible = false; this.push.fill(0); this.vel.fill(0); this.group.position.set(0, 0, 0); this.group.rotation.set(0, 0, 0); }
+
+  /** Somebody bounced here. */
+  hit(x, z, power) {
+    let best = 0, bd = 1e9; this.at.forEach((p, i) => { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; best = i; } });
+    for (let k = -9; k <= 9; k++) this.vel[(best + k + N) % N] += Math.exp(-k * k / 14) * Math.min(14, 3 + power * 1.3);
+  }
+
+  /** @param on should it be up? */
+  update(dt, on) {
+    if (on && !this.on) { this.reset(); this.on = true; this.group.visible = true; }
+    if (!on && this.on) { this.on = false; this.gone = 0; this.spin = (Math.random() - 0.5) * 1.6; }
+    if (!this.group.visible) return;
+    this.t += dt;
+    if (this.on) { this.airV += ((1 - this.air) * 130 - this.airV * 11) * dt; this.air += this.airV * dt; }
+    else { // out goes the air, up goes the ring
+      this.gone += dt; const k = this.gone / FLY; if (k >= 1) { this.reset(); return; }
+      this.air = Math.max(0.04, (1 - k) ** 0.8); const G = this.group; G.position.y += (3 + k * 14 + Math.sin(this.t * 19) * 5) * dt; G.position.x += Math.sin(this.t * 11) * 4 * dt; G.position.z += Math.cos(this.t * 8.3) * 3 * dt; G.rotation.y += this.spin * dt; G.rotation.z = Math.sin(this.t * 13) * 0.05 * k; G.rotation.x = Math.cos(this.t * 10) * 0.06 * k;
+      for (let i = 0; i < N; i++) this.vel[i] += Math.sin(i * 0.9 + this.t * 60) * 60 * dt * (0.4 + k);
+    }
+    const { push: u, vel: v } = this;
+    for (let i = 0; i < N; i++) { const l = u[(i + N - 1) % N], r = u[(i + 1) % N]; v[i] += ((l + r - 2 * u[i]) * 420 - u[i] * 150 - v[i] * 6.5) * dt; }
+    for (let i = 0; i < N; i++) u[i] = Math.max(-0.7, Math.min(1.1, u[i] + v[i] * dt));
+    this._shape();
+  }
+
+  _shape() {
+    const p = this.geo.attributes.position, n = this.geo.attributes.normal, q = this.inkGeo.attributes.position, r = Math.max(0.02, this.r * this.air), ring = [];
+    for (let i = 0; i < N; i++) { const a = this.at[i], w = this.push[i], fat = r * (1 + Math.abs(w) * 0.12), tall = r * (1 - Math.min(0.35, Math.abs(w) * 0.3)); for (let j = 0; j < M; j++) { const t = (j / M) * Math.PI * 2, c = Math.cos(t), s = Math.sin(t), off = c * fat + w; ring.push([a.x + a.nx * off, tall + s * tall, a.z + a.nz * off, a.nx * c, s, a.nz * c, a.x + a.nx * (off + c * 0.045), tall + s * (tall + 0.045), a.z + a.nz * (off + c * 0.045)]); } }
+    let k = 0; const put = (v) => { p.array.set([v[0], v[1], v[2]], k); n.array.set([v[3], v[4], v[5]], k); q.array.set([v[6], v[7], v[8]], k); k += 3; };
+    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const A = ring[i * M + j], B = ring[((i + 1) % N) * M + j], C = ring[((i + 1) % N) * M + (j + 1) % M], D = ring[i * M + (j + 1) % M]; put(A); put(B); put(C); put(A); put(C); put(D); }
+    p.needsUpdate = n.needsUpdate = q.needsUpdate = true;
+  }
+}

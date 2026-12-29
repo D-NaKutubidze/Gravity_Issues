@@ -51,6 +51,8 @@ export class Character {
     this.prevPos = { ...this.pos };
     this.prevRot = { ...this.rot };
     this.vel = { x: 0, y: 0, z: 0 };
+    /** Sideways pull at this spot, see GravityDirector.feltAt. */
+    this.felt = { x: 0, z: 0 };
 
     this.lives = CONFIG.match.lives;
     this.balance = CONFIG.balance.max;
@@ -119,6 +121,7 @@ export class Character {
     this.reachT = 0; this.reached = 0;    // arm stretched out for the edge, once per fall
     this.rescue = -1; this.savior = -1;   // id of whoever we are pulling up / who is pulling us up
     this.pullT = 0; this.strain = 0; this.yanks = 0;
+    this.boingT = 0;                      // just bounced off the bumper
     this.ghostT = 0;                      // passes through other toys, for a moment
     this.flaps = 0;
   }
@@ -203,7 +206,8 @@ export class Character {
     // --- timers -----------------------------------------------------------
     const dec = (k) => { if (this[k] > 0) this[k] = Math.max(0, this[k] - dt); };
     dec('protectT'); dec('noGroundT'); dec('immuneT'); dec('grabImmuneT'); dec('attackCd');
-    dec('comboT'); dec('dashCd'); dec('jumpBufT'); dec('recoverT'); dec('guardBreakT'); dec('lastHitT');
+    dec('comboT'); dec('dashCd'); dec('jumpBufT'); dec('recoverT'); dec('guardBreakT'); dec('lastHitT'); dec('boingT');
+    sim.gravity.feltAt(this.pos, this.felt);
     if (this.ghostT > 0) { dec('ghostT'); if (this.ghostT === 0) this.syncGroups(); }
     if (this.comboT <= 0 && !this.attack) this.combo = 0;
     if (this.lastHitT <= 0) this.lastHitBy = null;
@@ -230,6 +234,7 @@ export class Character {
       }
     }
     if (this.tumble > 0) this._stepTumble(dt);
+    sim.bumper.step(this);
 
     if (sim.mishaps.step(this, pressed, dt)) { // both hands are busy
       this.sprinting = false; this.moveX = this.moveZ = 0;
@@ -390,8 +395,8 @@ export class Character {
     if (this.grounded && !this.heldBy) {
       const S = CONFIG.gravity.side;
       const drift = S.groundDrift * (this.blocking ? S.blockResist : 1);
-      tx += grav.side.x * drift; tz += grav.side.z * drift;
-    }
+      tx += this.felt.x * drift; tz += this.felt.z * drift;
+    } else if (grav.hole.w > 0 && !this.heldBy) grav.tug(this.body, C.mass, CONFIG.gravity.hole.air, dt);
 
     if (this.teeter > 0 && this.grounded) {
       const k = M.teeter.pull * Math.min(1, this.teeter / 0.7);
@@ -441,7 +446,7 @@ export class Character {
     if (strength === 0) return;
 
     // Lean into acceleration, a little into speed, and away from side gravity.
-    const g = this.sim.gravity.side;
+    const g = this.felt;
     let lx = (this.moveX * C.maxSpeed - this.vel.x) * 0.045 + this.vel.x * 0.022 - g.x * 0.16;
     let lz = (this.moveZ * C.maxSpeed - this.vel.z) * 0.045 + this.vel.z * 0.022 - g.z * 0.16;
     if (this.stun > 0) { lx = this.vel.x * 0.05; lz = this.vel.z * 0.05; }

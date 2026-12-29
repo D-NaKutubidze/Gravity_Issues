@@ -13,7 +13,7 @@ const btn = (act, text, cls = '') => `<button class="btn ${cls}" data-act="${act
 const LOGO = '<img class="logo" src="./logo.webp" alt="Gravity Issues" draggable="false">';
 const ICON = {
   low: '<path d="M12 21V6M5 12l7-8 7 8"/>', heavy: '<path d="M12 3v15M5 12l7 8 7-8"/>', side: '<path d="M3 12h15M12 5l8 7-8 7"/>',
-  pulse: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9" stroke-dasharray="6 4"/>', flip: '<path d="M7 21V5M2 10l5-6 5 6M17 3v16M12 14l5 6 5-6"/>',
+  pulse: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9" stroke-dasharray="6 4"/>', hole: '<path d="M12 12m-1.6 0a1.6 1.6 0 1 0 3.2 0 4.6 4.6 0 1 0-5 4.6M21 12a9 9 0 1 1-6-8.4"/>', flip: '<path d="M7 21V5M2 10l5-6 5 6M17 3v16M12 14l5 6 5-6"/>',
 };
 /** Player names come from strangers. */
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

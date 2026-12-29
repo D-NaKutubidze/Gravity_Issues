@@ -1,7 +1,7 @@
 import { CONFIG } from '../config.js';
 import { clamp, smooth } from './math.js';
 
-export const GRAVITY_KINDS = ['low', 'heavy', 'side', 'pulse', 'flip'];
+export const GRAVITY_KINDS = ['low', 'heavy', 'side', 'pulse', 'flip', 'hole'];
 const SIDES = [{ x: 1, z: 0 }, { x: -1, z: 0 }, { x: 0, z: 1 }, { x: 0, z: -1 }];
 
 /**
@@ -27,6 +27,8 @@ export class GravityDirector {
     this.multiplier = 1;
     this.side = { x: 0, z: 0 };
     this.vector = { x: 0, y: CONFIG.physics.gravity, z: 0 };
+    /** Where the black hole is, and how strong (0..1). */
+    this.hole = { x: 0, z: 0, w: 0 };
     this.scheduling = true;
     this.tilt = null;
   }
@@ -66,8 +68,10 @@ export class GravityDirector {
     if (kind === 'side') this.dir = rng.pick(SIDES);
     if (kind === 'pulse') this.point = { x: rng.range(-4.5, 4.5), z: rng.range(-3, 3) };
     if (kind === 'flip') { const a = rng.range(0, Math.PI * 2); this.dir = { x: Math.sin(a), z: Math.cos(a) }; }
+    if (kind === 'hole') this._route(rng);
     const G = CONFIG.gravity;
-    this.duration = kind === 'pulse' ? G.pulse.recover : kind === 'flip' ? rng.range(G.flip.minDuration, G.flip.maxDuration) : rng.range(G.minDuration, G.maxDuration);
+    this.duration = kind === 'pulse' ? G.pulse.recover : kind === 'flip' || kind === 'hole' ? rng.range(G[kind].minDuration, G[kind].maxDuration) : rng.range(G.minDuration, G.maxDuration);
+    this.sim.bumper.pop(); // from here on it counts
     this.sim.emit('gravityWarn', { kind, time: warning, dir: this.dir, point: this.point });
   }
 
@@ -101,6 +105,38 @@ export class GravityDirector {
     if (this.kind === 'flip') this._liftOff();
   }
 
+  /** Opens near the middle, leaves over one of the edges. `dir` is the whole way, not a unit vector. */
+  _route(rng) {
+    const r = this.sim.roof.safe, w = r.x1 - r.x0, d = r.z1 - r.z0, cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, s = rng.pick(SIDES), far = CONFIG.gravity.hole.beyond;
+    this.point = { x: cx - s.x * w * 0.12 + rng.range(-0.1, 0.1) * w, z: cz - s.z * d * 0.12 + rng.range(-0.1, 0.1) * d };
+    const to = { x: s.x ? (s.x > 0 ? r.x1 : r.x0) + s.x * far : cx + rng.range(-0.3, 0.3) * w, z: s.z ? (s.z > 0 ? r.z1 : r.z0) + s.z * far : cz + rng.range(-0.3, 0.3) * d };
+    this.dir = { x: to.x - this.point.x, z: to.z - this.point.z };
+  }
+
+  /**
+   * Sideways pull somebody feels at a spot, in units of a full side gravity.
+   * The same everywhere for a tilted world, different for everybody near a black hole.
+   */
+  feltAt(p, out) {
+    out.x = this.side.x; out.z = this.side.z;
+    const h = this.hole; if (h.w <= 0) return out;
+    const s = this.pullAt(p) * CONFIG.gravity.hole.pull / CONFIG.gravity.side.groundDrift, dx = h.x - p.x, dz = h.z - p.z, d = Math.hypot(dx, dz) || 1;
+    out.x += dx / d * s; out.z += dz / d * s; return out;
+  }
+
+  /** 0..1, strongest close by, never quite nothing. */
+  pullAt(p) {
+    const H = CONFIG.gravity.hole, h = this.hole, d = Math.hypot(h.x - p.x, h.z - p.z), k = clamp(1 - (d - H.near) / (H.far - H.near), 0, 1);
+    return h.w * (H.floor + (1 - H.floor) * k) * Math.min(1, d / 0.5);
+  }
+
+  /** What is loose or in the air falls towards it, round and round. */
+  tug(body, m, a, dt) {
+    const h = this.hole, H = CONFIG.gravity.hole, p = body.translation(), dx = h.x - p.x, dy = H.y - p.y, dz = h.z - p.z, d = Math.hypot(dx, dy, dz) || 1, s = this.pullAt(p) * a * m * dt / d;
+    body.applyImpulse({ x: (dx - dz * 0.4) * s, y: d < 4.5 ? (dy + 0.6) * s + 13 * m * dt * h.w * (1 - d / 4.5) : 0, z: (dz + dx * 0.4) * s }, true);
+    return d;
+  }
+
   /** Feet leave the ground all at once, so that everybody understands at the same moment. */
   _liftOff() {
     const { sim } = this, up = CONFIG.gravity.flip.kick;
@@ -120,6 +156,8 @@ export class GravityDirector {
       else if (this.phase === 'recover') w = smooth(this.t / g.rampOut);
     }
     this.weight = w;
+    const h = this.hole; h.w = this.kind === 'hole' ? w : 0;
+    if (this.kind === 'hole') { const k = this.phase === 'warn' ? 0 : this.phase === 'active' ? clamp((this.duration - this.t) / this.duration, 0, 1) : 1; h.x = this.point.x + this.dir.x * k; h.z = this.point.z + this.dir.z * k; }
     const target = this.kind && g[this.kind]?.multiplier !== undefined ? g[this.kind].multiplier : 1;
     this.multiplier = 1 + (target - 1) * w;
     const blow = this.kind === 'side' ? w : this.kind === 'flip' ? w * g.flip.drift : 0; // a breeze up there: sit still and you miss the roof
