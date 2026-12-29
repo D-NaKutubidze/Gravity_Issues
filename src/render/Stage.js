@@ -7,8 +7,8 @@ import { CameraRig } from './CameraRig.js';
 
 export const QUALITY = {
   low:    { px: 1.0, shadow: 0, aa: true },
-  medium: { px: 1.5, shadow: 1024, aa: true },
-  high:   { px: 2.0, shadow: 2048, aa: true },
+  medium: { px: 1.5, shadow: 1536, aa: true },
+  high:   { px: 2.0, shadow: 3072, aa: true },
 };
 
 /** Owns the renderer, the persistent scene and adaptive resolution. */
@@ -24,7 +24,7 @@ export class Stage {
 
     const key = this.key = new THREE.DirectionalLight(0xffffff, 3.4);
     key.position.set(-6, 15, 8);
-    const s = key.shadow; s.camera.left = -12; s.camera.right = 12; s.camera.top = 12; s.camera.bottom = -12; s.camera.near = 2; s.camera.far = 34; s.bias = -0.0006; s.normalBias = 0.035; s.radius = 2;
+    const s = key.shadow; s.camera.left = -11.4; s.camera.right = 11.4; s.camera.top = 9.4; s.camera.bottom = -9.4; s.camera.near = 2; s.camera.far = 34; s.bias = -0.0005; s.normalBias = 0.03; s.radius = 3.4;
     this.scene.add(key, key.target, new THREE.AmbientLight(0xffffff, 0.6));
 
     this.arena = new ArenaView(); this.city = new CityView(); this.fx = new Effects();
@@ -36,7 +36,7 @@ export class Stage {
 
   setQuality(name) {
     const q = this.q = QUALITY[name] ?? QUALITY.high; this.quality = name;
-    this.scaleK = 1;
+    this.scaleK = 1; this.city.setQuality(name);
     this.key.castShadow = q.shadow > 0;
     if (q.shadow) { this.key.shadow.mapSize.set(q.shadow, q.shadow); this.key.shadow.map?.dispose(); this.key.shadow.map = null; }
     this.resize();

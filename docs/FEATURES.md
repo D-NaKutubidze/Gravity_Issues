@@ -26,7 +26,15 @@
 **Presentation**
 - [x] Four procedural characters with jointed, flexible limbs, springs, eight mouths, eyelids, brows, gaze
 - [x] Comic shader: tinted shadows, halftone, softbox highlight, rim light, ink outlines
-- [x] Sunset rooftop, neighbouring roofs, water tower, SquadPlayz billboard, layered city, birds, blimp, fans
+- [x] City built from eight kinds of buildings on a real street grid, with painted, planted and flooded roofs
+- [x] Streets 72 m below with moving traffic, crossings, lamps, trees and shop fronts
+- [x] Lit windows that switch on and off, neon signs, aircraft warning lights, reflections of the sunset in glass
+- [x] Aerial perspective shared by sky, skyline and streets; thin clouds between the roof and the street
+- [x] Moving scenery: elevated train, helicopter, crane, Ferris wheel, blimp, birds above and below, steam, blowing paper
+- [x] Roof with relief, cracks, worn markings, contact shade, puddles that mirror the sky, passing cloud shadows
+- [x] Every match opens with a look over the edge; near an edge the camera shows more of the drop
+- [x] Knocked-out characters fall all the way to the street, and the camera leans out after your own
+- [x] SquadPlayz billboard, water tower, string lights and pennants, fans
 - [x] Physics props: cones, crates, barrels
 - [x] Shared arena camera with fixed heading, framing, restrained shake (can be disabled)
 - [x] Visual hit-stop (36 ms light, 60 to 85 ms heavy) that never pauses the physics

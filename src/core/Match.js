@@ -1,9 +1,35 @@
+import * as THREE from 'three';
 import { CONFIG, ROSTER } from '../config.js';
 import { MatchHost } from '../sim/MatchHost.js';
+import { FX } from '../render/Effects.js';
 import { STATE } from '../sim/Character.js';
 import { Predictor } from '../net/Predictor.js';
+import { GROUND } from '../render/city/atmosphere.js';
 
 const card = (id) => ROSTER.find((r) => r.id === id);
+
+/**
+ * What is left of a player after a knockout. The simulation is done with them
+ * nine metres down; for the eye they keep falling until they reach the street.
+ */
+class Plunge {
+  constructor(c, view) {
+    const v = view.lastVel, a = Math.random() * 6.28;
+    this.ghost = Object.create(c);
+    this.pos = { x: c.pos.x, y: c.pos.y, z: c.pos.z }; this.vel = { x: v.x * 0.55, y: Math.min(v.y, -11), z: v.z * 0.55 };
+    this.q = new THREE.Quaternion(c.rot.x, c.rot.y, c.rot.z, c.rot.w); this.spin = new THREE.Quaternion(); this.axis = new THREE.Vector3(Math.cos(a), 0.35, Math.sin(a)).normalize();
+    for (const [k, value] of Object.entries({ pos: this.pos, prevPos: this.pos, rot: this.q, prevRot: this.q, vel: this.vel, active: true, state: STATE.FALLING, attack: null })) Object.defineProperty(this.ghost, k, { value });
+    this.t = 0;
+  }
+  /** False once it has arrived. */
+  step(dt) {
+    this.t += dt; this.vel.y -= 26 * dt;
+    const drag = Math.exp(-1.3 * dt); this.vel.x *= drag; this.vel.z *= drag; // straight down the street, not into the neighbours
+    for (const k of ['x', 'y', 'z']) this.pos[k] += this.vel[k] * dt;
+    this.q.premultiply(this.spin.setFromAxisAngle(this.axis, dt * 5.2));
+    return this.pos.y > GROUND + 1;
+  }
+}
 
 /**
  * What offline and online matches share: turning simulation state into views.
@@ -11,7 +37,7 @@ const card = (id) => ROSTER.find((r) => r.id === id);
  */
 class MatchBase {
   constructor(game, sim, me) {
-    this.g = game; this.sim = sim; this.me = me; this.time = 0; this.speed = 1; this.events = []; this.steps = 0; this.trail = 0;
+    this.g = game; this.sim = sim; this.me = me; this.time = 0; this.speed = 1; this.events = []; this.steps = 0; this.trail = 0; this.plunges = [null, null, null, null];
     this.actors = sim.characters; this.props = sim.props;
     /** Display name and colour per slot. */
     this.players = sim.characters.map((c) => ({ name: card(c.rosterId).name, color: card(c.rosterId).color, char: c.rosterId, human: c.id === me }));
@@ -19,6 +45,21 @@ class MatchBase {
   }
 
   get human() { return this.sim.characters[this.me]; }
+
+  /** Called on a knockout. */
+  plunge(id) { this.plunges[id] = new Plunge(this.actors[id], this.views[id]); }
+
+  _plunge(i, v, dt) {
+    const p = this.plunges[i], { fx } = this.g.stage;
+    if (!p.step(dt)) { // hits the street, far below
+      const { x, z } = p.pos; this.plunges[i] = null; v.root.visible = false;
+      for (let k = 0; k < 9; k++) { const w = (k / 9) * 6.28; fx.sprite(FX.PUFF, x + Math.cos(w) * 1.6, GROUND + 1.4, z + Math.sin(w) * 1.6, { size: 3.4, life: 0.75, vx: Math.cos(w) * 6, vz: Math.sin(w) * 6, vy: 1.5, drag: 2.5 }); }
+      fx.sprite(FX.BURST2, x, GROUND + 2, z, { size: 6, life: 0.4, pop: 1 }); this.g.audio.play('land', { x: Math.max(-9, Math.min(9, x)), power: 5 });
+      return;
+    }
+    v.root.visible = true; v.update(p.ghost, 1, dt, this.time, null);
+    if (Math.random() < dt * 40) fx.streak(p.pos.x, p.pos.y + 1.5, p.pos.z, 0, 22, 0, Math.random() < 0.5 ? '#FFF5E5' : '#100B16');
+  }
 
   render(dt, a) {
     const C = this.actors, { stage } = this.g, won = this.sim.winner;
@@ -28,7 +69,7 @@ class MatchBase {
     C.forEach((c, i) => {
       const v = this.views[i];
       v.root.visible = c.active;
-      if (!c.active) return;
+      if (c.active) this.plunges[i] = null; else { if (this.plunges[i]) this._plunge(i, v, dt); return; }
       c.warned = warn;
       if (this.sim.phase === 'over') v.emote = won && c.id === won.id && c.grounded ? 'victory' : null;
       v.update(c, a, dt, this.time, C);
@@ -38,6 +79,8 @@ class MatchBase {
         else if (c.sprinting && Math.random() < 0.5) stage.fx.dust(c.pos.x, 0, c.pos.z, 1, 0.6);
       }
     });
+    const h = C[this.me], p = this.plunges[this.me];
+    stage.rig.fall = p ? p.pos : h.active && h.fallEmitted && this.sim.phase !== 'over' ? this.views[this.me].pos : null;
     stage.arena.updateProps(this.props, a);
     stage.fx.updateMarkers(C, this.views, this.sim.phase === 'over' ? -1 : this.me, this.time);
   }

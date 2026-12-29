@@ -5,6 +5,7 @@ Up to four friends online, or you against three bots. 90 seconds, and gravity th
 
 ![Main menu](docs/menu.webp)
 ![Gameplay](docs/gameplay.webp)
+![The drop](docs/drop.webp)
 ![Online room](docs/lobby.webp)
 
 ## Run it
@@ -84,7 +85,8 @@ node tests/e2e.mjs http://localhost:5173/ flow input soak audio perf online onli
 | `src/net/NetClient.js` | Connection to a room, reconnecting |
 | `server/Room.js` | Lobby, seats and the authoritative match; knows nothing about Cloudflare |
 | `server/worker.js` | Cloudflare entry point: rooms as Durable Objects, WebSockets, origin check |
-| `src/render/` | Stage, comic materials, characters, arena, city, camera, effects |
+| `src/render/` | Stage, comic materials, characters, arena, roof surface, camera, effects |
+| `src/render/city/` | The city: shared atmosphere, building kit and facade shader, street grid, traffic, everything that moves |
 | `src/audio/AudioSystem.js` | Synthesised sound effects, music bus |
 | `src/core/` | State machine, scenes, input, event-to-effects mapping, settings |
 | `src/ui/` | Menus and HUD (DOM + CSS) |

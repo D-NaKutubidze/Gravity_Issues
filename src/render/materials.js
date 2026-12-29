@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ATMOS } from './city/atmosphere.js';
 
 /** Uniforms shared by every material in the game (one write per frame). */
 export const SHARED = {
@@ -35,30 +36,42 @@ const LIGHT = /* glsl */`
   vec3 R = reflect(-V, normal);
   float h = dot(R, normalize(vec3(-.45, .74, .5)));
   col += uGloss * (smoothstep(.925, .97, h) * .5 + smoothstep(.55, 1., h) * .12) * mix(.35, 1., k);
+  #ifdef SUNSET
+    // the real sun is behind the arena: warm light on everything that turns towards it, bounce from the roof below
+    vec3 Nw = inverseTransformDirection(normal, viewMatrix);
+    col += base * vec3(1., .42, .16) * smoothstep(.12, 1., dot(Nw, vec3(.17, .42, -.89))) * .60;
+    col += base * vec3(.42, .16, .62) * smoothstep(.2, -1., Nw.y) * .35;
+  #endif
   float fr = pow(1. - clamp(dot(normal, V), 0., 1.), 2.6);
   col += uRimColor * fr * uRim * (.45 + .55 * smoothstep(-.3, .6, normal.x * .7 + normal.y * .5));
+  //@SURFACE
   outgoingLight = mix(col, vec3(1., .98, .9), uFlash) + totalEmissiveRadiance;
 }
 #include <opaque_fragment>
 `;
 
-/** Every lit surface in the game goes through here. */
+/**
+ * Every lit surface in the game goes through here.
+ * @param o.sunset  add the backlight of the low sun (scenery, not characters)
+ * @param o.surface {name, head, body} extra GLSL that may change `col` before output
+ */
 export function comicMaterial({
-  halftone = 0.35, gloss = 1, rim = 0.55, rimColor = '#ff9ad0', vertexColors = false, color = '#ffffff', map = null, ...rest
+  halftone = 0.35, gloss = 1, rim = 0.55, rimColor = '#ff9ad0', vertexColors = false, color = '#ffffff', map = null, sunset = false, surface = null, uniforms = null, ...rest
 } = {}) {
   const m = new THREE.MeshPhongMaterial({ color, vertexColors, map, shininess: 1, specular: 0x000000, ...rest });
   const own = {
     uFlash: { value: 0 }, uHalftone: { value: halftone }, uGloss: { value: gloss }, uRim: { value: rim },
     uRimColor: { value: new THREE.Color(rimColor) },
   };
+  if (sunset) m.defines = { ...m.defines, SUNSET: '' };
   m.userData.uniforms = own;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, SHARED, own);
+    Object.assign(s.uniforms, SHARED, own, uniforms);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${HEAD}`)
-      .replace('#include <opaque_fragment>', LIGHT);
+      .replace('#include <common>', `#include <common>\n${HEAD}${surface ? ATMOS + surface.head : ''}`)
+      .replace('#include <opaque_fragment>', LIGHT.replace('//@SURFACE', surface ? surface.body : ''));
   };
-  m.customProgramCacheKey = () => 'comic';
+  m.customProgramCacheKey = () => `comic${surface ? surface.name : ''}`;
   return m;
 }
 

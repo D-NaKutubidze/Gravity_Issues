@@ -153,6 +153,7 @@ small { font-size: .72em; background: var(--yellow); color: var(--ink); padding:
 
 /* Results */
 #results .right { position: absolute; right: calc(var(--u) * 3.5); top: 50%; transform: translateY(-50%); width: min(54vw, calc(var(--u) * 54)); display: grid; gap: calc(var(--u) * 1.8); }
+#results .row { flex-wrap: nowrap; } #results .btn { white-space: nowrap; font-size: calc(var(--u) * 1.75); } #results .btn.big { font-size: calc(var(--u) * 3); }
 #results h2 { font-size: calc(var(--u) * 6.6); color: var(--yellow); transform: rotate(-2deg); }
 table { border-collapse: separate; border-spacing: 0 calc(var(--u) * .5); width: 100%; transform: skewX(-6deg); } th { font-weight: 700; font-size: calc(var(--u) * 1.15); text-align: center; padding: 0; text-shadow: 0 2px 0 var(--ink), 0 0 5px var(--ink); } th:nth-child(2) { text-align: left; padding-left: .8em; }
 td { background: var(--ink); box-shadow: 2px 0 0 var(--ink), -2px 0 0 var(--ink); text-align: center; padding: calc(var(--u) * .2) calc(var(--u) * .7); font-weight: 900; font-size: calc(var(--u) * 1.8); font-variant-numeric: tabular-nums; } td:first-child { color: var(--ink); background: var(--c); box-shadow: none; width: 2.1em; }
@@ -173,7 +174,7 @@ input[type=range] { accent-color: var(--yellow); width: calc(var(--u) * 18); hei
 
 @media (max-width: 760px), (max-aspect-ratio: 6/5) {
   #menu .left { width: 88vw; left: 6vw; top: 4vh; transform: none; } #results .right { width: 92vw; right: 4vw; top: auto; bottom: 3vh; transform: none; } .who { top: calc(var(--u) * 10); }
-  .panel { width: 88vw; left: 6vw; } .room { width: 60vw; } #menu .go { flex-wrap: wrap; }
+  #results .row { flex-wrap: wrap; } .panel { width: 88vw; left: 6vw; } .room { width: 60vw; } #menu .go { flex-wrap: wrap; }
   #hud .top { flex-wrap: wrap; } .clock { order: -1; } .cards { order: 2; } .clock { margin: 0 30%; } .grav { top: calc(var(--u) * 19); } .feed { top: calc(var(--u) * 26); } .two { grid-template-columns: 1fr; } .card { width: calc(var(--u) * 14); }
   :root { --u: clamp(8px, min(2vw, 1.5vh), 16px); }
 }

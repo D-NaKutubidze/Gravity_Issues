@@ -115,7 +115,7 @@ export class Game {
     this.scene?.exit(); this.scene = null;
     if (this.match) { this.match.dispose(); this.match = null; }
     this.input.enabled = false; this.input.clear(); this.paused = this.menuOpen = false; this.ui.link(null);
-    this.stage.fx.clear(); this.stage.arena.resetProps(); this.stage.arena.showProps(true);
+    this.stage.rig.fall = null; this.stage.fx.clear(); this.stage.arena.resetProps(); this.stage.arena.showProps(true);
     for (const v of this.views.values()) { v.emote = null; v.lookAt = null; v.root.visible = false; }
   }
   _setScene(s, cut) { this.scene = s; s.enter(cut); }
@@ -138,8 +138,12 @@ export class Game {
     this.input.enabled = true;
     const rig = this.stage.rig;
     rig.focus.set(0, 0, 0); rig.dist = 16;
-    rig.setShot({ pos: new THREE.Vector3(-13, 13, 19), look: new THREE.Vector3(0, 0, -2), fov: 50 }, true);
-    rig.setShot({ pos: new THREE.Vector3(1, 7.2, 14.5), look: new THREE.Vector3(0, 1.4, -1), fov: 44, rate: 1.7 });
+    // Hang over the edge first, so everybody knows what is at stake. Then turn to the fighters.
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    rig.fall = null; rig.lean.set(0, 0, 0);
+    rig.setShot({ pos: V(12.6, 7.5, 14.5), look: V(13.5, -40, -6), fov: 58 }, true);
+    rig.setShot({ pos: V(11.2, 12, 15.5), look: V(11, -30, -12), fov: 54, rate: 0.9 });
+    rig.thenShot({ pos: V(1, 7.2, 14.5), look: V(0, 1.4, -1), fov: 44, rate: 2.3 }, 1.25);
     this.ui.show('hud'); this.ui.startHud(this.match);
   }
 

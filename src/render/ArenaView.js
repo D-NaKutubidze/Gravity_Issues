@@ -4,79 +4,13 @@ import { lerp } from '../sim/math.js';
 import { at, ball, box, hull, merge, paint } from './geometry.js';
 import { comicMaterial, INK, SHARED } from './materials.js';
 import { PALETTE as P } from './palette.js';
+import { roofMaterial } from './roofSurface.js';
 
 const W = ARENA.halfX * 2, D = ARENA.halfZ * 2;
 const cyl = (r0, r1, h, s = 20) => new THREE.CylinderGeometry(r0, r1, h, s);
 
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
 function texture(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
-function seeded(n) { let s = n; return () => ((s = (s * 16807) % 2147483647) / 2147483647); }
-
-function floorTexture() {
-  const K = 110, [c, g] = canvas(W * K, D * K), rnd = seeded(77);
-  const cw = c.width, ch = c.height;
-  g.fillStyle = '#B08AD0'; g.fillRect(0, 0, cw, ch);
-  // concrete slabs with slightly different tones
-  const sx = cw / 6, sy = ch / 5;
-  const tones = ['#B08AD0', '#A982CB', '#B793D5', '#AE86CC', '#BA98D8'];
-  for (let i = 0; i < 6; i++) for (let j = 0; j < 5; j++) { g.fillStyle = tones[Math.floor(rnd() * 5)]; g.fillRect(i * sx, j * sy, sx, sy); }
-  // speckles, stains
-  for (let i = 0; i < 2600; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(80,30,130,.2)' : 'rgba(255,235,250,.22)'; const r = 1 + rnd() * 3; g.fillRect(rnd() * cw, rnd() * ch, r * 2, r); }
-  g.fillStyle = 'rgba(94,44,150,.16)';
-  for (let i = 0; i < 9; i++) { g.beginPath(); const x = rnd() * cw, y = rnd() * ch; for (let a = 0; a < 6.3; a += 0.5) { const r = 50 + rnd() * 70; g.lineTo(x + Math.cos(a) * r * 1.5, y + Math.sin(a) * r); } g.fill(); }
-  g.strokeStyle = 'rgba(70,24,120,.55)'; g.lineWidth = 5;
-  for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo(i * sx, 0); g.lineTo(i * sx, ch); g.stroke(); }
-  for (let j = 1; j < 5; j++) { g.beginPath(); g.moveTo(0, j * sy); g.lineTo(cw, j * sy); g.stroke(); }
-  // comic cracks
-  g.strokeStyle = 'rgba(48,14,84,.75)'; g.lineJoin = 'round';
-  for (let i = 0; i < 12; i++) {
-    let x = rnd() * cw, y = rnd() * ch, a = rnd() * 6.3; g.beginPath(); g.moveTo(x, y);
-    for (let k = 0; k < 6; k++) { a += (rnd() - 0.5) * 1.7; x += Math.cos(a) * 34; y += Math.sin(a) * 34; g.lineTo(x, y); }
-    g.lineWidth = 2.5 + rnd() * 3; g.stroke();
-  }
-  // centre mark: arrow pointing "down", obviously painted by an optimist
-  g.save(); g.translate(cw / 2, ch / 2);
-  g.lineWidth = 26; g.strokeStyle = 'rgba(255,245,229,.8)'; g.beginPath(); g.arc(0, 0, 250, 0, 7); g.stroke();
-  g.lineWidth = 9; g.setLineDash([38, 26]); g.beginPath(); g.arc(0, 0, 292, 0, 7); g.stroke(); g.setLineDash([]);
-  g.rotate(-0.08);
-  g.fillStyle = 'rgba(255,240,0,.86)'; g.beginPath();
-  for (const [x, y] of [[-58, -150], [58, -165], [58, 0], [140, -8], [0, 160], [-140, 8], [-58, 4]]) g.lineTo(x, y);
-  g.closePath(); g.fill();
-  g.restore();
-  g.font = 'italic 900 92px Kanit, Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = 'rgba(255,245,229,.62)';
-  g.save(); g.translate(cw * 0.2, ch * 0.8); g.rotate(-0.06); g.fillText('MIND THE GAP', 0, 0); g.restore();
-  g.save(); g.translate(cw * 0.8, ch * 0.21); g.rotate(0.05); g.fillText('NO REFUNDS', 0, 0); g.restore();
-  // hazard border
-  const b = 50;
-  const hatch = (x, y, w, h) => {
-    g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.fillStyle = '#FFE100'; g.fillRect(x, y, w, h); g.fillStyle = P.black;
-    for (let k = -h; k < w + h; k += 92) { g.beginPath(); g.moveTo(x + k, y + h); g.lineTo(x + k + 46, y + h); g.lineTo(x + k + 46 + b, y); g.lineTo(x + k + b, y); g.fill(); }
-    g.restore();
-  };
-  hatch(0, 0, cw, b); hatch(0, ch - b, cw, b);
-  for (const x of [0, cw - b]) {
-    g.save(); g.beginPath(); g.rect(x, b, b, ch - 2 * b); g.clip(); g.fillStyle = '#FFE100'; g.fillRect(x, b, b, ch); g.fillStyle = P.black;
-    for (let k = 0; k < ch; k += 92) { g.beginPath(); g.moveTo(x, k); g.lineTo(x + b, k - b); g.lineTo(x + b, k - b + 46); g.lineTo(x, k + 46); g.fill(); }
-    g.restore();
-  }
-  g.strokeStyle = P.black; g.lineWidth = 7; g.strokeRect(b, b, cw - 2 * b, ch - 2 * b);
-  return texture(c);
-}
-
-function facadeTexture() {
-  const [c, g] = canvas(512, 1024), rnd = seeded(5);
-  g.fillStyle = '#6A2BA8'; g.fillRect(0, 0, 512, 1024);
-  for (let y = 0; y < 8; y++) for (let x = 0; x < 4; x++) {
-    const lit = rnd() < 0.42;
-    g.fillStyle = P.black; g.fillRect(x * 128 + 22, y * 128 + 26, 84, 84);
-    g.fillStyle = lit ? (rnd() < 0.5 ? '#FFD93B' : '#FFB04A') : '#3B1370'; g.fillRect(x * 128 + 29, y * 128 + 33, 70, 70);
-    g.fillStyle = lit ? 'rgba(255,255,255,.35)' : 'rgba(160,90,230,.4)'; g.beginPath(); g.moveTo(x * 128 + 29, y * 128 + 103); g.lineTo(x * 128 + 29, y * 128 + 70); g.lineTo(x * 128 + 62, y * 128 + 33); g.lineTo(x * 128 + 90, y * 128 + 33); g.fill();
-    g.fillStyle = P.black; g.fillRect(x * 128 + 61, y * 128 + 33, 6, 70);
-  }
-  g.fillStyle = 'rgba(20,5,45,.4)'; for (let y = 0; y < 8; y++) g.fillRect(0, y * 128 + 118, 512, 7);
-  const t = texture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
-}
 
 function billboardTexture() {
   const [c, g] = canvas(1024, 440);
@@ -117,24 +51,16 @@ function propGeometry(type) {
 export class ArenaView {
   constructor() {
     this.group = new THREE.Group();
-    const solid = comicMaterial({ vertexColors: true, halftone: 0.55, gloss: 0.25, rim: 0.12 });
+    const solid = comicMaterial({ vertexColors: true, halftone: 0.55, gloss: 0.25, rim: 0.12, sunset: true });
     this.decorMat = solid;
 
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), comicMaterial({ map: floorTexture(), halftone: 0.75, gloss: 0, rim: 0 }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), roofMaterial());
     floor.receiveShadow = true;
     this.group.add(floor);
 
-    // Tower under the arena
-    const facade = facadeTexture();
-    const mk = (w) => { const t = facade.clone(); t.repeat.set(w / 6, 4.5); return comicMaterial({ map: t, halftone: 0.6, gloss: 0, rim: 0 }); };
-    const H = 54, side = new THREE.BoxGeometry(W - 0.5, H, D - 0.5);
-    const mx = mk(D), mz = mk(W);
-    const tower = new THREE.Mesh(side, [mx, mx, mz, mz, mz, mz]);
-    tower.position.y = -H / 2 - 0.55;
-    this.group.add(tower);
-
     this._decor(solid);
     this._billboard();
+    this._party();
     this._fans(solid);
     this._props();
   }
@@ -186,11 +112,10 @@ export class ArenaView {
       }
     }
 
-    // Neighbouring roof with a water tower, back left
-    const nx = -14.5, nz = -17, ny = -5.6;
-    add(box(9, 30, 8, 0.1, 1), nx, ny - 15, nz, '#7A35B5'); add(box(9.4, 0.7, 8.4, 0.1, 1), nx, ny, nz, '#5A1F96');
-    for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) add(cyl(0.11, 0.11, 3.4, 8), nx + dx * 1.15, ny + 1.9, nz + dz * 1.15, P.black);
-    add(cyl(0.05, 0.05, 3.2, 6).rotateZ(0.75), nx, ny + 1.9, nz + 1.15, P.black); add(cyl(0.05, 0.05, 3.2, 6).rotateZ(-0.75), nx, ny + 1.9, nz + 1.15, P.black);
+    // Water tower on the roof next door, back left
+    const nx = -14.5, nz = -19, ny = -5.4, foot = 7.6;
+    for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) add(cyl(0.11, 0.14, foot + 3.5, 8), nx + dx * 1.2, ny + 3.5 - (foot + 3.5) / 2, nz + dz * 1.2, P.black);
+    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) add(cyl(0.05, 0.05, 3.3, 6).rotateZ(0.75 * s), nx, ny + 1.9 - i * 2.4, nz + 1.2, P.black);
     add(cyl(1.75, 1.75, 2.6, 26), nx, ny + 4.8, nz, '#FF7847');
     for (const y of [3.8, 4.8, 5.8]) add(new THREE.TorusGeometry(1.76, 0.07, 8, 30).rotateX(Math.PI / 2), nx, ny + y, nz, P.black);
     add(new THREE.ConeGeometry(2.05, 1.25, 26), nx, ny + 6.7, nz, P.purple); add(ball(0.16), nx, ny + 7.4, nz, P.yellow);
@@ -199,7 +124,7 @@ export class ArenaView {
     this.board = { x: 11.5, y: 1.0, z: -19, w: 9.6, h: 4.1, ry: -0.28 };
     const B = this.board, bb = [];
     bb.push(paint(box(B.w + 0.4, B.h + 0.4, 0.35, 0.08), P.black));
-    for (const s of [-0.36, 0.36]) bb.push(paint(at(cyl(0.16, 0.16, 26, 10), B.w * s, -14.5, -0.3), P.black));
+    for (const s of [-0.36, 0.36]) bb.push(paint(at(cyl(0.16, 0.16, 14.6, 10), B.w * s, -9.3, -0.3), P.black));
     bb.push(paint(at(box(B.w * 0.9, 0.12, 0.9, 0.03), 0, -B.h / 2 - 0.35, 0.4), '#5A1F96'));
     for (let i = -2; i <= 2; i++) bb.push(paint(at(ball(0.13, 1, 0.8, 1.2), i * 1.9, -B.h / 2 - 0.12, 0.75), P.yellow));
     q.push(merge(bb).rotateY(B.ry).translate(B.x, B.y, B.z));
@@ -211,6 +136,36 @@ export class ArenaView {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(B.w, B.h), new THREE.MeshBasicMaterial({ map: billboardTexture() }));
     m.position.set(B.x + Math.sin(B.ry) * 0.2, B.y, B.z + Math.cos(B.ry) * 0.2); m.rotation.y = B.ry;
     this.group.add(m);
+  }
+
+  /** Bulbs and pennants strung across the back, outside the playing field. */
+  _party() {
+    const hut = ARENA.solids[0], A = new THREE.Vector3(hut.x + 1.1, 2.55, hut.z - 0.9), B = new THREE.Vector3(4.7, 2.2, -7.2), n = 17; // stops short of the billboard
+    const at_ = (k, sag, out = new THREE.Vector3()) => { out.lerpVectors(A, B, k); out.y -= sag * 4 * k * (1 - k); return out; };
+    const pole = [paint(at(cyl(0.06, 0.08, 4.2, 10), B.x, B.y - 2, B.z), P.black), paint(at(ball(0.12), B.x, B.y + 0.12, B.z), P.yellow), paint(at(cyl(0.05, 0.05, 0.5, 8), A.x, A.y - 0.2, A.z), P.black)];
+    const wire = [0.4, 0.8].map((sag) => paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 16 }, (_, i) => at_(i / 15, sag))), 40, 0.018, 5), P.black));
+    this._add(merge([...pole, ...wire]), this.decorMat, false);
+    // bulbs: a solid core and a halo that always faces the camera
+    const N = n, g = new THREE.PlaneGeometry(1, 1), geo = new THREE.InstancedBufferGeometry(), a = new Float32Array(N * 4), c = new Float32Array(N * 3), col = new THREE.Color();
+    const tint = ['#ffd45a', '#ff8fc0', '#ffd45a', '#8fe9ff', '#ffb066'];
+    for (let i = 0; i < N; i++) { const p = at_((i + 0.5) / N, 0.4); a.set([p.x, p.y - 0.1, p.z, i], i * 4); col.set(tint[i % 5]); c.set([col.r, col.g, col.b], i * 3); }
+    geo.index = g.index; geo.attributes.position = g.attributes.position; geo.setAttribute('aP', new THREE.InstancedBufferAttribute(a, 4)); geo.setAttribute('aC', new THREE.InstancedBufferAttribute(c, 3)); geo.instanceCount = N;
+    const bulbs = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { uTime: SHARED.uTime },
+      vertexShader: 'attribute vec4 aP; attribute vec3 aC; uniform float uTime; varying vec2 vU; varying vec3 vC; varying float vL; void main(){ vU = position.xy * 2.; vC = aC; vL = .82 + .18 * sin(uTime * 2.2 + aP.w * 1.9); vec3 p = aP.xyz; p.z += sin(uTime * 1.3 + aP.w * .5) * .05; vec4 mv = viewMatrix * vec4(p, 1.); mv.xy += position.xy * .92; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'varying vec2 vU; varying vec3 vC; varying float vL; void main(){ float r = length(vU); if (r > 1.) discard; float core = 1. - smoothstep(.15, .18, r), halo = pow(1. - r, 2.4) * .55 * vL; vec3 c = mix(vC, vec3(1., .97, .86), core * .7); gl_FragColor = vec4(c, max(core, halo));\n#include <colorspace_fragment>\n}',
+    }));
+    bulbs.frustumCulled = false; bulbs.renderOrder = 2;
+    // pennants that flap
+    const M = 19, pg = new THREE.BufferGeometry(), pos = [], cc = [], ph = [], cols = [P.yellow, P.pink, P.ivory, P.cyan, P.purple, P.orange], q = new THREE.Vector3();
+    for (let i = 0; i < M; i++) { at_((i + 0.5) / M, 0.8, q); col.set(cols[i % 6]); for (const [dx, dy] of [[-0.2, 0], [0, -0.5], [0.2, 0]]) { pos.push(q.x + dx, q.y + dy, q.z); cc.push(col.r, col.g, col.b); ph.push(i, -dy); } }
+    pg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); pg.setAttribute('aC', new THREE.Float32BufferAttribute(cc, 3)); pg.setAttribute('aF', new THREE.Float32BufferAttribute(ph, 2));
+    const flags = new THREE.Mesh(pg, new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, uniforms: { uTime: SHARED.uTime },
+      vertexShader: 'attribute vec3 aC; attribute vec2 aF; uniform float uTime; varying vec3 vC; void main(){ float s = sin(uTime * 5. + aF.x * .8) * .5 + sin(uTime * 2.1 + aF.x * .35) * .7; vec3 p = position; p.z += aF.y * (.25 + s * .45); p.x += aF.y * s * .28; p.y += aF.y * abs(s) * .12; vC = aC * (.82 + .22 * s * aF.y * 2.); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }',
+      fragmentShader: 'varying vec3 vC; void main(){ gl_FragColor = vec4(vC, 1.);\n#include <colorspace_fragment>\n}',
+    }));
+    this.group.add(flags, bulbs);
   }
 
   _fans(mat) {
@@ -225,7 +180,7 @@ export class ArenaView {
   }
 
   _props() {
-    this.propMat = comicMaterial({ vertexColors: true, halftone: 0.3, gloss: 0.6, rim: 0.3 });
+    this.propMat = comicMaterial({ vertexColors: true, halftone: 0.3, gloss: 0.6, rim: 0.3, sunset: true });
     this.propSets = {}; this.propInks = {};
     for (const type of Object.keys(PROP_SPECS)) {
       const g = propGeometry(type), n = ARENA.props.filter((p) => p.type === type).length;

@@ -14,7 +14,7 @@ Environment: Node 22 and headless Chromium with **software** WebGL (no GPU), Lin
 | All gravity events, pulse falloff, warning and schedule rules (25 seeds) | `npm test` | Pass |
 | Falling, credit, respawn, protection, win conditions, tie-breaks, sudden death | `npm test` | Pass |
 | Determinism | `npm test` | Pass |
-| Menus, settings, persistence, character select, pause, focus loss, resize, results, rematch | `e2e flow` | 29 of 29 |
+| Menus, settings, persistence, character select, pause, focus loss, resize, results, rematch | `e2e flow` | 30 of 30 |
 | Real keyboard and mouse events for every action, F3 panel | `e2e input` | 23 of 23 |
 | Network formats, snapshot accuracy, malformed messages | `npm test` | Pass |
 | Whole online matches over a simulated connection (30, 80 and 160 ms ping with jitter): same ending for everybody, no late input, no lost or invented knockouts | `npm test` | Pass |
@@ -25,9 +25,9 @@ Environment: Node 22 and headless Chromium with **software** WebGL (no GPU), Lin
 | Server killed in the middle of a match: clients are back in the lobby about 2 s later, with a notice | Scripted run | Pass |
 | Lobby hibernates when idle (checked after 14 s) and wakes up with seats and settings intact | Scripted run | Pass |
 | Production build served by the Worker, invite link through the clipboard | Scripted run | Pass |
-| 8 full matches in one page: all end, GPU objects constant, JS heap 43.5 to 44.0 MB | `e2e soak` | Pass |
+| 8 full matches in one page: all end, GPU objects constant, JS heap 48.3 to 48.7 MB | `e2e soak` | Pass |
 | All 32 sounds rendered: audible, no clipping, heavy louder than light | `e2e audio` | Pass |
-| CPU cost: median 0.4 ms, 99th percentile 2.2 ms per frame; 194 draw calls | `e2e perf` | Pass |
+| CPU cost: median 0.4 ms, 99th percentile 2.2 ms per frame; 203 draw calls | `e2e perf` | Pass |
 | Production build served from a sub-folder: no errors, no requests during play | Scripted run | Pass |
 | Bot-only matches: 24 per difficulty, every one finished, no unstable physics samples | `sim:matches` | Pass |
 
@@ -46,6 +46,9 @@ a character name that slipped past validation, a closing handshake the server le
 ## Needs verification by a person
 
 - **Frame rate on real hardware.** There was no GPU here, so 60 FPS is a target, not a measurement. The F3 panel shows it.
+- **The new city on a real graphics card.** In software rendering a frame costs about 20 % more than before on High and the same on
+  Low. Resolution adapts by itself if a machine cannot keep up.
+- **The camera that follows a fall.** It can be too much for people prone to motion sickness; switching off Camera shake disables it.
 - **Feel and fun.** Values were tuned from measurements and screenshots; nobody has hand-played it yet.
 - **How it sounds.** Levels were checked numerically, not by ear.
 - **Online play over the real internet.** Ping, packet loss and Cloudflare's scheduling were simulated or absent here.
