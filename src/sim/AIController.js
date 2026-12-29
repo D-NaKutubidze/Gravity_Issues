@@ -17,8 +17,10 @@ export const PROFILES = {
  * Decisions happen a few times per second (reaction time); steering is per tick.
  */
 export class AIController {
-  constructor(sim, id, profile, seed = 1) {
+  constructor(sim, id, profile, seed = 1, difficulty = null) {
     this.sim = sim;
+    /** Fixed level for this match. Null follows the player's own setting. */
+    this.difficulty = difficulty;
     this.id = id;
     this.profile = PROFILES[profile] ?? PROFILES.chaotic;
     this.profileName = profile;
@@ -38,7 +40,7 @@ export class AIController {
     this.goal = { x: 0, z: 0 };
   }
 
-  get level() { return CONFIG.ai.levels[CONFIG.ai.difficulty] ?? CONFIG.ai.levels.normal; }
+  get level() { return CONFIG.ai.levels[this.difficulty ?? CONFIG.ai.difficulty] ?? CONFIG.ai.levels.normal; }
 
   tap(btn, delay = 0) { this.press = btn; this.pressT = delay; }
   hold(btn, time) { this.holdBtn = btn; this.holdT = time; }

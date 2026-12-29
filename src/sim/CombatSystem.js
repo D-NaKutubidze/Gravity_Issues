@@ -55,22 +55,25 @@ export class CombatSystem {
     return best === null ? want : wrapAngle(want + wrapAngle(best - want) * 0.9);
   }
 
+  /** Timing and force values of a swing by name. */
+  specOf(name) {
+    if (name !== 'grab') return CONFIG.combat[name];
+    return { windup: CONFIG.grab.windup, active: 0.12, recovery: CONFIG.grab.whiffRecovery, lunge: 2.4 };
+  }
+
   _begin(c, type) {
     const C = CONFIG.combat;
-    let spec, name = type;
+    let name = type;
     if (type === 'light') {
       c.combo = c.comboT > 0 ? (c.combo % 3) + 1 : 1;
       if (c.combo === 3) name = 'finisher';
-      spec = C[name];
       c.queuedLight = 0;
       c.attackCd = C.lightCooldown;
     } else if (type === 'heavy') {
-      spec = C.heavy;
       c.useStamina(CONFIG.stamina.heavyCost);
       c.combo = 0;
-    } else {
-      spec = { windup: CONFIG.grab.windup, active: 0.12, recovery: CONFIG.grab.whiffRecovery, lunge: 2.4 };
     }
+    const spec = this.specOf(name);
     c.blocking = false;
     c.attack = {
       type, name, spec, phase: 'windup', t: spec.windup, yaw: this.aimFor(c), hits: new Set(),
@@ -146,7 +149,7 @@ export class CombatSystem {
     prop.body.applyImpulse({ x: fx * v * m, y: (2 + s.lift) * m, z: fz * v * m }, true);
     prop.body.applyTorqueImpulse({ x: fz * m * 0.25, y: (this.sim.rng.next() - 0.5) * m * 0.3, z: -fx * m * 0.25 }, true);
     const p = prop.body.translation();
-    this.sim.emit('propHit', { x: p.x, y: p.y, z: p.z, heavy: s.speed > 6 });
+    this.sim.emit('propHit', { by: c.id, x: p.x, y: p.y, z: p.z, heavy: s.speed > 6 });
   }
 
   // ---------------------------------------------------------- hit solver ---
@@ -248,15 +251,30 @@ export class CombatSystem {
     best.attack = null; best.blocking = false; best.dashT = 0; best.stun = 0; best.jumpWindT = 0;
     if (best.tumble > 0) best.endTumble();
     best.recoverT = 0;
-    const joint = RAPIER.JointData.spherical({ x: 0, y: 0.32, z: 0.98 }, { x: 0, y: 0, z: 0 });
-    c.joint = this.sim.world.createImpulseJoint(joint, c.body, best.body, true);
-    c.joint.setContactsEnabled(false);
+    this._attach(c, best);
     best.body.setGravityScale(0.15, true);
-    c.holding = best; best.heldBy = c;
     c.holdT = G.maxDuration;
     c.holdAge = 0;
     best.lastHitBy = c.id; best.lastHitT = CONFIG.combat.creditWindow;
     this.sim.emit('grab', { id: c.id, target: best.id, x: best.pos.x, y: best.pos.y, z: best.pos.z });
+  }
+
+  _attach(c, t) {
+    const joint = RAPIER.JointData.spherical({ x: 0, y: 0.32, z: 0.98 }, { x: 0, y: 0, z: 0 });
+    c.joint = this.sim.world.createImpulseJoint(joint, c.body, t.body, true);
+    c.joint.setContactsEnabled(false);
+    c.holding = t; t.heldBy = c;
+  }
+
+  /** Make the grab joints match a list of "who holds whom" (network snapshots). */
+  relink(holds) {
+    const C = this.sim.characters;
+    for (const c of C) {
+      if (!c.holding || holds[c.id] === c.holding.id) continue;
+      if (c.joint) this.sim.world.removeImpulseJoint(c.joint, true);
+      c.joint = null; c.holding.heldBy = null; c.holding = null;
+    }
+    for (const c of C) if (holds[c.id] !== null && !c.holding) this._attach(c, C[holds[c.id]]);
   }
 
   _stepHold(c, pressed, dt) {

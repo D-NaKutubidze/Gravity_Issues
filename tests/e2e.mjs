@@ -1,6 +1,7 @@
 /**
  * Browser tests. Needs Playwright + Chromium and a running dev server (npm run dev).
- *   node tests/e2e.mjs [url] [flow|input|soak|audio|perf ...]
+ *   node tests/e2e.mjs [url] [flow|input|soak|audio|perf|online|onlineEnd ...]
+ * The two online suites also need the game server (npm run server).
  * The tests step the match themselves, so results do not depend on GPU speed.
  */
 import { createRequire } from 'node:module';
@@ -10,15 +11,15 @@ const url = process.argv[2] ?? 'http://localhost:5173/', only = process.argv.sli
 let failed = 0;
 const ok = (c, name, extra = '') => { if (!c) failed++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name} ${c ? '' : extra}`); };
 
-async function page() {
+async function page(hash = '') {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--js-flags=--expose-gc', '--enable-precise-memory-info'] });
-  const p = await b.newPage({ viewport: { width: 640, height: 360 } }); p.errs = [];
+  const p = await b.newPage({ viewport: { width: 640, height: 360 } }); p.errs = []; p.setDefaultTimeout(12000);
   p.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/ReadPixels/.test(m.text())) p.errs.push(m.text().slice(0, 300)); });
   p.on('pageerror', (e) => p.errs.push(String(e.stack).slice(0, 500)));
-  await p.goto(url); await p.waitForFunction(() => window.__game?.state === 'menu', null, { timeout: 60000 });
+  await p.goto(url + hash); await p.waitForFunction((h) => window.__game?.state === (h ? 'online' : 'menu'), hash, { timeout: 60000 });
   await p.evaluate(() => {
     const g = __game;
-    window.adv = (s) => { for (let i = 0; i < Math.round(s * 60) && g.match; i++) { g.match.update(1 / 60); if (g.match) { g.ui.updateHud(g.match.sim, 1 / 60); g.stage.rig.update(1 / 60, g.match.sim.characters, g.focus); g.stage.fx.update(1 / 60, g.match.sim.gravity); } } };
+    window.adv = (s) => { for (let i = 0; i < Math.round(s * 60) && g.match; i++) { g.match.update(1 / 60); if (g.match) { g.ui.updateHud(g.match, 1 / 60); g.stage.rig.update(1 / 60, g.match.sim.characters, g.focus); g.stage.fx.update(1 / 60, g.match.sim.gravity); } } };
     window.fight = (bots = true) => { g.startMatch(); if (!bots) { g.match.host.bots.fill(null); g.match.sim.gravity.scheduling = false; } g.match.sim.countdown = 0.01; adv(0.1); };
     window.me = () => g.match.sim.characters[0];
   });
@@ -78,6 +79,52 @@ const T = {
     for (const k of ['low', 'heavy', 'side', 'pulse']) { await p.locator('#debug .g button', { hasText: k }).click(); ok(await p.evaluate((x) => __game.match.sim.gravity.kind === x && !document.querySelector('.grav').hidden, k), `trigger ${k}`); }
     await p.keyboard.press('F3'); ok(!(await vis(p, '#debug')), 'F3 hides it');
     await p.done('input');
+  },
+
+  /** Two real browsers, one real server. */
+  async online() {
+    const a = await page(); const until = (p, f, arg, ms = 20000) => p.waitForFunction(f, arg, { timeout: ms });
+    await a.evaluate(() => __game.stage.setQuality('low'));
+    await a.click('[data-act=online]'); ok(await vis(a, '#online .panel'), 'online screen');
+    await a.fill('#code', 'ab1'); await a.click('[data-act=join]'); ok((await a.textContent('#online .status')).includes('5 letters') && (await a.inputValue('#code')) === 'AB', 'short code is explained');
+    await a.fill('#code', 'ZZZZZ'); await a.click('[data-act=join]'); await until(a, () => document.querySelector('#online .status').textContent.includes('No room')); ok(await a.isEnabled('[data-act=join]'), 'unknown room is explained');
+    await a.route('**/api/rooms', (r) => r.abort()); await a.click('[data-act=create]'); await until(a, () => document.querySelector('#online .status').textContent.includes('isn’t answering')); ok(true, 'missing server is explained'); await a.unroute('**/api/rooms');
+    a.errs = a.errs.filter((e) => !/ERR_FAILED/.test(e)); // the request blocked above
+    await a.fill('#nick', '<img src=x>'); await a.click('[data-act=create]'); await until(a, () => __game.state === 'lobby'); const code = await a.textContent('.room h2'); ok(/^[A-Z]{5}$/.test(code) && a.url().endsWith(`#room=${code}`), 'room opens, address bar holds the invite');
+    const b = await page(`#room=${code}`); await b.evaluate(() => __game.stage.setQuality('low'));
+    ok((await b.inputValue('#code')) === code, 'invite link fills in the code'); await b.fill('#nick', 'Beka'); await b.press('#nick', 'Enter'); await until(b, () => __game.state === 'lobby');
+    await until(a, () => document.querySelectorAll('.room li:not(.free)').length === 2); ok((await a.locator('.room li img[src=x]').count()) === 0, 'names are text, never markup');
+    ok(!(await vis(b, '#lobby [data-act=fight]')) && (await b.textContent('#lobby .wait')).includes('Waiting'), 'guest waits for the host');
+    const mine = await a.evaluate(() => __game.settings.character); ok(await b.isDisabled(`#lobby [data-pick=${mine}]`), 'taken character is locked');
+    await b.click('#lobby [data-pick=zip]'); await until(a, () => document.querySelector('#lobby [data-pick=zip]').disabled); ok(true, 'picks show up on the other side');
+    await a.click('#lobby [data-level=easy]'); await until(b, () => document.querySelector('#lobby [data-level=easy]').classList.contains('on')); ok(await b.isDisabled('#lobby [data-level=hard]'), 'host sets the bots');
+    await a.click('#lobby [data-act=fight]'); await Promise.all([a, b].map((p) => until(p, () => __game.state === 'match' && __game.match.online))); ok(true, 'match starts for both');
+    ok(await a.evaluate((n) => __game.match.seed === n, await b.evaluate(() => __game.match.seed)), 'and it is the same match');
+    ok((await b.locator('.tags b').count()) === 1 && (await b.locator('.cards .me').textContent()).includes('Beka'), 'name tags and own card');
+    await Promise.all([a, b].map((p) => until(p, () => __game.match.sim.phase === 'fight')));
+    const x = (p, i) => p.evaluate((k) => __game.match.actors[k].pos.x, i), seat = await b.evaluate(() => __game.match.me), x0 = await x(a, seat);
+    const side = x0 > 0 ? 'a' : 'd'; await b.bringToFront(); await b.keyboard.down(side); await until(a, ([k, v]) => Math.abs(__game.match.actors[k].pos.x - v) > 1.5, [seat, x0], 8000); await b.keyboard.up(side); ok(true, 'one player’s keys move the character on the other screen');
+    await b.keyboard.press('Escape'); const t = await b.evaluate(() => __game.match.sim.tick); await b.waitForTimeout(700); ok(await vis(b, '.sheet.net') && (await b.evaluate(() => __game.match.sim.tick)) > t + 10, 'the menu does not stop a shared match'); await b.click('.sheet.net [data-act=resume]');
+    await b.evaluate(() => dispatchEvent(new Event('blur'))); ok(!(await vis(b, '#modal')), 'neither does looking away');
+    await b.keyboard.press('F3'); await b.waitForTimeout(400); ok((await b.textContent('#debug')).includes('ping') && !(await vis(b, '#debug .s')), 'F3 shows the connection, hides the sliders'); await b.keyboard.press('F3');
+    await b.evaluate(() => { __game.net.ws.close(); }); await until(b, () => !document.querySelector('.link').hidden); await until(b, () => document.querySelector('.link').hidden && __game.net.ws.readyState === 1); const n = await b.evaluate(() => __game.match.p.newest); await until(b, (v) => __game.match.p.newest > v + 30, n); ok(await b.evaluate((s) => __game.state === 'match' && __game.match.me === s, seat), 'a dropped connection comes back to the same seat');
+    await b.keyboard.press('Escape'); await b.click('.sheet.net [data-act=menu]'); ok(await b.evaluate(() => __game.state === 'menu' && !location.hash), 'leaving goes to the menu');
+    await until(a, () => /Beka.*bot took over/.test(document.querySelector('.feed').textContent)); ok(await a.evaluate((s) => __game.match.players[s].bot, seat), 'a bot takes the empty seat');
+    await b.click('[data-act=play]'); await b.click('[data-act=fight]'); ok(await b.evaluate(() => !__game.match.online), 'offline still works afterwards');
+    await b.done('guest'); await a.done('host');
+  },
+
+  /** A whole online match with a lazy human, results, and back to the room. */
+  async onlineEnd() {
+    const p = await page(); await p.evaluate(() => __game.stage.setQuality('low'));
+    await p.click('[data-act=online]'); await p.fill('#nick', 'Solo'); await p.click('[data-act=create]'); await p.waitForFunction(() => __game.state === 'lobby', null, { timeout: 15000 });
+    await p.click('#lobby [data-level=hard]'); await p.click('#lobby [data-act=fight]'); await p.waitForFunction(() => __game.match?.sim.phase === 'fight', null, { timeout: 20000 });
+    await p.evaluate(() => { __game.input.sample = (q) => { const l = Math.hypot(q.x, q.z) || 1; return { mx: q.x / l, mz: q.z / l, aim: null, buttons: 0 }; }; }); // straight for the edge
+    await p.waitForFunction(() => __game.state === 'results', null, { timeout: 150000 }); ok(true, 'match ends in the results');
+    const rows = await p.locator('#results tbody tr').allTextContents(); ok(rows.length === 4 && rows.some((r) => r.includes('Solo') && r.includes('YOU')), 'results use player names', rows.join('|'));
+    await p.waitForFunction(() => __game.net.lobby.phase === 'lobby', null, { timeout: 15000 }); await p.click('#results [data-act=select]'); ok(await p.evaluate(() => __game.state === 'lobby'), 'back to the room');
+    await p.click('#lobby [data-act=fight]'); await p.waitForFunction(() => __game.match?.online && __game.match.sim.tick > 30, null, { timeout: 15000 }); ok(true, 'and into a second match');
+    await p.done('online end');
   },
 
   async soak() {

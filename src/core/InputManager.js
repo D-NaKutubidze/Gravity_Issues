@@ -30,7 +30,7 @@ export class InputManager {
       this.mouseMode = true; this.latched |= MOUSE[e.button] ?? 0;
       e.preventDefault();
     });
-    addEventListener('contextmenu', (e) => e.preventDefault());
+    addEventListener('contextmenu', (e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
     addEventListener('blur', () => this.clear());
   }
 

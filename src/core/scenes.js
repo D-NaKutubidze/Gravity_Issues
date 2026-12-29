@@ -64,9 +64,10 @@ export class MenuScene extends Scene {
 
 /** Line-up on the roof. The chosen toy steps forward and shows off. */
 export class SelectScene extends Scene {
+  gap = 2.05; center = 1.35;
   enter(cut) {
     this.show(ROSTER.map((r) => r.id));
-    this.pups = ROSTER.map((r, i) => { const p = makePuppet((i - 1.5) * 2.05 + 1.35, 0.8, 0.6, 0); p.id = r.id; return p; });
+    this.pups = ROSTER.map((r, i) => { const p = makePuppet((i - 1.5) * this.gap + this.center, 0.8, 0.6, 0); p.id = r.id; return p; });
     this.pick(this.g.settings.character, true); this.aim(cut);
   }
   aim(cut) {
@@ -86,6 +87,28 @@ export class SelectScene extends Scene {
       view.emote = on ? 'victory' : null; view.lookAt = on ? { x: 0, y: 0.15 } : { x: Math.sign((this.pups.find((x) => x.id === this.sel).pos.x - p.pos.x)) * 0.8, y: 0 };
       p.setYaw(on ? Math.sin(this.t * 1.5) * 0.25 : 0);
       view.update(p, 1, dt, this.t, null);
+    }
+  }
+}
+
+/** The same line-up for a room: everybody's choice steps forward, yours the furthest. */
+export class LobbyScene extends SelectScene {
+  gap = 1.9; center = 1.95; // clear of the seat list
+  enter(cut) { super.enter(cut); this.sync(); }
+  sync() {
+    const l = this.g.net?.lobby; if (!l) return;
+    this.taken = new Set(l.players.filter(Boolean).map((p) => p.char));
+    const mine = l.players[l.you]?.char;
+    if (mine && mine !== this.sel) this.pick(mine);
+  }
+  update(dt) {
+    this.t += dt;
+    for (const p of this.pups) {
+      const view = this.g.views.get(p.id), me = p.id === this.sel, on = me || this.taken?.has(p.id);
+      p.pos.z += ((me ? 2.3 : on ? 1.4 : -0.4) - p.pos.z) * (1 - Math.exp(-dt * 9));
+      view.emote = me ? 'victory' : null; view.lookAt = { x: 0, y: on ? 0.15 : -0.35 };
+      p.setYaw(me ? Math.sin(this.t * 1.5) * 0.25 : 0);
+      view.update(p, 1, dt, this.t + p.pos.x, null);
     }
   }
 }

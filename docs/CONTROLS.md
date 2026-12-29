@@ -10,10 +10,10 @@
 | Dash / sprint | SHIFT | Hold after the dash to sprint at 9 m/s (drains stamina). Works once per cooldown in the air |
 | Block | Q (hold) | Within 0.3 s of the hit it is a perfect block and stuns the attacker. Grabs beat it |
 | Escape a grab | Mash any action | Harder at low balance |
-| Pause | ESC | Also pauses when the window loses focus |
-| Skip intro | SPACE or ENTER | |
-| Restart | R | In `npm run dev`, with the F3 panel open, or once you are out |
-| Developer panel | F3 | |
+| Pause | ESC | Also pauses when the window loses focus. Online it opens the menu, but the match goes on |
+| Skip intro | SPACE or ENTER | Offline only |
+| Restart | R | In `npm run dev`, with the F3 panel open, or once you are out. Offline only |
+| Developer panel | F3 | Online it shows ping and prediction instead of the balancing sliders |
 
 Mouse: attacks go towards the cursor's point on the roof, with light target assistance.
 Using J or K switches aiming back to the movement direction until the mouse moves again.

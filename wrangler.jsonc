@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "gravity-issues",
+  "main": "server/worker.js",
+  "compatibility_date": "2026-12-17",
+  // The game itself, built by Vite. Only /api/* reaches the Worker.
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "build": { "command": "node scripts/prepare-worker.mjs" },
+  "alias": { "@dimforge/rapier3d-compat": "./.worker/rapier.mjs" },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "GameRoom" }] },
+  "exports": { "GameRoom": { "type": "durable-object", "storage": "sqlite" } },
+  // At most 10 new rooms per minute and address.
+  "ratelimits": [{ "name": "CREATE_LIMIT", "namespace_id": "4104", "simple": { "limit": 10, "period": 60 } }],
+  "observability": { "enabled": true }
+}

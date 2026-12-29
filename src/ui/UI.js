@@ -1,5 +1,8 @@
+import { Vector3 } from 'three';
 import { CONFIG, ROSTER } from '../config.js';
 import { GRAVITY_INFO } from '../core/EventDirector.js';
+import { ONLINE } from '../net/NetClient.js';
+import { cleanCode, cleanName, CODE_LENGTH, MAX_NAME } from '../net/protocol.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const byId = Object.fromEntries(ROSTER.map((r) => [r.id, r]));
@@ -8,6 +11,17 @@ const LOGO = '<img class="logo" src="./logo.webp" alt="Gravity Issues" draggable
 const ICON = {
   low: '<path d="M12 21V6M5 12l7-8 7 8"/>', heavy: '<path d="M12 3v15M5 12l7 8 7-8"/>', side: '<path d="M3 12h15M12 5l8 7-8 7"/>',
   pulse: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9" stroke-dasharray="6 4"/>',
+};
+/** Player names come from strangers. */
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const WHY = {
+  offline: 'The game server isn’t answering. Playing against bots still works.',
+  no_room: 'No room with that code. It may have closed.',
+  full: 'That room already has four players.',
+  version: 'The game was updated. Reload the page and try again.',
+  slow_down: 'Too many new rooms in a row. Wait a minute.',
+  lost: 'The connection was lost.', replaced: 'You opened this room in another tab.', kicked: 'The server closed the connection.', busy: 'No free room right now. Try again.',
+  origin: 'This website isn’t allowed to use the game server.',
 };
 const icon = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="square">${ICON[k]}</svg>`;
 
@@ -18,7 +32,7 @@ export class UI {
     this.root.innerHTML = `
       <section id="menu" class="screen">
         <div class="left">${LOGO}<p class="tag">It’s nothing personal. It’s physics.</p>
-          ${btn('play', 'PLAY', 'big')}
+          <div class="row go">${btn('play', 'PLAY', 'big')}${ONLINE ? btn('online', 'WITH FRIENDS', 'big alt') : ''}</div>
           <div class="row">${btn('how', 'HOW TO PLAY', 'dark')}${btn('settings', 'SETTINGS', 'dark')}${btn('mute', '', 'dark mute')}</div></div>
         <p class="touch">This prototype needs a keyboard</p><p class="dev">A <b>SquadPlayz</b> game</p>
       </section>
@@ -28,7 +42,22 @@ export class UI {
         <div class="cast">${ROSTER.map((r) => `<button data-pick="${r.id}" style="--c:${r.color}"><img alt="" src="${game.portraits[r.id]}"><b>${r.name}</b></button>`).join('')}</div>
         <div class="row">${btn('menu', 'BACK', 'dark')}<label class="diff">Bots <span class="seg" data-seg="difficulty">${['easy', 'normal', 'hard'].map((d) => `<button data-val="${d}">${d}</button>`).join('')}</span></label>${btn('fight', 'FIGHT!', 'big')}</div>
       </section>
+      <section id="online" class="screen">
+        <div class="panel"><h2>WITH FRIENDS</h2>
+          <label class="field">Your name<input id="nick" maxlength="${MAX_NAME}" autocomplete="nickname" spellcheck="false" placeholder="PLAYER"></label>
+          <div class="field join"><label for="code">Room code</label><input id="code" maxlength="${CODE_LENGTH}" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE">${btn('join', 'JOIN')}</div>
+          <p class="or">or</p>
+          ${btn('create', 'OPEN A NEW ROOM', 'big')}
+          <p class="status" role="status"></p>
+          ${btn('menu', 'BACK', 'dark')}</div>
+      </section>
+      <section id="lobby" class="screen">
+        <div class="room"><p>Room code</p><h2></h2>${btn('invite', 'COPY INVITE LINK')}<ul></ul></div>
+        <div class="cast">${ROSTER.map((r) => `<button data-pick="${r.id}" style="--c:${r.color}"><img alt="" src="${game.portraits[r.id]}"><b>${r.name}</b></button>`).join('')}</div>
+        <div class="row">${btn('menu', 'LEAVE', 'dark')}<div class="diff">Bots <span class="seg">${['easy', 'normal', 'hard'].map((d) => `<button data-act="level" data-level="${d}">${d}</button>`).join('')}</span></div>${btn('fight', 'START!', 'big')}<p class="wait"></p></div>
+      </section>
       <section id="hud" class="screen">
+        <div class="tags"></div>
         <div class="top"><div class="cards a"></div><div class="clock"><b>1:30</b></div><div class="cards b"></div></div>
         <div class="grav" hidden><span class="ic"></span><div><b></b><em></em><div class="gbar"><i></i></div></div><strong></strong></div>
         <ul class="feed"></ul>
@@ -36,13 +65,15 @@ export class UI {
         <div class="intro"><b>KNOCK ’EM OFF THE ROOF!</b><p>Last toy standing wins</p></div>
         <div class="you"><div class="stam"><i></i><span>STAMINA</span></div><div class="dash"><i></i><span>DASH</span></div></div>
         <p class="keys"><span><kbd>WASD</kbd>move</span><span><kbd>SPACE</kbd>jump</span><span><kbd>LMB</kbd>/<kbd>J</kbd>punch</span><span><kbd>RMB</kbd>/<kbd>K</kbd>heavy</span><span><kbd>E</kbd>grab, throw</span><span><kbd>SHIFT</kbd>dash</span><span><kbd>Q</kbd>block</span></p>
-        <div class="spec" hidden><p>You’re out. Enjoy the view, or go again.</p>${btn('rematch', 'RESTART', '')}${btn('menu', 'MENU', 'dark')}</div>
+        <div class="spec" hidden><p></p>${btn('rematch', 'RESTART', '')}${btn('menu', 'MENU', 'dark')}</div>
+        <p class="ping" hidden></p>
         <div class="tint"></div>
       </section>
       <section id="results" class="screen">
         <div class="right"><h2></h2><table><thead><tr><th></th><th>Toy</th><th>KOs</th><th>Falls</th><th>Lives</th><th>Damage</th></tr></thead><tbody></tbody></table>
-        <div class="row">${btn('rematch', 'REMATCH', 'big')}${btn('select', 'CHANGE TOY', 'dark')}${btn('menu', 'MENU', 'dark')}</div></div>
+        <div class="row">${btn('rematch', 'REMATCH', 'big')}${btn('select', 'CHANGE TOY', 'dark')}${btn('menu', 'MENU', 'dark')}<p class="wait"></p></div></div>
       </section>
+      <p class="link" role="status" hidden></p>
       <div id="modal" hidden></div>`;
     this.portraits = game.portraits;
     this.root.addEventListener('click', (e) => this._click(e));
@@ -52,9 +83,11 @@ export class UI {
       game.settings.set(k, e.target.type === 'checkbox' ? e.target.checked : e.target.value / 100); if (k !== 'shake') { game.settings.set('muted', false); this._mute(); }
       game.applySettings();
     });
+    this.root.addEventListener('input', (e) => { if (e.target.id === 'code') e.target.value = cleanCode(e.target.value); });
+    this.root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && $('#online').classList.contains('on')) this._join(e.target.id === 'nick' && !$('#code').value); });
     this.root.addEventListener('change', (e) => { if (e.target.type === 'range') game.audio.play('light'); });
-    this.el = { clock: $('.clock b'), clockBox: $('.clock'), grav: $('.grav'), feed: $('.feed'), shout: $('.shout'), stam: $('.stam'), dash: $('.dash'), keys: $('.keys'), intro: $('.intro'), tint: $('.tint'), spec: $('.spec'), modal: $('#modal') };
-    this.shoutT = 0; this.modalKind = null;
+    this.el = { clock: $('.clock b'), clockBox: $('.clock'), grav: $('.grav'), feed: $('.feed'), shout: $('.shout'), stam: $('.stam'), dash: $('.dash'), keys: $('.keys'), intro: $('.intro'), tint: $('.tint'), spec: $('.spec'), modal: $('#modal'), link: $('.link'), ping: $('.ping'), tags: $('.tags') };
+    this.shoutT = 0; this.modalKind = null; this.proj = new Vector3(); this.tagEls = [];
     this._mute(); this.syncSelect();
   }
 
@@ -76,6 +109,11 @@ export class UI {
       case 'play': case 'select': g.toSelect(); break;
       case 'fight': case 'rematch': g.startMatch(); break;
       case 'menu': g.toMenu(); break;
+      case 'online': g.toOnline(); break;
+      case 'create': this._join(true); break;
+      case 'join': this._join(false); break;
+      case 'invite': this._invite(b); break;
+      case 'level': g.net?.say({ t: 'difficulty', v: b.dataset.level }); break;
       case 'resume': g.pause(false); break;
       case 'how': this._modal('how'); break;
       case 'settings': this._modal('settings'); break;
@@ -83,6 +121,56 @@ export class UI {
       case 'mute': g.settings.set('muted', !g.settings.muted); g.applySettings(); this._mute(); break;
     }
   }
+
+  // --------------------------------------------------------------- online ---
+  online(code) {
+    $('#nick').value = this.g.settings.name; $('#code').value = code;
+    this.onlineBusy(null);
+    setTimeout(() => { if (this.g.state === 'online') $(this.g.settings.name || !code ? '#code' : '#nick').focus(); }, 60);
+  }
+  /** Lock the form while something happens, or unlock it and say why it did not work. */
+  onlineBusy(text, why) {
+    for (const x of this.root.querySelectorAll('#online input, #online [data-act=join], #online [data-act=create]')) x.disabled = !!text;
+    const s = $('#online .status'); s.textContent = text ?? (why ? WHY[why] ?? `That did not work (${why}).` : ''); s.classList.toggle('bad', !!why);
+  }
+  _join(fresh) {
+    const code = $('#code').value, name = cleanName($('#nick').value);
+    if (!fresh && code.length !== CODE_LENGTH) { this.onlineBusy(null); const s = $('#online .status'); s.textContent = `A room code has ${CODE_LENGTH} letters.`; s.classList.add('bad'); $('#code').focus(); return; }
+    this.g.joinRoom(name, fresh ? '' : code);
+  }
+  async _invite(b) {
+    const url = `${location.origin}${location.pathname}#room=${this.g.net.lobby.code}`, t = b.firstElementChild;
+    let done = true;
+    try { await navigator.clipboard.writeText(url); } catch { done = false; }
+    if (!done) { window.prompt('Send this link to your friends:', url); return; }
+    t.textContent = 'COPIED!'; clearTimeout(this.copyT); this.copyT = setTimeout(() => { t.textContent = 'COPY INVITE LINK'; }, 1600);
+  }
+
+  lobby(m) {
+    const host = m.you === m.host, L = $('#lobby'), playing = m.phase === 'match';
+    $('.room h2').textContent = m.code;
+    $('.room ul').innerHTML = m.players.map((p, i) => (p
+      ? `<li class="${i === m.you ? 'me' : ''}" style="--c:${byId[p.char].color}"><img alt="" src="${this.portraits[p.char]}"><b>${esc(p.name)}</b>${i === m.host ? '<small>HOST</small>' : ''}${i === m.you ? '<small>YOU</small>' : ''}</li>`
+      : '<li class="free"><b>Open seat</b><span>a bot fills in</span></li>')).join('');
+    for (const b of L.querySelectorAll('[data-pick]')) {
+      const by = m.players.findIndex((p) => p?.char === b.dataset.pick);
+      b.classList.toggle('on', by === m.you); b.disabled = playing || (by >= 0 && by !== m.you);
+    }
+    for (const b of L.querySelectorAll('[data-level]')) { b.classList.toggle('on', b.dataset.level === m.difficulty); b.disabled = !host || playing; }
+    const boss = m.host === null ? '' : m.players[m.host].name;
+    const wait = playing ? 'A match is running. You’re in the next one.' : `Waiting for ${boss} to start…`;
+    for (const s of ['#lobby', '#results']) {
+      const go = $(`${s} .btn.big`), w = $(`${s} .wait`);
+      go.hidden = s === '#lobby' ? !host || playing : !host; w.hidden = !go.hidden; w.textContent = s === '#results' && playing ? `Waiting for ${boss} to start…` : wait;
+    }
+  }
+  /** One-line connection notice on top of everything; null clears it. */
+  link(text, seconds) {
+    const e = this.el.link; clearTimeout(this.linkT);
+    e.hidden = !text; e.textContent = text ?? '';
+    if (text && seconds) this.linkT = setTimeout(() => { e.hidden = true; }, seconds * 1000);
+  }
+  seat(player, bot) { this._note(`<b style="--c:${player.color}">${esc(player.name)}</b> ${bot ? 'went for snacks. A bot took over' : 'is back'}`); }
 
   _mute() {
     const off = this.g.settings.muted;
@@ -109,27 +197,43 @@ export class UI {
         <ul class="gl">${Object.entries(GRAVITY_INFO).map(([k, i]) => `<li style="--c:${i.color}"><span class="ic">${icon(k)}</span><div><b>${i.name}</b><p>${i.hint}</p></div></li>`).join('')}</ul></div>${btn('close', 'GOT IT')}`,
       settings: `<h2>SETTINGS</h2>${settings}${btn('close', 'DONE')}`,
       pause: `<h2>PAUSED</h2>${settings}<div class="row">${btn('resume', 'RESUME', 'big')}${btn('rematch', 'RESTART', 'dark')}${btn('menu', 'QUIT', 'dark')}</div>`,
+      net: `<h2>STILL RUNNING</h2><p class="lead">Your friends can’t be paused. Hurry back.</p>${settings.replace(/<div>Bot difficulty.*?<\/span><\/div>/s, '')}<div class="row">${btn('resume', 'BACK TO IT', 'big')}${btn('menu', 'LEAVE ROOM', 'dark')}</div>`,
     }[kind];
     this.el.modal.innerHTML = `<div class="sheet ${kind}">${html}</div>`; this.el.modal.hidden = false; this._segs();
   }
   /** Returns true when a dismissible modal was open. */
-  closeModal() { const was = this.modalKind; if (was === 'pause') { if (this.g.paused) return false; } this.modalKind = null; this.el && (this.el.modal.hidden = true); return !!was && was !== 'pause'; }
-  pause(on) { if (on) this._modal('pause'); else { this.modalKind = null; this.el.modal.hidden = true; } }
+  closeModal() { const was = this.modalKind; const held = was === 'pause' || was === 'net'; if (held && this.g.menuOpen) return false; this.modalKind = null; this.el && (this.el.modal.hidden = true); return !!was && !held; }
+  pause(on) { if (on) this._modal(this.g.match.online ? 'net' : 'pause'); else { this.modalKind = null; this.el.modal.hidden = true; } }
 
   // ------------------------------------------------------------------ hud ---
-  startHud(sim) {
-    const card = (c) => `<div class="card${c.id === 0 ? ' me' : ''}" style="--c:${byId[c.rosterId].color}"><img alt="" src="${this.portraits[c.rosterId]}"><div><b>${byId[c.rosterId].name}${c.id === 0 ? '<small>YOU</small>' : ''}</b><span class="lives">${'<i></i>'.repeat(CONFIG.match.lives)}</span><div class="bal"><i></i></div></div></div>`;
+  startHud(match) {
+    const { sim, players, me } = match;
+    const card = (c) => `<div class="card${c.id === me ? ' me' : ''}" style="--c:${players[c.id].color}"><img alt="" src="${this.portraits[c.rosterId]}"><div><b><span>${esc(players[c.id].name)}</span>${c.id === me ? '<small>YOU</small>' : ''}</b><span class="lives">${'<i></i>'.repeat(CONFIG.match.lives)}</span><div class="bal"><i></i></div></div></div>`;
     $('.cards.a').innerHTML = sim.characters.slice(0, 2).map(card).join(''); $('.cards.b').innerHTML = sim.characters.slice(2).map(card).join('');
     this.cards = [...this.root.querySelectorAll('.card')].map((el) => ({ el, bal: $('.bal i', el), lives: [...el.querySelectorAll('.lives i')], v: -1, l: -1, dead: null }));
     this.el.feed.innerHTML = ''; this.el.shout.className = 'shout'; this.el.shout.textContent = ''; this.shoutT = 0;
+    this.el.tags.innerHTML = players.map((p, i) => (match.online && p.human && i !== me ? `<b data-tag="${i}" style="--c:${p.color}">${esc(p.name)}</b>` : '')).join('');
+    this.tagEls = [...this.el.tags.children].map((el) => ({ el, i: +el.dataset.tag }));
+    this.el.ping.hidden = !match.online;
+    $('p', this.el.spec).textContent = match.online ? 'You’re out. Cheer for somebody.' : 'You’re out. Enjoy the view, or go again.';
+    $('[data-act=rematch]', this.el.spec).hidden = match.online; $('[data-act=menu] span', this.el.spec).textContent = match.online ? 'LEAVE ROOM' : 'MENU';
     this.el.grav.hidden = true; this.el.spec.hidden = true; this.el.tint.style.opacity = 0;
     this.el.keys.classList.remove('off'); this.el.intro.classList.remove('off'); this.last = {}; this.grav = null;
   }
 
   _once(k, v, f) { if (this.last[k] !== v) { this.last[k] = v; f(v); } }
 
-  updateHud(sim, dt) {
-    const E = this.el;
+  updateHud(match, dt) {
+    const E = this.el, { sim } = match;
+    for (const t of this.tagEls) {
+      const c = match.actors[t.i], v = match.views[t.i].pos, on = c.active && v.y > -1.5;
+      if (on) { this.proj.set(v.x, v.y + 1.3, v.z).project(this.g.stage.camera); t.el.style.transform = `translate(${((this.proj.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - this.proj.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%, -100%)`; }
+      if (t.on !== on) { t.on = on; t.el.hidden = !on; }
+    }
+    if (match.online) {
+      this._once('ms', Math.round(match.net.rtt / 5) * 5, (v) => { E.ping.textContent = `${Math.round(match.net.rtt)} ms`; E.ping.classList.toggle('bad', v > 180); });
+      this._once('stall', match.p.stalled && !match.ended, (v) => this.link(v ? 'WAITING FOR THE SERVER…' : null));
+    }
     this._once('t', sim.suddenDeath ? 'SD' : Math.ceil(sim.timeLeft), (t) => { E.clock.textContent = t === 'SD' ? '∞' : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; E.clockBox.classList.toggle('hot', t === 'SD' || t <= 10); });
     this._once('intro', sim.phase === 'countdown' && sim.countdown > CONFIG.match.countdown + 0.1, (v) => E.intro.classList.toggle('off', !v));
     this._once('keys', sim.phase !== 'over' && sim.timeLeft > 72, (v) => E.keys.classList.toggle('off', !v));
@@ -139,7 +243,7 @@ export class UI {
       const l = Math.max(0, c.lives); if (k.l !== l) { k.l = l; k.lives.forEach((x, n) => x.classList.toggle('gone', n >= l)); }
       if (k.dead !== !c.alive) { k.dead = !c.alive; k.el.classList.toggle('dead', !c.alive); }
     });
-    const me = sim.characters[0];
+    const me = match.human;
     this._once('st', Math.round(me.stamina), (v) => { E.stam.firstElementChild.style.transform = `scaleX(${v / 100})`; E.stam.classList.toggle('low', v < CONFIG.stamina.dashCost); });
     this._once('da', Math.round((1 - me.dashCd / CONFIG.dash.cooldown) * 20), (v) => { E.dash.firstElementChild.style.transform = `scaleX(${v / 20})`; E.dash.classList.toggle('ready', v >= 20); });
     if (this.shoutT > 0) { this.shoutT -= dt; if (this.shoutT <= 0) E.shout.className = 'shout'; }
@@ -168,15 +272,22 @@ export class UI {
   }
   bump(id) { const e = this.cards?.[id]?.el; if (!e) return; e.classList.remove('hit'); void e.offsetWidth; e.classList.add('hit'); }
 
+  /** @param by,victim entries of match.players */
   feed(by, victim, verb, out) {
-    const li = document.createElement('li'), n = (id) => `<b style="--c:${byId[id].color}">${byId[id].name}</b>`;
-    li.innerHTML = `${by ? `${n(by)} ${verb} ${n(victim)}` : `${n(victim)} ${verb}`}${out ? '<i>OUT!</i>' : ''}`;
+    const n = (p) => `<b style="--c:${p.color}">${esc(p.name)}</b>`;
+    this._note(`${by ? `${n(by)} ${verb} ${n(victim)}` : `${n(victim)} ${verb}`}${out ? '<i>OUT!</i>' : ''}`);
+  }
+  _note(html) {
+    const li = document.createElement('li'); li.innerHTML = html;
     this.el.feed.prepend(li); while (this.el.feed.children.length > 4) this.el.feed.lastChild.remove(); setTimeout(() => li.remove(), 4200);
   }
   spectate(on) { this.el.spec.hidden = !on; }
 
   results(rows) {
-    const w = rows[0]; $('#results h2').innerHTML = w.me ? 'YOU WIN!' : `${byId[w.id].name} WINS!`;
-    $('#results tbody').innerHTML = rows.map((r, i) => `<tr class="${r.me ? 'me' : ''}" style="--c:${byId[r.id].color};--d:${0.15 + i * 0.1}s"><td>${i + 1}</td><td><img alt="" src="${this.portraits[r.id]}"><b>${byId[r.id].name}</b>${r.me ? '<small>YOU</small>' : ''}</td><td>${r.kos}</td><td>${r.falls}</td><td>${r.lives}</td><td>${r.damage}</td></tr>`).join('');
+    const w = rows[0], net = this.g.net; $('#results h2').textContent = w.me ? 'YOU WIN!' : `${w.name.toUpperCase()} WINS!`;
+    $('#results [data-act=select] span').textContent = net ? 'BACK TO THE ROOM' : 'CHANGE TOY'; $('#results [data-act=menu] span').textContent = net ? 'LEAVE ROOM' : 'MENU';
+    $('#results .btn.big').hidden = false; $('#results .wait').hidden = true;
+    if (net?.lobby) this.lobby(net.lobby);
+    $('#results tbody').innerHTML = rows.map((r, i) => `<tr class="${r.me ? 'me' : ''}" style="--c:${byId[r.id].color};--d:${0.15 + i * 0.1}s"><td>${i + 1}</td><td><img alt="" src="${this.portraits[r.id]}"><b>${esc(r.name)}</b>${r.me ? '<small>YOU</small>' : ''}</td><td>${r.kos}</td><td>${r.falls}</td><td>${r.lives}</td><td>${r.damage}</td></tr>`).join('');
   }
 }

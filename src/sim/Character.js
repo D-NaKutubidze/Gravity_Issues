@@ -88,6 +88,8 @@ export class Character {
     this.holding = null;
     this.heldBy = null;
     this.holdT = 0;
+    this.holdAge = 0;
+    this.queuedLight = 0;
     this.joint = null;
     this.blocking = false;
     this.blockT = 0;

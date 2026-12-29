@@ -1,6 +1,7 @@
 # QA report
 
-Environment: Node 22 and headless Chromium with **software** WebGL (no GPU), Linux.
+Environment: Node 22 and headless Chromium with **software** WebGL (no GPU), Linux. The game server ran locally in
+`workerd`, the runtime Cloudflare uses. **Nothing has been deployed, and no match has been played over the real internet.**
 
 ## Tested
 
@@ -12,30 +13,52 @@ Environment: Node 22 and headless Chromium with **software** WebGL (no GPU), Lin
 | Grab joint, struggle, auto-release, directional throw, dash, air rescue | `npm test` | Pass |
 | All gravity events, pulse falloff, warning and schedule rules (25 seeds) | `npm test` | Pass |
 | Falling, credit, respawn, protection, win conditions, tie-breaks, sudden death | `npm test` | Pass |
-| Determinism, network formats | `npm test` | Pass |
+| Determinism | `npm test` | Pass |
 | Menus, settings, persistence, character select, pause, focus loss, resize, results, rematch | `e2e flow` | 29 of 29 |
 | Real keyboard and mouse events for every action, F3 panel | `e2e input` | 23 of 23 |
-| 8 full matches in one page: all end, GPU objects constant, JS heap 43.3 to 43.8 MB | `e2e soak` | Pass |
+| Network formats, snapshot accuracy, malformed messages | `npm test` | Pass |
+| Whole online matches over a simulated connection (30, 80 and 160 ms ping with jitter): same ending for everybody, no late input, no lost or invented knockouts | `npm test` | Pass |
+| Lobby rules, seats, host change, flooding, lost player, reconnect, background tab, frozen server, abandoned room | `npm test` | Pass |
+| Two browsers and the server: create, invite, pick, start, play, menu, drop and return, leave | `e2e online` | 24 of 24 |
+| Whole online match to the results, back to the room, second match | `e2e onlineEnd` | 5 of 5 |
+| Four simultaneous clients on one server: 30 messages a second each, no late input after the start | Scripted run | Pass |
+| Server killed in the middle of a match: clients are back in the lobby about 2 s later, with a notice | Scripted run | Pass |
+| Lobby hibernates when idle (checked after 14 s) and wakes up with seats and settings intact | Scripted run | Pass |
+| Production build served by the Worker, invite link through the clipboard | Scripted run | Pass |
+| 8 full matches in one page: all end, GPU objects constant, JS heap 43.5 to 44.0 MB | `e2e soak` | Pass |
 | All 32 sounds rendered: audible, no clipping, heavy louder than light | `e2e audio` | Pass |
-| CPU cost: median 0.5 ms, 99th percentile 2.2 ms per frame; 196 draw calls | `e2e perf` | Pass |
+| CPU cost: median 0.4 ms, 99th percentile 2.2 ms per frame; 194 draw calls | `e2e perf` | Pass |
 | Production build served from a sub-folder: no errors, no requests during play | Scripted run | Pass |
 | Bot-only matches: 24 per difficulty, every one finished, no unstable physics samples | `sim:matches` | Pass |
 
 Average bot-only match length: 78 s on Easy, 59 s on Normal, 50 s on Hard, with roughly 10 knockouts (it varies a few seconds between runs).
 A simple scripted player won 6 of the 8 Normal soak matches, so Normal should suit newcomers.
 
+Online, the position a player sees for their own character was within these distances of the server's version 95 % of the
+time: about 1 cm at 30 ms ping, 8 cm at 80 ms, 23 cm at 160 ms and 0.9 m at 280 ms. Up to 160 ms should feel fine; 280 ms is playable
+but visibly corrects itself. Client cost is 0.5 to 1.1 ms per frame (median), server cost 0.15 ms per tick, traffic about 39 KB/s down.
+
 Found and fixed along the way: a WASM borrow error from changing bodies inside a physics query, matches that ended
 after 34 s on average, a CSS clash that hid HUD portraits, a facing arrow that pointed backwards.
+Online: a clock that ran away while a tab was in the background, a client that never recovered after a long server pause,
+a character name that slipped past validation, a closing handshake the server left unanswered, invite links that were ignored.
 
 ## Needs verification by a person
 
 - **Frame rate on real hardware.** There was no GPU here, so 60 FPS is a target, not a measurement. The F3 panel shows it.
 - **Feel and fun.** Values were tuned from measurements and screenshots; nobody has hand-played it yet.
 - **How it sounds.** Levels were checked numerically, not by ear.
+- **Online play over the real internet.** Ping, packet loss and Cloudflare's scheduling were simulated or absent here.
+- **The free Cloudflare plan's CPU allowance.** The server needs about 1 % of a core per match, but only a deployment shows how
+  the free plan treats it.
 - Firefox, Safari and Edge, high-refresh monitors, long sessions.
 
 ## Known limitations
 
+- Rooms are private; there is no matchmaking, chat or account system.
+- Lost connections return to their seat only from the same browser tab.
+- A room runs in one place, near whoever opened it. Friends on another continent get a higher ping.
+- Updating the server interrupts running matches; players return to the lobby.
 - Desktop with a keyboard only. Touch devices get a notice.
 - The JavaScript bundle is 5.1 MB (1.9 MB gzipped), nearly all of it the Rapier WebAssembly module.
 - Limbs are procedural springs on a single physical body per character, not separate ragdoll bodies.
@@ -49,6 +72,5 @@ after 34 s on average, a CSS clash that hid HUD portraits, a facing arrow that p
 2. Measure on a low-end laptop. If needed, lower character mesh density first (383k triangles including shadows and ink).
 3. Commission or compose a soundtrack and connect it to `AudioSystem.playMusic()`.
 4. Add gamepad support, then local versus: `MatchHost` already accepts any mix of slots.
-5. Online: run `MatchHost` in Node or a Cloudflare Durable Object, feed it `decodeCommand()`, broadcast `encodeSnapshot()`,
-   then add interpolation and prediction on the client.
+5. Deploy, play online with friends in different places, and adjust smoothing in `src/net/Predictor.js` if needed.
 6. CrazyGames SDK integration and a smaller physics build before portal submission.

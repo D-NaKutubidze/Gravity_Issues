@@ -17,7 +17,7 @@ export class EventDirector {
 
   handle(e) {
     const { stage, audio, ui, match } = this.g, { fx, rig } = stage;
-    const views = match.views, C = match.host.sim.characters, me = match.me;
+    const views = match.views, C = match.actors, me = match.me;
     const rid = (id) => C[id].rosterId;
     const px = e.id !== undefined ? C[e.id].pos.x : e.x ?? 0;
     switch (e.type) {
@@ -60,7 +60,7 @@ export class EventDirector {
         fx.sparkle(e.x, Math.max(-3, e.z > 6 ? -1.4 : -0.4), e.z, this.g.color(v.rosterId), 16);
         audio.play('ko', { x: e.x }); rig.shake(e.id === me || e.by === me ? 0.4 : 0.22);
         if (by) views[by.id].happyT = 1.6;
-        ui.feed(by ? by.rosterId : null, v.rosterId, by ? pick(YEET) : e.gravity ? 'had gravity issues' : pick(SELF), e.out);
+        ui.feed(by ? match.players[by.id] : null, match.players[v.id], by ? pick(YEET) : e.gravity ? 'had gravity issues' : pick(SELF), e.out);
         if (e.id === me) ui.announce(e.out ? 'YOU’RE OUT!' : e.lives === 1 ? 'LAST LIFE!' : 'BONKED!', e.out ? 1.6 : 1.2, 'pink');
         else if (e.by === me) ui.announce(pick(['K.O.!', 'SEE YA!', 'BYE-BYE!', 'PHYSICS!']), 0.95, 'yellow');
         if (e.id === me && e.out) this.g.onHumanOut();

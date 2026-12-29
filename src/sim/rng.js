@@ -9,6 +9,8 @@ export function createRng(seed) {
   };
   return {
     next,
+    get state() { return a >>> 0; },
+    set state(v) { a = v | 0; },
     range: (lo, hi) => lo + (hi - lo) * next(),
     chance: (p) => next() < p,
     pick: (arr) => arr[Math.floor(next() * arr.length)],

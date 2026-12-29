@@ -22,14 +22,18 @@ export class DebugPanel {
       l.append(n, i, v); el.querySelector('.s').append(l);
     }
     const sel = el.querySelector('select'); sel.value = CONFIG.ai.difficulty; sel.onchange = () => { CONFIG.ai.difficulty = sel.value; sel.blur(); }; this.sel = sel;
-    for (const k of GRAVITY_KINDS) { const b = document.createElement('button'); b.textContent = k; b.onclick = () => { b.blur(); const m = game.match; if (m?.sim.phase === 'fight') m.sim.gravity.announce(k, 1); }; el.querySelector('.g').append(b); }
+    for (const k of GRAVITY_KINDS) { const b = document.createElement('button'); b.textContent = k; b.onclick = () => { b.blur(); const m = game.match; if (m && !m.online && m.sim.phase === 'fight') m.sim.gravity.announce(k, 1); }; el.querySelector('.g').append(b); }
     el.querySelector('input[type=checkbox]').onchange = (e) => { this.collide = e.target.checked; e.target.blur(); };
     document.body.append(el);
+    this.defaults = S.slice(0, 5).map(([, o, k]) => [o, k, o[k]]);
     this.lines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false })); this.lines.frustumCulled = false; this.lines.visible = false; this.lines.renderOrder = 99;
     game.stage.scene.add(this.lines);
   }
 
   toggle() { this.open = !this.open; this.el.hidden = !this.open; this.sel.value = CONFIG.ai.difficulty; }
+
+  /** Online matches run on the server's numbers, so local experiments have to go. */
+  resetBalance() { for (const [o, k, v] of this.defaults) o[k] = v; this.el.querySelectorAll('.s input').forEach((i, n) => { if (n < 5) { i.value = this.defaults[n][2]; i.nextSibling.textContent = i.value; } }); }
 
   frame(dt) {
     this.frames++; this.acc += dt;
@@ -44,13 +48,15 @@ export class DebugPanel {
       this.lines.geometry.setAttribute('color', new THREE.BufferAttribute(c, 3));
     }
     if (!this.open || (this.t += dt) < 0.12) return;
+    this.el.classList.toggle('net', !!m?.online);
     this.t = 0;
     const r = this.g.stage.renderer.info, L = [`FPS ${f(this.fps, 0)}   frame ${f(this.ms)} ms   res x${f(this.g.stage.scaleK)}`, `draw calls ${r.render.calls}   tris ${(r.render.triangles / 1000).toFixed(0)}k   geo ${r.memory.geometries} tex ${r.memory.textures}`, `physics dt ${f(CONFIG.physics.dt, 5)}  steps/frame ${m ? m.steps : '-'}`];
     if (m) {
       const s = m.sim, g = s.gravity, v = g.vector;
       let bodies = 0; s.world.forEachActiveRigidBody(() => bodies++);
       L.push(`gravity (${f(v.x, 1)}, ${f(v.y, 1)}, ${f(v.z, 1)})  x${f(g.multiplier)}`, `event ${g.kind ?? '-'} / ${g.phase}  next @${f(g.nextAt, 1)}s  clock ${f(g.clock, 1)}`, `active bodies ${bodies}   seed ${s.seed}`, '');
-      s.characters.forEach((c, i) => { const b = m.host.bots[i]; L.push(`${c.rosterId.padEnd(8)}${c.state.padEnd(11)}bal ${String(Math.round(c.balance)).padStart(3)} v ${f(Math.hypot(c.vel.x, c.vel.z), 1).padStart(4)} vy ${f(c.vel.y, 1).padStart(5)} ${b ? `ai:${b.mode}>${b.targetId ?? '-'}` : 'HUMAN'}`); });
+      s.characters.forEach((c, i) => { const b = m.host?.bots[i]; L.push(`${c.rosterId.padEnd(8)}${c.state.padEnd(11)}bal ${String(Math.round(c.balance)).padStart(3)} v ${f(Math.hypot(c.vel.x, c.vel.z), 1).padStart(4)} vy ${f(c.vel.y, 1).padStart(5)} ${b ? `ai:${b.mode}>${b.targetId ?? '-'}` : m.players[i].human && !m.players[i].bot ? 'HUMAN' : 'bot'}`); });
+      if (m.online) { const q = m.p.stats; L.push('', `ping ${f(m.net.rtt, 0)} ms   ahead ${q.ahead} ticks   spare ${q.lead}   last fix ${f(q.error)} m   re-run ${q.resims}`); }
     }
     this.pre.textContent = L.join('\n');
   }

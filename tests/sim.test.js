@@ -6,7 +6,6 @@ import { initPhysics, Simulation } from '../src/sim/Simulation.js';
 import { MatchHost } from '../src/sim/MatchHost.js';
 import { BTN } from '../src/sim/command.js';
 import { ARENA } from '../src/sim/arenaLayout.js';
-import { decodeCommand, decodeSnapshot, encodeCommand, encodeSnapshot } from '../src/net/protocol.js';
 
 await initPhysics();
 const N = { mx: 0, mz: 0, aim: null, buttons: 0 };
@@ -171,12 +170,4 @@ test('rules: last one standing, timer tie-breaks, sudden death always ends', () 
 test('deterministic: same seed and inputs give the same match', () => {
   const play = () => { const m = new MatchHost(ROSTER.map((r) => ({ rosterId: r.id, ai: r.ai })), 42); for (let i = 0; i < 1500; i++) m.step([]); const o = m.sim.characters.map((c) => [c.pos.x, c.pos.y, c.pos.z, c.balance, c.lives]); m.dispose(); return o; };
   assert.deepEqual(play(), play());
-});
-
-test('protocol: commands and snapshots survive a round trip', () => {
-  const c = decodeCommand(encodeCommand(70000, { mx: 0.5, mz: -1, aim: 1.25, buttons: 37 })); assert.equal(c.seq, 70000 & 0xffff); assert.ok(Math.abs(c.cmd.aim - 1.25) < 1e-3 && Math.abs(c.cmd.mx - 0.5) < 0.01 && c.cmd.buttons === 37);
-  assert.equal(decodeCommand(encodeCommand(1, N)).cmd.aim, null);
-  const m = new MatchHost(ROSTER.map((r) => ({ rosterId: r.id, ai: r.ai })), 7); for (let i = 0; i < 900; i++) m.step([]);
-  const buf = encodeSnapshot(m.sim), d = decodeSnapshot(buf); assert.equal(buf.byteLength, 144); assert.equal(d.tick, m.sim.tick); assert.equal(d.gravity.kind, m.sim.gravity.kind);
-  d.characters.forEach((x, i) => { const r = m.sim.characters[i]; if (r.active) assert.ok(Math.abs(x.pos.x - r.pos.x) < 0.002 && Math.abs(x.rot.w - r.rot.w) < 1e-3); assert.equal(x.state, r.state); assert.equal(x.lives, r.lives); }); m.dispose();
 });

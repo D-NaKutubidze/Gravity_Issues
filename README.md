@@ -1,39 +1,68 @@
-# GRAVITY ISSUES (v1 prototype)
+# GRAVITY ISSUES
 
 *It's nothing personal. It's physics.* A rooftop party brawler by **SquadPlayz**.
-One player, three bots, 90 seconds, and gravity that keeps changing its mind.
+Up to four friends online, or you against three bots. 90 seconds, and gravity that keeps changing its mind.
 
 ![Main menu](docs/menu.webp)
 ![Gameplay](docs/gameplay.webp)
+![Online room](docs/lobby.webp)
 
 ## Run it
 
-Needs Node.js 20.19 or newer.
+Needs Node.js 22.19 or newer.
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
-npm run build      # static site in dist/
-npm run preview    # serve the production build locally
+npm run server     # game and game server on http://localhost:8787
 ```
 
-`dist/` is a plain static site with relative paths, so it works in any sub-folder.
-It has to be served over http(s); opening `index.html` from disk will not work.
+To work on the code, run `npm run server` and `npm run dev` side by side and open http://localhost:5173.
+Without the server everything except WITH FRIENDS works.
 
-**Cloudflare Pages:** build command `npm run build`, output directory `dist`.
+To play on one Wi-Fi network, start it with `npm run server -- --ip 0.0.0.0` and open `http://<your computer's address>:8787`.
+
+## Play with friends
+
+1. WITH FRIENDS, enter a name, OPEN A NEW ROOM.
+2. COPY INVITE LINK and send it, or read out the five letters.
+3. Everybody picks a character. The host sets the bot difficulty and starts. Bots take the free seats.
+
+Whoever loses the connection is replaced by a bot and gets the seat back on return (same browser tab).
+Rooms are private: there is no public list and no matchmaking.
+
+## Put it online
+
+The game and its server are one Cloudflare Worker with a Durable Object per room.
+
+```bash
+npx wrangler login
+npm run deploy
+```
+
+Wrangler prints the address. To deploy from GitHub instead, connect the repository under Workers & Pages in the
+Cloudflare dashboard with build command `npm run build` and deploy command `npx wrangler deploy`.
+
+The free plan includes 100,000 requests a day. Every player sends 30 messages a second, and 20 messages count as one
+request, so that is roughly 170 full four-player matches a day, or twice as many with two players. Bots cost nothing extra.
+
+**Offline version only:** `VITE_ONLINE=off npm run build` leaves the button out. `dist/` is then a plain static site with
+relative paths for any host and any sub-folder. It has to be served over http(s).
+
+**Game on one domain, server on another:** build with `VITE_SERVER_URL=https://server.example` and list the game's origin in
+the Worker variable `ALLOWED_ORIGINS`.
 
 ## Tests
 
 ```bash
-npm test                          # 15 headless gameplay tests on the real physics, about 2 s
+npm test                          # 14 gameplay and 11 online tests, headless, about 25 s
 npm run sim:matches -- 40 hard    # bot-only soak test with balance statistics
 ```
 
 Browser tests (`tests/e2e.mjs`) need Playwright with Chromium (`npm i -D playwright && npx playwright install chromium`)
-and a running dev server:
+and a running dev server. The `online` suites also need `npm run server`:
 
 ```bash
-node tests/e2e.mjs http://localhost:5173/ flow input soak audio perf
+node tests/e2e.mjs http://localhost:5173/ flow input soak audio perf online onlineEnd
 ```
 
 `/tests/lineup.html` and `/tests/arena.html?t=640&seed=3&g=side` are visual harnesses on the dev server.
@@ -50,15 +79,20 @@ node tests/e2e.mjs http://localhost:5173/ flow input soak audio perf
 | `src/sim/AIController.js` | Bot personalities. Output is a command, nothing else |
 | `src/sim/command.js` | The one input structure used by humans and bots |
 | `src/sim/MatchHost.js` | Simulation plus one command source per slot |
-| `src/net/protocol.js` | Binary command and snapshot formats (tested, not connected to anything) |
+| `src/net/protocol.js`, `codec.js` | Binary command and snapshot formats; one function describes the full match state |
+| `src/net/Predictor.js` | Runs ahead of the server, corrects itself with every snapshot, hides corrections |
+| `src/net/NetClient.js` | Connection to a room, reconnecting |
+| `server/Room.js` | Lobby, seats and the authoritative match; knows nothing about Cloudflare |
+| `server/worker.js` | Cloudflare entry point: rooms as Durable Objects, WebSockets, origin check |
 | `src/render/` | Stage, comic materials, characters, arena, city, camera, effects |
 | `src/audio/AudioSystem.js` | Synthesised sound effects, music bus |
 | `src/core/` | State machine, scenes, input, event-to-effects mapping, settings |
 | `src/ui/` | Menus and HUD (DOM + CSS) |
 | `src/debug/DebugPanel.js` | F3 developer panel |
 
-`src/sim` has no DOM, rendering or audio code and runs unchanged in Node, which is what the tests do and what a
-game server would do. The presentation layer reads state, interpolates between ticks, and drains an event queue.
+`src/sim` has no DOM, rendering or audio code. The same files run in the browser, in Node (tests) and in the Worker
+(server). Online, the server decides everything and clients send only their inputs, 60 commands a second in pairs. The
+server answers 30 times a second with the complete state, about 1.3 KB. The presentation layer reads state, interpolates between ticks, and drains an event queue.
 
 ## More
 

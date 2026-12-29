@@ -13,6 +13,16 @@
 - [x] 90 s matches, all tie-breaks, sudden death on a tilting roof
 - [x] Three bot personalities, plus a fourth ("chaotic") for Bonk when you pick someone else; three difficulty levels
 
+**Online**
+- [x] Private rooms with a five-letter code and an invite link, up to four players, bots in free seats
+- [x] Lobby: names, unique characters, host sets bot difficulty and starts, host role moves on when the host leaves
+- [x] Authoritative server; clients send inputs only
+- [x] Prediction, reconciliation and smoothing, so your own character reacts at once
+- [x] Bot takes over for a lost player; reconnecting returns the seat, also in the middle of a match
+- [x] Results, back to the room, rematch
+- [x] Name tags, ping display, notices for connection problems
+- [x] Limits: input validation, message flood protection, origin check, ten new rooms a minute per address
+
 **Presentation**
 - [x] Four procedural characters with jointed, flexible limbs, springs, eight mouths, eyelids, brows, gaze
 - [x] Comic shader: tinted shadows, halftone, softbox highlight, rim light, ink outlines
@@ -29,5 +39,5 @@
 - [x] F3 panel with live statistics, balancing sliders, event triggers, collider view
 
 **Not in this version**
-- [ ] Online play. The command and snapshot formats are written and tested, but nothing connects anywhere
+- [ ] Public matchmaking, accounts, chat, rankings
 - [ ] Music, gamepad and touch controls, localisation

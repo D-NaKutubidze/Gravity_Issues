@@ -3,20 +3,26 @@ import { CONFIG, ROSTER } from '../config.js';
 import { AudioSystem } from '../audio/AudioSystem.js';
 import { CharacterView, makePuppet } from '../render/CharacterView.js';
 import { Stage } from '../render/Stage.js';
+import { createRoom, NetClient, ONLINE } from '../net/NetClient.js';
+import { cleanCode, cleanName } from '../net/protocol.js';
 import { initPhysics } from '../sim/Simulation.js';
 import { UI } from '../ui/UI.js';
 import { DebugPanel } from '../debug/DebugPanel.js';
 import { EventDirector } from './EventDirector.js';
 import { InputManager } from './InputManager.js';
-import { Match } from './Match.js';
-import { MenuScene, ResultsScene, SelectScene } from './scenes.js';
+import { Match, NetMatch } from './Match.js';
+import { LobbyScene, MenuScene, ResultsScene, SelectScene } from './scenes.js';
 import { Settings } from './Settings.js';
 
 const nextFrame = () => new Promise((r) => setTimeout(r, 0));
 
-/** Top-level state machine: loading -> menu -> select -> match -> results. */
+/**
+ * Top-level state machine.
+ *   offline: menu -> select -> match -> results
+ *   online:  menu -> online -> lobby -> match -> results -> lobby
+ */
 export class Game {
-  constructor(canvas) { this.canvas = canvas; this.state = 'loading'; this.paused = false; this.match = null; this.scene = null; this.views = new Map(); }
+  constructor(canvas) { this.canvas = canvas; this.state = 'loading'; this.paused = false; this.match = null; this.scene = null; this.views = new Map(); this.net = null; }
 
   async init(progress) {
     this.settings = new Settings();
@@ -43,7 +49,11 @@ export class Game {
     this._listeners();
     this.stage.renderer.compile(this.stage.scene, this.stage.camera);
     progress(1, 'Ready');
+    const invited = () => (ONLINE && cleanCode(new URLSearchParams(location.hash.slice(1)).get('room'))) || null;
+    const invite = invited(); // toMenu() cleans the address bar
     this.toMenu(true);
+    if (invite) this.toOnline(invite);
+    addEventListener('hashchange', () => { const code = invited(); if (code && code !== this.net?.code) this.toOnline(code); });
     this.last = performance.now();
     const loop = (now) => { requestAnimationFrame(loop); this._frame(now); };
     requestAnimationFrame(loop);
@@ -78,17 +88,18 @@ export class Game {
 
   _listeners() {
     addEventListener('resize', () => { this.stage.resize(); this.scene?.aim?.(false); });
-    addEventListener('blur', () => this.pause(true));
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(true); else this.last = performance.now(); });
+    const away = () => { if (!this.match?.online) this.pause(true); }; // nobody can stop a shared match
+    addEventListener('blur', away);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) away(); else this.last = performance.now(); });
     const unlock = () => this.audio.unlock();
     addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
     addEventListener('keydown', (e) => {
       if (e.code === 'F3') { e.preventDefault(); this.debug.toggle(); }
       if (e.repeat) return;
-      if (e.code === 'Escape') { if (this.ui.closeModal()) return; if (this.state === 'match') this.pause(!this.paused); else if (this.state === 'select') this.toMenu(); }
-      if (this.state === 'match' && !this.paused) {
+      if (e.code === 'Escape') { if (this.ui.closeModal()) return; if (this.state === 'match') this.pause(!this.menuOpen); else if (this.state === 'select' || this.state === 'online') this.toMenu(); }
+      if (this.state === 'match' && !this.menuOpen && !this.match.online) {
         // R sits next to E, so it only restarts in development or once the human is out.
-        if (e.code === 'KeyR' && (import.meta.env?.DEV || this.debug.open || !this.match.sim.characters[0].alive)) this.startMatch();
+        if (e.code === 'KeyR' && (import.meta.env?.DEV || this.debug.open || !this.match.human.alive)) this.startMatch();
         if ((e.code === 'Space' || e.code === 'Enter') && this.match) this.skipIntro();
       } else if (this.state === 'select') {
         const i = ROSTER.findIndex((r) => r.id === this.settings.character);
@@ -103,51 +114,99 @@ export class Game {
   _leave() {
     this.scene?.exit(); this.scene = null;
     if (this.match) { this.match.dispose(); this.match = null; }
-    this.input.enabled = false; this.input.clear(); this.paused = false;
+    this.input.enabled = false; this.input.clear(); this.paused = this.menuOpen = false; this.ui.link(null);
     this.stage.fx.clear(); this.stage.arena.resetProps(); this.stage.arena.showProps(true);
     for (const v of this.views.values()) { v.emote = null; v.lookAt = null; v.root.visible = false; }
   }
   _setScene(s, cut) { this.scene = s; s.enter(cut); }
 
-  toMenu(cut = false) { this._leave(); this.state = 'menu'; this._setScene(new MenuScene(this), cut); this.ui.show('menu'); }
-  toSelect() { this._leave(); this.state = 'select'; this._setScene(new SelectScene(this), false); this.ui.show('select'); }
-  pick(id) { if (this.state !== 'select') return; this.settings.set('character', id); this.scene.pick(id); this.audio.play('click'); this.ui.syncSelect(); }
+  toMenu(cut = false) { this._quitNet(); this._leave(); this.state = 'menu'; this._setScene(new MenuScene(this), cut); this.ui.show('menu'); }
+  toSelect() { if (this.net) { this.toLobby(); return; } this._leave(); this.state = 'select'; this._setScene(new SelectScene(this), false); this.ui.show('select'); }
+  pick(id) {
+    if (this.state === 'lobby') { this.settings.set('character', id); this.net.say({ t: 'pick', char: id }); this.audio.play('click'); return; }
+    if (this.state !== 'select') return; this.settings.set('character', id); this.scene.pick(id); this.audio.play('click'); this.ui.syncSelect(); }
 
   startMatch() {
+    if (this.net) { this.net.say({ t: 'start' }); return; } // online the server starts it, for everybody
     this._leave();
-    this.state = 'match'; this.endT = null; this.focus = 0;
-    this.match = new Match(this, this.settings.character);
+    this._beginMatch(new Match(this, this.settings.character));
+  }
+
+  _beginMatch(match) {
+    this.state = 'match'; this.endT = null;
+    this.match = match; this.focus = match.me;
     this.input.enabled = true;
     const rig = this.stage.rig;
     rig.focus.set(0, 0, 0); rig.dist = 16;
     rig.setShot({ pos: new THREE.Vector3(-13, 13, 19), look: new THREE.Vector3(0, 0, -2), fov: 50 }, true);
     rig.setShot({ pos: new THREE.Vector3(1, 7.2, 14.5), look: new THREE.Vector3(0, 1.4, -1), fov: 44, rate: 1.7 });
-    this.ui.show('hud'); this.ui.startHud(this.match.sim);
+    this.ui.show('hud'); this.ui.startHud(this.match);
   }
 
   skipIntro() { const s = this.match.sim; if (s.phase === 'countdown' && s.countdown > CONFIG.match.countdown) s.countdown = CONFIG.match.countdown; }
 
   pause(on) {
-    if (this.state !== 'match' || this.paused === on || this.endT !== null) return;
-    this.paused = on; this.input.enabled = !on; this.input.clear();
+    if (this.state !== 'match' || this.menuOpen === on || this.endT !== null) return;
+    this.input.clear();
+    this.paused = on && !this.match.online;
+    this.menuOpen = on; this.input.enabled = !on && this.match.human.alive;
     this.ui.pause(on);
     if (!on) this.last = performance.now();
   }
 
-  onHumanOut() { this.focus = -1; this.input.enabled = false; setTimeout(() => { if (this.state === 'match' && this.match && !this.match.sim.characters[0].alive && this.endT === null) this.ui.spectate(true); }, 1300); }
+  onHumanOut() { this.focus = -1; this.input.enabled = false; setTimeout(() => { if (this.state === 'match' && this.match && !this.match.human.alive && this.endT === null) this.ui.spectate(true); }, 1300); }
 
   onMatchEnd(winner) {
     this.endT = 0; this.input.enabled = false; this.ui.spectate(false); this.ui.gravityEnd();
-    const c = this.match.sim.characters[winner];
-    this.ui.announce(winner === this.match.me ? 'YOU WIN!' : `${ROSTER.find((r) => r.id === c.rosterId).name} WINS!`, 3, 'yellow', true);
+    if (this.menuOpen) { this.menuOpen = false; this.ui.pause(false); }
+    this.ui.announce(winner === this.match.me ? 'YOU WIN!' : `${this.match.players[winner].name.toUpperCase()} WINS!`, 3, 'yellow', true);
     this.audio.play(winner === this.match.me ? 'victory' : 'defeat');
     this.match.speed = 0.4; // presentation only: ticks stay 1/60, there are just fewer of them
   }
 
   _toResults() {
-    const sim = this.match.sim, me = this.match.me;
-    const rows = sim.ranking().map((c) => ({ id: c.rosterId, me: c.id === me, lives: Math.max(0, c.lives), kos: c.stats.kos, falls: c.stats.falls, damage: Math.round(c.stats.damage), throws: c.stats.throws }));
+    const { sim, me, players } = this.match;
+    const rows = sim.ranking().map((c) => ({ id: c.rosterId, name: players[c.id].name, me: c.id === me, lives: Math.max(0, c.lives), kos: c.stats.kos, falls: c.stats.falls, damage: Math.round(c.stats.damage), throws: c.stats.throws }));
     this._leave(); this.state = 'results'; this._setScene(new ResultsScene(this, rows.map((r) => r.id)), true); this.ui.show('results'); this.ui.results(rows);
+  }
+
+  // --------------------------------------------------------------- online ---
+  toOnline(code = '') { this._quitNet(); this._leave(); this.state = 'online'; this._setScene(new MenuScene(this), false); this.ui.show('online'); this.ui.online(code); }
+
+  /** Create a room (no code) or join one. */
+  async joinRoom(name, code) {
+    if (this.net || this.joining) return;
+    this.joining = true;
+    this.settings.set('name', cleanName(name));
+    this.ui.onlineBusy(code ? 'Joining…' : 'Opening a room…');
+    try { code ||= await createRoom(); } catch (err) { this.joining = false; if (this.state === 'online') this.ui.onlineBusy(null, err.message); return; }
+    this.joining = false;
+    if (this.state !== 'online') return; // changed their mind
+    this.net = new NetClient(code, { name: this.settings.name, char: this.settings.character }, {
+      lobby: (m) => this._onLobby(m),
+      start: (m) => this._onStart(m),
+      seat: (m) => { if (this.match?.online) { this.match.players[m.seat].bot = m.bot; if (m.seat !== this.match.me) this.ui.seat(this.match.players[m.seat], m.bot); } },
+      snapshot: (b) => { if (this.match?.online) this.match.receive(b); },
+      down: () => this.ui.link('RECONNECTING…'),
+      up: () => this.ui.link(null),
+      closed: (why) => { this.net = null; this.toOnline(cleanCode(code)); this.ui.onlineBusy(null, why); },
+    });
+  }
+
+  _quitNet() { this.net?.leave(); this.net = null; if (location.hash.startsWith('#room=')) history.replaceState(null, '', location.pathname + location.search); }
+
+  _onLobby(m) {
+    history.replaceState(null, '', `#room=${m.code}`);
+    if (this.state === 'online') this.toLobby();
+    else if (this.state === 'match' && m.phase === 'lobby' && !this.match.ended) { const cut = !this.match.decided; this.toLobby(); if (cut) this.ui.link('THE MATCH WAS CUT SHORT', 4); } else { this.scene?.sync?.(); this.ui.lobby(m); }
+  }
+
+  toLobby() { this._leave(); this.state = 'lobby'; this._setScene(new LobbyScene(this), false); this.ui.show('lobby'); this.ui.lobby(this.net.lobby); }
+
+  _onStart(m) {
+    if (this.match?.online && this.match.seed === m.seed && !this.match.ended) return; // same match, we just reconnected
+    this._leave(); this.debug.resetBalance();
+    this._beginMatch(new NetMatch(this, m, this.net));
   }
 
   // ---------------------------------------------------------------- frame ---
@@ -155,19 +214,19 @@ export class Game {
     const raw = (now - this.last) / 1000; this.last = now;
     const dt = Math.min(Math.max(raw, 0), 0.1);
     this.debug.frame(raw);
-    if (this.paused) { this.stage.rig.update(0.0001, this.match.sim.characters, this.focus); this.stage.render(0, null); return; }
+    if (this.paused) { this.stage.rig.update(0.0001, this.match.actors, this.focus); this.stage.render(0, null); return; }
     this.stage.adapt(raw);
     let grav = null, chars = null;
     if (this.match) {
-      const m = this.match; m.update(dt); grav = m.sim.gravity; chars = m.sim.characters;
+      const m = this.match; m.update(dt); grav = m.sim.gravity; chars = m.actors;
       const rig = this.stage.rig;
       if (m.sim.phase === 'countdown') { if (m.sim.countdown < 2) rig.setShot(null); } else if (this.endT !== null) {
         this.endT += dt; if (this.endT > 0.7) m.speed = 1;
-        const w = m.sim.winner; const p = w.pos;
+        const w = m.actors[m.sim.winner.id], p = w.pos;
         if (this.endT > 0.8 && w.active && p.y > -0.5) rig.setShot({ pos: new THREE.Vector3(p.x * 0.8, 3.1, p.z + 6.6), look: new THREE.Vector3(p.x, 1.1, p.z), fov: 40, rate: 3 });
         if (this.endT > 3.6) { this._toResults(); this.stage.rig.update(dt, null, -1); this.stage.render(dt, null); return; }
       } else rig.setShot(null);
-      this.ui.updateHud(m.sim, dt);
+      this.ui.updateHud(m, dt);
     } else this.scene?.update(dt);
     this.stage.rig.update(dt, chars, this.focus);
     this.stage.render(dt, grav);

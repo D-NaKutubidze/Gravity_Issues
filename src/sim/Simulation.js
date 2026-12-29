@@ -117,11 +117,16 @@ export class Simulation {
     if (this.phase !== 'countdown') this._checkFalls();
   }
 
+  readProp(p) {
+    const t = p.body.translation(), r = p.body.rotation();
+    p.pos.x = t.x; p.pos.y = t.y; p.pos.z = t.z;
+    p.rot.x = r.x; p.rot.y = r.y; p.rot.z = r.z; p.rot.w = r.w;
+    return t;
+  }
+
   _stepProps(dt) {
     for (const p of this.props) {
-      const t = p.body.translation(), r = p.body.rotation();
-      p.pos.x = t.x; p.pos.y = t.y; p.pos.z = t.z;
-      p.rot.x = r.x; p.rot.y = r.y; p.rot.z = r.z; p.rot.w = r.w;
+      const t = this.readProp(p);
       if (this.gravity.weight > 0 && p.body.isSleeping()) p.body.wakeUp();
       if (t.y < ARENA.killY) {
         p.lostT += dt;
