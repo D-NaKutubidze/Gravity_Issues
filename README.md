@@ -57,7 +57,7 @@ the Worker variable `ALLOWED_ORIGINS`.
 ## Tests
 
 ```bash
-npm test                          # 20 gameplay, 11 online and 4 hint tests, headless, about 30 s
+npm test                          # 20 gameplay, 11 online, 4 hint and 7 camera tests, headless, about 35 s
 npm run sim:matches -- 40 hard    # bot-only soak test with balance statistics
 ```
 
@@ -65,7 +65,7 @@ Browser tests (`tests/e2e.mjs`) need Playwright with Chromium (`npm i -D playwri
 and a running dev server. The `online` suites also need `npm run server`:
 
 ```bash
-node tests/e2e.mjs http://localhost:5173/ flow hud input soak audio perf online onlineEnd
+node tests/e2e.mjs http://localhost:5173/ flow hud cinema input soak audio perf online onlineEnd
 ```
 
 `/tests/lineup.html` and `/tests/arena.html?t=640&seed=3&g=side` are visual harnesses on the dev server.
@@ -92,7 +92,7 @@ node tests/e2e.mjs http://localhost:5173/ flow hud input soak audio perf online 
 | `src/render/Ragdoll.js`, `Jelly.js` | Physical limbs with muscles, and the soft body. Pure presentation, so no network cost |
 | `src/render/city/` | The city: shared atmosphere, building kit and facade shader, street grid, traffic, everything that moves |
 | `src/audio/AudioSystem.js` | Synthesised sound effects, music bus |
-| `src/core/` | State machine, scenes, input, event-to-effects mapping, settings |
+| `src/core/` | State machine, scenes, input, event-to-effects mapping, settings; `Cinema.js` directs the big moments |
 | `src/ui/` | Menus and HUD (DOM + CSS); `Tutor.js` picks the one hint that helps right now |
 | `src/debug/DebugPanel.js` | F3 developer panel |
 

@@ -197,7 +197,7 @@ export class UI {
     const s = this.g.settings; this.modalKind = kind;
     const seg = (k, vals) => `<span class="seg" data-seg="${k}">${vals.map((d) => `<button data-val="${d}">${d}</button>`).join('')}</span>`;
     const settings = `<div class="set"><label>Master volume<input type="range" min="0" max="100" value="${s.master * 100}" data-set="master"></label><label>Sound effects<input type="range" min="0" max="100" value="${s.sfx * 100}" data-set="sfx"></label>
-      <div>Graphics ${seg('quality', ['low', 'medium', 'high'])}</div><div>Bot difficulty ${seg('difficulty', ['easy', 'normal', 'hard'])}</div><label>Camera shake<input type="checkbox" ${s.shake ? 'checked' : ''} data-set="shake"></label><label>Hints in a match<input type="checkbox" ${s.hints ? 'checked' : ''} data-set="hints"></label></div>`;
+      <div>Graphics ${seg('quality', ['low', 'medium', 'high'])}</div><div>Bot difficulty ${seg('difficulty', ['easy', 'normal', 'hard'])}</div><label>Camera shake and zoom<input type="checkbox" ${s.shake ? 'checked' : ''} data-set="shake"></label><label>Hints in a match<input type="checkbox" ${s.hints ? 'checked' : ''} data-set="hints"></label></div>`;
     const html = {
       how: `<h2>HOW TO PLAY</h2><p class="lead">Knock everyone off the roof. Hits drain <b>balance</b>: the lower it gets, the further you fly.</p>
         <div class="two"><dl><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd><dt><kbd>SPACE</kbd></dt><dd>Jump</dd><dt><kbd>LMB</kbd> <kbd>J</kbd></dt><dd>Punch. Three in a row launches</dd><dt><kbd>RMB</kbd> <kbd>K</kbd></dt><dd>Heavy punch. Slow, rude</dd><dt><kbd>E</kbd></dt><dd>Grab, then <kbd>E</kbd> again to throw. Beats blocking</dd><dt><kbd>SHIFT</kbd></dt><dd>Dash. Hold to sprint, but sprinting feet trip over cones, kerbs and people</dd><dt><kbd>Q</kbd></dt><dd>Block. Do it late to stun the attacker</dd><dt>Hanging?</dt><dd><kbd>SPACE</kbd> climbs back up. If somebody else hangs there, punch the edge</dd></dl>
@@ -293,8 +293,9 @@ export class UI {
   gravityActive(kind) { this.el.grav.className = 'grav live'; this.el.tint.style.opacity = kind === 'pulse' ? 0 : 1; if (kind === 'pulse') $('strong', this.el.grav).textContent = '!'; }
   gravityEnd() { this.grav = null; this.el.grav.hidden = true; this.el.tint.style.opacity = 0; }
 
-  announce(text, time, tone = 'yellow', big = false) {
-    const s = this.el.shout; s.textContent = text; s.className = 'shout'; void s.offsetWidth; s.className = `shout on ${tone}${big ? ' big' : ''}`; this.shoutT = time;
+  /** @param low at the bottom, out of the way of whoever is on stage */
+  announce(text, time, tone = 'yellow', big = false, low = false) {
+    const s = this.el.shout; s.textContent = text; s.className = 'shout'; void s.offsetWidth; s.className = `shout on ${tone}${big ? ' big' : ''}${low ? ' low' : ''}`; this.shoutT = time;
   }
   bump(id) { const e = this.cards?.[id]?.el; if (!e) return; e.classList.remove('hit'); void e.offsetWidth; e.classList.add('hit'); }
 

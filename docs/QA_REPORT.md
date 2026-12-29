@@ -18,6 +18,8 @@ Environment: Node 22 and headless Chromium with **software** WebGL (no GPU), Lin
 | Menus, settings, persistence, character select, pause, focus loss, resize, results, rematch | `e2e flow` | 33 of 33 |
 | Hint logic: right moment, one at a time, silent once learned, not nagging | `npm test` | Pass |
 | HUD: controls in the first match only, hints, hiding bars, looking up controls while paused | `e2e hud` | 13 of 13 |
+| Big moments: slow motion only on the final knockout and once, zooms that return, last two in frame, four dances | `npm test` | Pass |
+| The same through the real frame loop: every character wins once | `e2e cinema` | 10 of 10 |
 | Real keyboard and mouse events for every action, F3 panel | `e2e input` | 23 of 23 |
 | Network formats, snapshot accuracy, malformed messages | `npm test` | Pass |
 | Whole online matches over a simulated connection (30, 80 and 160 ms ping with jitter): same ending for everybody, no late input, no lost or invented knockouts | `npm test` | Pass |
@@ -39,6 +41,10 @@ Gravity pacing, 48 bot matches per difficulty (Easy / Normal / Hard), before and
 lives lost before it 1.8 / 2.9 / 2.8, now 1.0 / 1.6 / 1.5; matches in which somebody had already lost two lives 8 / 27 / 33 %, now none; events
 per match 4.2 / 3.1 / 2.9, now 5.4 / 4.3 / 4.4. The first knockout still tends to come first (median 4.6 s on Normal).
 
+Final knockout, 90 bot matches: the point of no return was spotted in 68, never by mistake; the other 22 ended on the clock and
+have no slow motion. On average it comes about a second before the knockout counts. With two left the fighters are about
+21 % larger on screen, and both are completely visible in about 91 to 93 % of the frames (90 to 95 % before).
+
 Per match, bots stumble 10 to 17 times, trip once or twice and hang from the edge 2 to 4 times; more than half of those climb back up.
 A simple scripted player won 6 of the 8 Normal soak matches, so Normal should suit newcomers.
 
@@ -56,7 +62,7 @@ a character name that slipped past validation, a closing handshake the server le
 - **Frame rate on real hardware.** There was no GPU here, so 60 FPS is a target, not a measurement. The F3 panel shows it.
 - **The new city on a real graphics card.** In software rendering a frame costs about 20 % more than before on High and the same on
   Low. Resolution adapts by itself if a machine cannot keep up.
-- **The camera that follows a fall.** It can be too much for people prone to motion sickness; switching off Camera shake disables it.
+- **The camera that follows a fall.** It can be too much for people prone to motion sickness; switching off Camera shake and zoom disables it, together with the zooms on punches and throws. The closer camera for the last two, the slow motion and the look down at the final knockout stay.
 - **The rate of accidents.** Tripping, stumbling and grip times were tuned with bots, who never sprint. People do.
 - **Feel and fun.** Values were tuned from measurements and screenshots; nobody has hand-played it yet.
 - **How it sounds.** Levels were checked numerically, not by ear.

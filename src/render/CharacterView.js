@@ -4,6 +4,7 @@ import { clamp, lerp } from '../sim/math.js';
 import { buildCharacter } from './CharacterModel.js';
 import { MOUTH } from './faceAtlas.js';
 import { Ragdoll } from './Ragdoll.js';
+import { DANCES } from './dances.js';
 
 const V = () => new THREE.Vector3();
 const tmp = V(), tmp2 = V(), tmp3 = V(), ctrl = V(), shoulder = V(), UP = V().set(0, 1, 0), Z = V().set(0, 0, 1);
@@ -25,6 +26,7 @@ class Springs {
 }
 // Spring slots
 const GL = 0, GR = 3, FL = 6, FR = 9, TWIST = 12, PITCH = 13, ROLL = 14, BOB = 15, SQUASH = 16, GS_L = 17, GS_R = 18, COUNT = 19;
+const PART = { GL, GR, FL, FR, TWIST, PITCH, ROLL, BOB, SQUASH, GS_L, GS_R };
 
 /** mouth, eye scale, pupil scale, lid 0..1, lid slant, brow height, brow angle */
 const FACES = {
@@ -67,6 +69,10 @@ export class CharacterView {
     this.hand = 1; this.punchHand = 1; this.lastAttack = null; this.happyT = 0;
     this.look = { x: 0, y: 0 }; this.face = [...FACES[REST[this.id]]];
     this.err.set(0, 0, 0); this.lastVel.set(0, 0, 0); this.first = true;
+    /** Dances: their own clock, what they do to the whole body, and the face that goes with it. */
+    this.emoteT = 0; this.move = { hop: 0, x: 0, yaw: 0, stiff: 300 }; this.danceFace = 'victorious';
+    /** Heading to turn to for the audience, or null to face where the simulation says. */
+    this.turnTo = null; this.turned = 0;
     this.emote = null; this.act = null; this.pop = 0; this.popV = 0; this.airT = 0; this.landT = 0;
     this.rag.reset(); this.m.jelly.reset();
     this.root.visible = true;
@@ -126,7 +132,11 @@ export class CharacterView {
       this.err.multiplyScalar(Math.exp(-dt * 26));
       this.pos.copy(tmp).add(this.err);
       this.quat.copy(q1);
+      this.turned = this.turnTo === null ? 0 : Math.min(1, this.turned + dt * 4);
+      if (this.turned) this.quat.slerp(qa.setFromAxisAngle(UP, this.turnTo), this.turned * this.turned * (3 - 2 * this.turned));
+      if (this.emote === 'victory') { const D = this.move; this.pos.x += D.x; this.pos.y += D.hop; if (D.yaw) this.quat.multiply(qa.setFromAxisAngle(UP, D.yaw)); }
     }
+    if (this.emote === 'victory') this.emoteT += dt; else { this.emoteT = 0; this.move.hop = this.move.x = this.move.yaw = 0; }
     this.root.position.copy(this.pos); this.root.position.x += jx;
     this.root.quaternion.copy(this.quat);
 
@@ -354,11 +364,9 @@ export class CharacterView {
 
   _emotePose(e, t, gun, T, mus) {
     if (e === 'victory') {
-      const b = Math.abs(Math.sin(t * 5.2)), s = Math.sin(t * 5.2);
-      T[BOB] = b * 0.34; T[SQUASH] = b * 0.16 - 0.1; T[ROLL] = s * 0.16; T[TWIST] = Math.sin(t * 2.6) * 0.3;
-      gun(GL, -0.55, 0.92 + s * 0.12, 0.12); gun(GR, 0.55, 0.92 - s * 0.12, 0.12);
-      gun(FL, -0.24, -0.6 + b * 0.34, 0.1 * s); gun(FR, 0.24, -0.6 + b * 0.34, -0.1 * s);
-      this.stiff = 300; this.footStiff = 900;
+      const move = this.move; move.hop = move.x = move.yaw = 0;
+      this.danceFace = DANCES[this.id](this.emoteT, { T, gun, move, part: PART });
+      this.stiff = move.stiff; this.footStiff = 1000;
     } else if (e === 'sad') {
       gun(GL, -0.44, -0.38, 0.16); gun(GR, 0.44, -0.38, 0.16); T[PITCH] = 0.24; T[SQUASH] = -0.07 + Math.sin(t * 1.6) * 0.02;
     } else if (e === 'faceplant') { // flat on the belly; only one foot still has an opinion
@@ -447,7 +455,7 @@ export class CharacterView {
   }
 
   _expression(c) {
-    if (this.emote === 'victory') return 'victorious';
+    if (this.emote === 'victory') return this.danceFace;
     if (this.emote === 'sad' || this.emote === 'clap') return this.id === 'bruiser' ? 'angry' : 'worried';
     if (this.emote === 'faceplant') return 'dizzy';
     if (this.emote === 'tantrum') return 'strain';

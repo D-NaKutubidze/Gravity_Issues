@@ -134,6 +134,7 @@ export class AudioSystem {
       case 'flap': for (const t of [0, 0.05, 0.1]) this._noise({ f0: 480, f1: 1300, q: 1.2, d: 0.045, g: 0.3, at: t, pan }); break;
       case 'hang': this._noise({ f0: 2600, f1: 1500, q: 7, d: 0.16, g: 0.4, pan }); this._tone({ type: 'triangle', f0: 760, f1: 540, d: 0.16, g: 0.2, vib: 60, vibF: 24, pan }); this._voice(id, { f0: 360, f1: 460, d: 0.24, g: 0.26, at: 0.05, pan }); break;
       case 'climb': this._voice(id, { f0: 170, f1: 330, d: 0.42, g: 0.3, vib: 12, pan }); this._noise({ f0: 500, f1: 900, q: 2, d: 0.3, g: 0.14, a: 0.05, pan }); break;
+      case 'slowmo': this._tone({ f0: 330, f1: 38, d: 0.8, g: 0.75, a: 0.03 }); this._noise({ type: 'lowpass', f0: 3200, f1: 110, d: 0.75, g: 0.4, a: 0.03 }); this._tone({ type: 'triangle', f0: 990, f1: 120, d: 0.6, g: 0.14, a: 0.02, vib: 12, vibF: 5 }); break;
       case 'slip': [0, 0.07, 0.14, 0.2].forEach((t, i) => this._tone({ type: 'square', f0: 900 - i * 130, f1: 820 - i * 130, d: 0.045, g: 0.1, at: t, lp: 2400, pan })); this._voice(id, { f0: 520, f1: 480, d: 0.2, g: 0.2, at: 0.2, pan }); break;
       case 'stomp': this._noise({ type: 'lowpass', f0: 1500, f1: 160, d: 0.1, g: 0.7, pan }); for (const t of [0.01, 0.035, 0.065]) this._noise({ f0: 1900 - t * 9000, q: 6, d: 0.03, g: 0.4, at: t, pan }); break;
       case 'prop': this._noise({ f0: 1100, f1: 500, q: 4, d: 0.09, g: 0.36, pan }); this._tone({ type: 'triangle', f0: rnd(300, 420), f1: 190, d: 0.12, g: 0.22, pan }); break;

@@ -46,7 +46,7 @@ class Plunge {
  */
 class MatchBase {
   constructor(game, sim, me) {
-    this.g = game; this.sim = sim; this.me = me; this.time = 0; this.speed = 1; this.events = []; this.steps = 0; this.trail = 0; this.plunges = [null, null, null, null];
+    this.g = game; this.sim = sim; this.me = me; this.time = 0; this.events = []; this.steps = 0; this.trail = 0; this.plunges = [null, null, null, null];
     this.actors = sim.characters; this.props = sim.props;
     /** Display name and colour per slot. */
     this.players = sim.characters.map((c) => ({ name: card(c.rosterId).name, color: card(c.rosterId).color, char: c.rosterId, human: c.id === me }));
@@ -71,7 +71,7 @@ class MatchBase {
   }
 
   render(dt, a) {
-    const C = this.actors, { stage } = this.g, won = this.sim.winner;
+    const C = this.actors, { stage } = this.g;
     this.trail += dt;
     const puff = this.trail > 0.035; if (puff) this.trail = 0;
     const warn = this.sim.gravity.phase === 'warn' && this.sim.gravity.t > this.sim.gravity.warningTime - 0.8;
@@ -81,7 +81,6 @@ class MatchBase {
       v.gravity = this.sim.gravity.vector;
       if (c.active) { this.plunges[i] = null; v.act = null; } else { if (this.plunges[i]) this._plunge(i, v, dt); return; }
       c.warned = warn;
-      if (this.sim.phase === 'over') v.emote = won && c.id === won.id && c.grounded ? 'victory' : null;
       v.update(c, a, dt, this.time, C);
       if (c.state === STATE.STAGGERED || c.state === STATE.RECOVERING || (c.balance < 12 && c.grounded)) for (let k = 0; k < 3; k++) { // little stars, traditional
         const w = this.time * 7 + k * 2.09 + i; stage.fx.sprite(FX.STAR, v.pos.x + Math.cos(w) * 0.52, v.pos.y + 1.02 + Math.sin(w * 2) * 0.05, v.pos.z + Math.sin(w) * 0.52, { size: 0.21, life: Math.max(0.03, dt * 1.6), rot: w * 1.3 });
@@ -109,10 +108,11 @@ export class Match extends MatchBase {
     this.online = false; this.host = host; this.acc = 0; this.external = [null, null, null, null];
   }
 
+  /** @param dt seconds of match time: already slowed down when the picture is */
   update(dt) {
     const step = CONFIG.physics.dt;
     this.time += dt;
-    this.acc = Math.min(this.acc + dt * this.speed, step * CONFIG.physics.maxCatchUpSteps);
+    this.acc = Math.min(this.acc + dt, step * CONFIG.physics.maxCatchUpSteps);
     this.steps = 0;
     while (this.acc >= step) {
       this.acc -= step; this.steps++;
@@ -145,7 +145,7 @@ export class NetMatch extends MatchBase {
   update(dt) {
     const p = this.p;
     this.time += dt;
-    if (this.ended) p.coast(dt * this.speed);
+    if (this.ended) p.coast(dt);
     else p.advance(performance.now(), (pos) => this.g.input.sample(pos));
     this.steps = p.steps;
     if (!this.joined && p.newest) { // somebody returning in the middle of an event still gets its banner

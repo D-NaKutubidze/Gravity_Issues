@@ -46,6 +46,8 @@
 - [x] SquadPlayz billboard, water tower, string lights and pennants, fans
 - [x] Physics props: cones, crates, barrels
 - [x] Shared arena camera with fixed heading, framing, restrained shake (can be disabled)
+- [x] Big moments: a short lens snap on heavy punches, a zoom that follows strong throws (full strength for the player's own, weaker for everybody
+  else's), a closer camera for the last two, half a second of slow motion on the final knockout, a victory dance of its own for every character
 - [x] Visual hit-stop (36 ms light, 60 to 85 ms heavy) that never pauses the physics
 - [x] Quiet HUD: list of controls in the first match only, then one contextual hint at a time that stops once learned; full stamina and dash bars hide
 - [x] Menu, how to play, settings, character select, intro, countdown, HUD, pause, spectate, results, rematch

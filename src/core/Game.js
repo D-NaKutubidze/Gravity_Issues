@@ -8,6 +8,7 @@ import { cleanCode, cleanName } from '../net/protocol.js';
 import { initPhysics } from '../sim/Simulation.js';
 import { CONTROLS_UNTIL, UI } from '../ui/UI.js';
 import { DebugPanel } from '../debug/DebugPanel.js';
+import { Cinema, PARTY_TIME } from './Cinema.js';
 import { EventDirector } from './EventDirector.js';
 import { InputManager } from './InputManager.js';
 import { Match, NetMatch } from './Match.js';
@@ -42,7 +43,7 @@ export class Game {
     await nextFrame();
     this.portraits = this._portraits();
     this.input = new InputManager(this.canvas, this.stage.camera);
-    this.director = new EventDirector(this);
+    this.director = new EventDirector(this); this.cinema = new Cinema(this);
     this.ui = new UI(this);
     this.debug = new DebugPanel(this);
     this.applySettings();
@@ -115,7 +116,7 @@ export class Game {
     this.scene?.exit(); this.scene = null;
     if (this.match) { this._countMatch(); this.match.dispose(); this.match = null; }
     this.input.enabled = false; this.input.clear(); this.paused = this.menuOpen = false; this.ui.link(null);
-    this.stage.rig.fall = null; this.stage.fx.clear(); this.stage.arena.resetProps(); this.stage.arena.showProps(true);
+    this.stage.rig.calm(); this.stage.fx.clear(); this.stage.arena.resetProps(); this.stage.arena.showProps(true);
     for (const v of this.views.values()) { v.emote = null; v.lookAt = null; v.root.visible = false; }
   }
   _setScene(s, cut) { this.scene = s; s.enter(cut); }
@@ -133,14 +134,13 @@ export class Game {
   }
 
   _beginMatch(match) {
-    this.state = 'match'; this.endT = null;
-    this.match = match; this.focus = match.me;
+    this.state = 'match';
+    this.match = match; this.cinema.reset(match); this.focus = match.me;
     this.input.enabled = true;
     const rig = this.stage.rig;
     rig.focus.set(0, 0, 0); rig.dist = 16;
     // Hang over the edge first, so everybody knows what is at stake. Then turn to the fighters.
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
-    rig.fall = null; rig.lean.set(0, 0, 0);
     rig.setShot({ pos: V(12.6, 7.5, 14.5), look: V(13.5, -40, -6), fov: 58 }, true);
     rig.setShot({ pos: V(11.2, 12, 15.5), look: V(11, -30, -12), fov: 54, rate: 0.9 });
     rig.thenShot({ pos: V(1, 7.2, 14.5), look: V(0, 1.4, -1), fov: 44, rate: 2.3 }, 1.25);
@@ -150,7 +150,7 @@ export class Game {
   skipIntro() { const s = this.match.sim; if (s.phase === 'countdown' && s.countdown > CONFIG.match.countdown) s.countdown = CONFIG.match.countdown; }
 
   pause(on) {
-    if (this.state !== 'match' || this.menuOpen === on || this.endT !== null) return;
+    if (this.state !== 'match' || this.menuOpen === on || this.cinema.endT !== null) return;
     this.input.clear();
     this.paused = on && !this.match.online;
     this.menuOpen = on; this.input.enabled = !on && this.match.human.alive;
@@ -158,7 +158,7 @@ export class Game {
     if (!on) this.last = performance.now();
   }
 
-  onHumanOut() { this.focus = -1; this.input.enabled = false; setTimeout(() => { if (this.state === 'match' && this.match && !this.match.human.alive && this.endT === null) this.ui.spectate(true); }, 1300); }
+  onHumanOut() { this.focus = -1; this.input.enabled = false; setTimeout(() => { if (this.state === 'match' && this.match && !this.match.human.alive && this.cinema.endT === null) this.ui.spectate(true); }, 1300); }
 
   /** The list of controls is for the first match only. A few seconds of trying things do not count as one. */
   _countMatch() {
@@ -166,13 +166,12 @@ export class Game {
     m.counted = true; this.settings.set('matches', Math.min(9999, this.settings.matches + 1));
   }
 
-  onMatchEnd(winner) {
+  onMatchEnd(winner, tick) {
     this._countMatch();
-    this.endT = 0; this.input.enabled = false; this.ui.spectate(false); this.ui.gravityEnd();
+    this.cinema.end(tick); this.input.enabled = false; this.ui.spectate(false); this.ui.gravityEnd();
     if (this.menuOpen) { this.menuOpen = false; this.ui.pause(false); }
-    this.ui.announce(winner === this.match.me ? 'YOU WIN!' : `${this.match.players[winner].name.toUpperCase()} WINS!`, 3, 'yellow', true);
+    this.ui.announce(winner === this.match.me ? 'YOU WIN!' : `${this.match.players[winner].name.toUpperCase()} WINS!`, PARTY_TIME, 'yellow', true, true);
     this.audio.play(winner === this.match.me ? 'victory' : 'defeat');
-    this.match.speed = 0.4; // presentation only: ticks stay 1/60, there are just fewer of them
   }
 
   _toResults() {
@@ -227,19 +226,15 @@ export class Game {
     this.debug.frame(raw);
     if (this.paused) { this.stage.rig.update(0.0001, this.match.actors, this.focus); this.stage.render(0, null); return; }
     this.stage.adapt(raw);
-    let grav = null, chars = null;
+    let grav = null, chars = null, pace = 1;
     if (this.match) {
-      const m = this.match; m.update(dt); grav = m.sim.gravity; chars = m.actors;
-      const rig = this.stage.rig;
-      if (m.sim.phase === 'countdown') { if (m.sim.countdown < 2) rig.setShot(null); } else if (this.endT !== null) {
-        this.endT += dt; if (this.endT > 0.7) m.speed = 1;
-        const w = m.actors[m.sim.winner.id], p = w.pos;
-        if (this.endT > 0.8 && w.active && p.y > -0.5) rig.setShot({ pos: new THREE.Vector3(p.x * 0.8, 3.1, p.z + 6.6), look: new THREE.Vector3(p.x, 1.1, p.z), fov: 40, rate: 3 });
-        if (this.endT > 3.6) { this._toResults(); this.stage.rig.update(dt, null, -1); this.stage.render(dt, null); return; }
-      } else rig.setShot(null);
+      const m = this.match, rig = this.stage.rig;
+      if (m.sim.phase !== 'countdown' || m.sim.countdown < 2) rig.setShot(null); // back to the fight, unless something bigger is going on
+      pace = this.cinema.frame(dt); m.update(dt * pace); grav = m.sim.gravity; chars = m.actors;
+      if (this.cinema.over) { this._toResults(); rig.update(dt, null, -1); this.stage.render(dt, null); return; }
       this.ui.updateHud(m, dt);
     } else this.scene?.update(dt);
     this.stage.rig.update(dt, chars, this.focus);
-    this.stage.render(dt, grav);
+    this.stage.render(dt * pace, grav);
   }
 }

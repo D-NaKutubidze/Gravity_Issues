@@ -138,7 +138,7 @@ small { font-size: .72em; background: var(--yellow); color: var(--ink); padding:
 
 .center { position: absolute; inset: 0; display: grid; place-items: center; padding-bottom: 14vh; }
 .shout { opacity: 0; font-weight: 900; font-size: calc(var(--u) * 6.4); line-height: 1; text-align: center; -webkit-text-stroke: calc(var(--u) * 1.1) var(--ink); paint-order: stroke fill; filter: drop-shadow(calc(var(--u) * .4) calc(var(--u) * .5) 0 var(--purple)); transition: opacity .15s; }
-.shout.big { font-size: calc(var(--u) * 10); } .shout.on { opacity: 1; animation: slam .34s cubic-bezier(.2, 1.7, .4, 1); } .shout.yellow { color: var(--yellow); } .shout.pink { color: var(--pink); }
+.shout.big { font-size: calc(var(--u) * 10); } .shout.low { align-self: end; margin-bottom: calc(var(--u) * -4.5); } .shout.on { opacity: 1; animation: slam .34s cubic-bezier(.2, 1.7, .4, 1); } .shout.yellow { color: var(--yellow); } .shout.pink { color: var(--pink); }
 @keyframes slam { from { transform: scale(2.4) rotate(-9deg); opacity: 0; } to { transform: rotate(-3deg); } } .shout.on { transform: rotate(-3deg); }
 .intro { position: absolute; left: 0; right: 0; bottom: 20%; text-align: center; transition: opacity .25s, transform .25s; }
 .intro b { display: inline-block; font-weight: 900; font-size: calc(var(--u) * 5); line-height: 1.1; color: var(--ink); background: var(--yellow); border: calc(var(--u) * .5) solid var(--ink); padding: .05em .6em; transform: skewX(-12deg) rotate(-1.5deg); } .intro p { display: table; margin: .5em auto 0; font-size: calc(var(--u) * 2); background: var(--ink); padding: .1em 1em; transform: skewX(-12deg); }

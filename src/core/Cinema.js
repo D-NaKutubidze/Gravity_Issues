@@ -1,0 +1,102 @@
+import * as THREE from 'three';
+import { CONFIG } from '../config.js';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+/** Final knockout: real seconds of slow motion, how slow, and seconds to pick up speed again. */
+export const SLOW_TIME = 0.5, SLOW_SPEED = 0.2, SLOW_OUT = 0.2;
+/** Seconds the winner gets before the results. */
+export const PARTY_TIME = 3.4;
+/** From this speed on a throw is worth a zoom: about half of the player's own, a quarter of everybody else's. */
+const STRONG_THROW = { mine: 8, other: 9 };
+
+/**
+ * The big moments of a match: heavy hits, strong throws, the last two, the final
+ * knockout and the winner. Presentation only. It reads the simulation, moves the
+ * camera and may slow the picture down; the outcome is never touched.
+ */
+export class Cinema {
+  constructor(game) { this.g = game; this.reset(null); }
+
+  reset(match) {
+    this.m = match; this.g.stage.rig.calm();
+    /** The last toy to go, once nothing can bring them back. */
+    this.victim = null;
+    this.slowT = -1; this.slowed = false; this.endT = null; this.partyT = -1; this.outId = this.outTick = -1;
+  }
+
+  get over() { return this.partyT > PARTY_TIME || this.endT > 8; }
+
+  /** How much of a moment belongs to the player. Spectators get all of it. */
+  _mine(...ids) { return ids.includes(this.m.me) || !this.m.human.alive; }
+
+  hit(e) {
+    if (e.kind !== 'heavy') return;
+    this.g.stage.rig.punch((e.blocked ? 0.35 : 1) * (this._mine(e.id, e.by) ? 1 : 0.35), e.x, e.z);
+  }
+
+  threw(e) {
+    const mine = this._mine(e.id, e.target);
+    if (e.power >= (mine ? STRONG_THROW.mine : STRONG_THROW.other)) this.g.stage.rig.follow(this.m.views[e.target].pos, mine ? 1 : 0.4);
+  }
+
+  /** The last toy left the match for good. If the match ends on it, that was the final knockout. */
+  out(id, tick) { this.outId = id; this.outTick = tick; }
+
+  end(tick) {
+    this.endT = 0;
+    if (!this.victim && this.outTick === tick) this.victim = this.m.actors[this.outId];
+    if (this.victim && !this.slowed) this._slow();
+  }
+
+  _slow() { this.slowT = 0; this.slowed = true; this.g.audio.play('slowmo'); }
+
+  /** Below the reach of every ledge there is no way back up. */
+  _doomed(c) { return c.active && c.lives === 1 && c.fallEmitted && !c.hanging && c.pos.y < CONFIG.mishap.ledge.bottom; }
+
+  /** Once per frame, before the match moves on. Returns how fast time passes in this frame. */
+  frame(dt) {
+    const m = this.m, { rig } = this.g.stage;
+    if (m.sim.phase === 'fight') this._lookout(m, rig);
+    if (this.slowT >= 0) this.slowT += dt;
+    if (this.endT !== null) {
+      this.endT += dt;
+      if (this.slowT < 0 || this.slowT > SLOW_TIME) this._party(dt);
+    }
+    if (this.victim && this.partyT < 0) this._watch(where(m, this.victim.id));
+    if (this.slowT < 0) return 1;
+    return SLOW_SPEED + (1 - SLOW_SPEED) * Math.min(1, Math.max(0, (this.slowT - SLOW_TIME) / SLOW_OUT));
+  }
+
+  _lookout(m, rig) {
+    const left = m.actors.filter((c) => c.alive);
+    rig.duel = left.length === 2;
+    if (this.victim && this.victim.pos.y > -1) this.victim = null; // the server knew better, or a miracle
+    if (this.victim || left.length < 2) return;
+    const lost = left.filter((c) => this._doomed(c));
+    if (lost.length < left.length - 1) return;
+    this.victim = lost.reduce((a, b) => (b.pos.y > a.pos.y ? b : a));
+    if (!m.online) this._slow(); // online the clock belongs to everybody: there it waits for the server's word
+  }
+
+  /** Over the edge and down after them. Same heading as always, so nobody loses their bearings. */
+  _watch(p) {
+    const back = p.z < -7;
+    this.g.stage.rig.setShot({ pos: V(p.x * 0.94, Math.max(p.y + 6.2, 4.4), p.z + (back ? 3.2 : 4.4)), look: V(p.x, p.y + 0.2, p.z), fov: 42, rate: 13 });
+  }
+
+  /** The winner turns to the audience and does their thing. */
+  _party(dt) {
+    const w = this.m.actors[this.m.sim.winner.id], v = this.m.views[w.id], p = w.pos, { rig } = this.g.stage;
+    if (this.partyT < 0) {
+      if (!w.active || !w.grounded || p.y < 0) { rig.setShot(null); return; } // still in the air, or on the way back from below
+      this.partyT = 0;
+    }
+    this.partyT += dt;
+    const s = this.partyT / PARTY_TIME, side = p.x > 0 ? -1 : 1;
+    v.emote = 'victory'; v.turnTo = side * 0.16; v.lookAt = { x: 0, y: 0.1 };
+    rig.setShot({ pos: V(p.x + side * (1.5 - s * 1.1), 1.7 + s * 0.5, p.z + 6.2 - s * 0.9), look: V(p.x, 1.25, p.z), fov: 40, rate: 7 }, !!this.victim && this.partyT === dt); // from the street straight to the stage: a cut
+  }
+}
+
+/** Where a player is on screen, dead or alive: after the knockout only the picture keeps falling. */
+const where = (m, id) => m.plunges[id]?.pos ?? m.views[id].pos;

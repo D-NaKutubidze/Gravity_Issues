@@ -1,6 +1,6 @@
 /**
  * Browser tests. Needs Playwright + Chromium and a running dev server (npm run dev).
- *   node tests/e2e.mjs [url] [flow|hud|input|soak|audio|perf|online|onlineEnd ...]
+ *   node tests/e2e.mjs [url] [flow|hud|cinema|input|soak|audio|perf|online|onlineEnd ...]
  * The two online suites also need the game server (npm run server).
  * The tests step the match themselves, so results do not depend on GPU speed.
  */
@@ -75,6 +75,32 @@ const T = {
     await p.done('hud');
   },
 
+  /** Through the real frame loop, with a clock of our own. */
+  async cinema() {
+    const p = await page();
+    await p.evaluate(() => {
+      const g = __game, loop = g._frame.bind(g), draw = g.stage.render.bind(g.stage); let T = 1e6; g._frame = () => {}; g.stage.render = (d, v) => g.stage.fx.update(d, v);
+      window.run = (n, until = () => false) => { let i = 0; g.last = T; while (i < n && !until()) { i++; T += 1000 / 60; loop(T); } return i / 60; };
+      window.draw = () => draw(0, null);
+      window.last2 = (id) => { g.settings.set('character', id); g.startMatch(); const s = g.match.sim; s.phase = 'fight'; s.gravity.scheduling = false; g.match.host.bots.fill(null); s.characters.forEach((c, i) => { c.spawn(i ? 7.6 : 6, 0.82, 1, Math.PI); if (i) c.lives = 1; if (i > 1) { c.alive = false; c.disable(); } }); };
+    });
+    for (const id of ['bonk', 'bruiser', 'bubble', 'zip']) {
+      const r = await p.evaluate((id) => {
+        const g = __game; last2(id); const s = g.match.sim, v = g.match.views[0], c = g.cinema; run(60); const near = g.stage.rig.duel; s.characters[1].spawn(11, 0.4, 1, 0);
+        run(200, () => c.victim); const y0 = s.characters[1].pos.y, t0 = s.tick, real = run(200, () => c.slowT >= 0.5), ticks = s.tick - t0; draw(); const shot = g.stage.rig.look.y < 0;
+        run(200, () => c.partyT > 0.5); const front = Math.cos(2 * Math.atan2(v.quat.y, v.quat.w) - v.move.yaw); draw(); // without the pirouettes, whose angle is one frame (up to 0.25 rad) ahead of the picture
+        const poses = new Set(); let hop = 0; for (let i = 0; i < 20; i++) { run(8); poses.add([...v.sp.x].map((x) => x.toFixed(1)).join()); hop = Math.max(hop, v.pos.y - s.characters[0].pos.y); }
+        const shout = document.querySelector('.shout').className, others = g.match.views.slice(1).every((x) => !x.emote); draw();
+        const end = run(400, () => g.state === 'results');
+        return { near, y0, real, ticks, shot, front, poses: poses.size, hop: +hop.toFixed(2), shout, others, end, state: g.state };
+      }, id);
+      ok(r.near && r.y0 < -1.7 && r.y0 > -3 && Math.abs(r.real - 0.5) < 0.05 && r.ticks < 10 && r.shot, `${id}: last knockout in slow motion, seen from above`, JSON.stringify(r));
+      ok(r.front > 0.9 && r.poses > 12 && r.others && /low/.test(r.shout) && r.state === 'results', `${id}: turns to the audience and dances, then the results`, JSON.stringify(r));
+    }
+    await p.evaluate(() => { __game.settings.set('shake', false); __game.applySettings(); last2('bonk'); run(90); const m = __game.match, f = __game.stage.camera.fov; __game.cinema.hit({ id: 1, by: 0, kind: 'heavy', x: 7, z: 1 }); __game.cinema.threw({ id: 0, target: 1, power: 11 }); run(4); window.same = Math.abs(__game.stage.camera.fov - f) < 0.1; });
+    ok(await p.evaluate(() => window.same), 'no zooms with the setting off'); await p.done('cinema');
+  },
+
   async input() {
     const p = await page();
     for (const [k, ax, sg] of [['w', 'z', -1], ['s', 'z', 1], ['a', 'x', -1], ['d', 'x', 1], ['ArrowUp', 'z', -1], ['ArrowRight', 'x', 1]]) {
@@ -140,7 +166,9 @@ const T = {
     await p.click('[data-act=online]'); await p.fill('#nick', 'Solo'); await p.click('[data-act=create]'); await p.waitForFunction(() => __game.state === 'lobby', null, { timeout: 15000 });
     await p.click('#lobby [data-level=hard]'); await p.click('#lobby [data-act=fight]'); await p.waitForFunction(() => __game.match?.sim.phase === 'fight', null, { timeout: 20000 });
     await p.evaluate(() => { __game.input.sample = (q) => { const l = Math.hypot(q.x, q.z) || 1; return { mx: q.x / l, mz: q.z / l, aim: null, buttons: 0 }; }; }); // straight for the edge
+    await p.evaluate(() => { const g = __game, c = g.cinema, f = c.frame.bind(c); window.film = { early: 0, slow: 0, danced: false }; c.frame = (dt) => { const k = f(dt); if (k < 0.99) { if (g.match.ended) film.slow++; else film.early++; } film.ko = !!c.victim || film.ko; film.danced ||= g.match.views.some((v) => v.emote === 'victory'); return k; }; });
     await p.waitForFunction(() => __game.state === 'results', null, { timeout: 150000 }); ok(true, 'match ends in the results');
+    const film = await p.evaluate(() => window.film); ok(film.early === 0 && film.danced && !!film.ko === film.slow > 0, 'online: slow motion only after the server’s word, the winner dances', JSON.stringify(film)); console.log('      ', JSON.stringify(film));
     const rows = await p.locator('#results tbody tr').allTextContents(); ok(rows.length === 4 && rows.some((r) => r.includes('Solo') && r.includes('YOU')), 'results use player names', rows.join('|'));
     await p.waitForFunction(() => __game.net.lobby.phase === 'lobby', null, { timeout: 15000 }); await p.click('#results [data-act=select]'); ok(await p.evaluate(() => __game.state === 'lobby'), 'back to the room');
     await p.click('#lobby [data-act=fight]'); await p.waitForFunction(() => __game.match?.online && __game.match.sim.tick > 30, null, { timeout: 15000 }); ok(true, 'and into a second match');
@@ -172,7 +200,7 @@ const T = {
     const p = await page(); await p.click('#menu [data-act=how]'); await p.waitForTimeout(200);
     const r = await p.evaluate(async () => {
       const a = __game.audio, live = a.ctx, state = live.state, res = {}; a.master = 1; a.sfx = 1;
-      const names = ['wobble', 'trip', 'flap', 'hang', 'climb', 'slip', 'stomp', 'whoosh', 'heavyWindup', 'heavySwing', 'light', 'heavy', 'ouch', 'block', 'perfect', 'guardBreak', 'jump', 'land', 'dash', 'grab', 'struggle', 'throw', 'fall', 'ko', 'warn', 'gravLow', 'gravHeavy', 'gravSide', 'gravPulse', 'gravEnd', 'count', 'go', 'tick', 'respawn', 'victory', 'defeat', 'hover', 'click', 'prop'];
+      const names = ['wobble', 'trip', 'flap', 'hang', 'climb', 'slip', 'stomp', 'slowmo', 'whoosh', 'heavyWindup', 'heavySwing', 'light', 'heavy', 'ouch', 'block', 'perfect', 'guardBreak', 'jump', 'land', 'dash', 'grab', 'struggle', 'throw', 'fall', 'ko', 'warn', 'gravLow', 'gravHeavy', 'gravSide', 'gravPulse', 'gravEnd', 'count', 'go', 'tick', 'respawn', 'victory', 'defeat', 'hover', 'click', 'prop'];
       for (const n of names) { // render each sound through the real graph, faster than real time
         const c = new OfflineAudioContext(2, 48000 * 2.4, 48000); Object.defineProperty(c, 'state', { value: 'running' });
         a.ctx = c; a.noise = a._makeNoise(c); a._graph(c); a.play(n, { x: 2, id: 'bonk', power: 9 });

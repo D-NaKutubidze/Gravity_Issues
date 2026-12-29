@@ -38,6 +38,7 @@ export class EventDirector {
         if (heavy) rig.shake((e.blocked ? 0.16 : 0.3 + Math.min(0.2, e.power * 0.012)) * mine, e.dx, e.dz); else if (mine === 1) rig.shake(0.13, e.dx, e.dz);
         if (e.blocked) { audio.play('block', { x: px }); if (e.perfect) audio.play('perfect', { x: px }); } else { audio.play(heavy ? 'heavy' : 'light', { x: px }); if (heavy || Math.random() < 0.5) audio.play('ouch', { x: px, id: rid(e.id) }); }
         if (e.by !== null && heavy && !e.blocked) views[e.by].happyT = 0.9;
+        this.g.cinema.hit(e);
         ui.bump(e.id);
         break;
       }
@@ -53,7 +54,7 @@ export class EventDirector {
       case 'dash': fx.dust(e.x, Math.max(0, e.y - 0.8), e.z, 5, 0.8); for (let i = 0; i < 5; i++) fx.streak(e.x, e.y, e.z, e.dx * 11, 0, e.dz * 11, i % 2 ? '#FFF5E5' : '#100B16'); audio.play('dash', { x: px }); break;
       case 'grab': fx.sprite(FX.BURST2, e.x, e.y + 0.3, e.z, { size: 0.9, life: 0.18, pop: 1 }); audio.play('grab', { x: px, id: rid(e.target) }); break;
       case 'struggle': if (Math.random() < 0.5) audio.play('struggle', { x: px, id: rid(e.id) }); break;
-      case 'throw': fx.word(FX.YEET, e.x, e.y + 1.2, e.z, 1.7); fx.dust(C[e.id].pos.x, 0, C[e.id].pos.z, 6); audio.play('throw', { x: px }); audio.play('ouch', { id: rid(e.target), x: px }); rig.shake(0.24, e.dx, e.dz); views[e.id].happyT = 1.2; views[e.target].onHit(5, true); break;
+      case 'throw': fx.word(FX.YEET, e.x, e.y + 1.2, e.z, 1.7); fx.dust(C[e.id].pos.x, 0, C[e.id].pos.z, 6); audio.play('throw', { x: px }); audio.play('ouch', { id: rid(e.target), x: px }); rig.shake(0.24, e.dx, e.dz); this.g.cinema.threw(e); views[e.id].happyT = 1.2; views[e.target].onHit(5, true); break;
       case 'fall': audio.play('fall', { x: px, id: rid(e.id) }); break;
       case 'ko': {
         const v = C[e.id], by = e.by !== null ? C[e.by] : null, side = Math.max(-9, Math.min(9, e.x));
@@ -64,7 +65,7 @@ export class EventDirector {
         ui.feed(by ? match.players[by.id] : null, match.players[v.id], by ? pick(YEET) : e.gravity ? 'had gravity issues' : pick(SELF), e.out);
         if (e.id === me) ui.announce(e.out ? 'YOU’RE OUT!' : e.lives === 1 ? 'LAST LIFE!' : 'BONKED!', e.out ? 1.6 : 1.2, 'pink');
         else if (e.by === me) ui.announce(pick(['K.O.!', 'SEE YA!', 'BYE-BYE!', 'PHYSICS!']), 0.95, 'yellow');
-        match.plunge(e.id);
+        match.plunge(e.id); if (e.out) this.g.cinema.out(e.id, e.tick);
         if (e.id === me && e.out) this.g.onHumanOut();
         break;
       }
@@ -108,7 +109,7 @@ export class EventDirector {
       case 'timeTick': audio.play('tick'); break;
       case 'suddenDeath': ui.announce('SUDDEN DEATH!', 1.8, 'pink', true); audio.play('gravHeavy'); break;
       case 'tilt': ui.announce('THE ROOF IS TILTING!', 1.8, 'yellow'); audio.play('gravSide'); break;
-      case 'matchEnd': this.g.onMatchEnd(e.winner); break;
+      case 'matchEnd': this.g.onMatchEnd(e.winner, e.tick); break;
     }
   }
 }
