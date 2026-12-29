@@ -1,12 +1,11 @@
 import * as THREE from 'three';
-import { ARENA } from '../sim/arenaLayout.js';
+import { ROOF } from './liveRoof.js';
 import { clamp } from '../sim/math.js';
 
 const STEP = 1 / 120, V = () => new THREE.Vector3();
 const a = V(), b = V(), d = V(), axis = V();
 /** arm, arm, leg, leg: upper and lower length, radius of what hangs at the end */
 const SPEC = [[0.34, 0.34, 0.17], [0.34, 0.34, 0.17], [0.2, 0.22, 0.14], [0.2, 0.22, 0.14]];
-const BOXES = [...ARENA.solids, ...ARENA.barriers.map((q) => ({ x: q.x, y: q.hy, z: q.z, hx: q.hx, hy: q.hy, hz: q.hz }))];
 
 /** Shoulder/hip (carried by the body), elbow/knee and hand/foot, as two swinging weights. */
 class Limb {
@@ -98,8 +97,8 @@ export class Ragdoll {
   /** Roof, walls, kerbs and the owner's own belly. */
   _collide(p, r, body) {
     let floor = false;
-    if (Math.abs(p.x) < ARENA.halfX && Math.abs(p.z) < ARENA.halfZ && p.y < r && p.y > -0.5) { p.y = r; floor = true; }
-    if (p.y < 2.6) for (const s of BOXES) {
+    if (ROOF.has(p.x, p.z) && p.y < r && p.y > -0.5) { p.y = r; floor = true; }
+    if (p.y < 2.6) for (const s of ROOF.boxes) {
       const x = p.x - s.x, y = p.y - s.y, z = p.z - s.z, ox = s.hx + r - Math.abs(x), oy = s.hy + r - Math.abs(y), oz = s.hz + r - Math.abs(z);
       if (ox <= 0 || oy <= 0 || oz <= 0) continue;
       if (oy < ox && oy < oz) p.y += Math.sign(y) * oy; else if (ox < oz) p.x += Math.sign(x) * ox; else p.z += Math.sign(z) * oz;

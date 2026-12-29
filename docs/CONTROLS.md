@@ -9,8 +9,11 @@
 | Grab / throw | E, then E again | Direction comes from movement, else the mouse, else facing. Punch buttons also throw |
 | Dash / sprint | SHIFT | Hold after the dash to sprint at 9 m/s (drains stamina, and sprinting feet trip over things). Works once per cooldown in the air |
 | Block | Q (hold) | Within 0.3 s of the hit it is a perfect block and stuns the attacker. Grabs beat it |
-| Hang on | Automatic | Slow falls end at the edge. SPACE climbs up, movement keys shimmy along. The grip lasts 1.5 to 3.4 s, depending on balance |
-| Shake somebody off | Punch next to their hands | A light punch costs grip, a heavy one ends it. Counts as your knockout |
+| Hang on | Automatic, or E | Slow falls end at the edge by themselves. On a fast one, E stretches an arm out once: too early or too late is wasted. SPACE climbs up, movement keys shimmy along. The grip lasts 1.5 to 3.4 s, depending on balance, and less by one hand |
+| Pry a hand loose | Light punch above somebody hanging | The second one ends it. After 1.3 s the hand is back. Counts as your knockout |
+| Kick somebody off | Heavy punch above somebody hanging | Ends it at once. Missing carries you forward |
+| Pull somebody up | E above somebody hanging | Takes about a second. The bar shows how long you can still hold them; E again lets go. With little balance, or under heavy gravity, you go over |
+| Being pulled up | SPACE, or a punch | SPACE helps. Punches drag the helper over the edge. The match will remember |
 | Flap | SPACE while over the void | Three tiny lifts per fall |
 | Escape a grab | Mash any action | Harder at low balance |
 | Pause | ESC | Also pauses when the window loses focus. Online it opens the menu, but the match goes on |

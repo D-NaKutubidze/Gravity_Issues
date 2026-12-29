@@ -9,6 +9,7 @@ import { cityMaterial } from './city/CityKit.js';
 import { buildCity } from './city/cityPlan.js';
 import { buildStreets } from './city/streets.js';
 import { CityLife } from './city/CityLife.js';
+import { TowerTop } from './TowerTop.js';
 
 /** Sky dome, sun, layered skyline, birds and one very slow blimp. */
 export class CityView {
@@ -63,12 +64,13 @@ export class CityView {
 
   _city() {
     this.material = cityMaterial();
-    const { mesh, spots } = buildCity(this.material);
+    const { mesh, spots, units } = buildCity(this.material);
+    this.tower = new TowerTop(this.material, units);
     this.city = mesh; this.spots = spots; this.streets = buildStreets();
     this.life = new CityLife(this.material, spots);
     mesh.renderOrder = 1; this.streets.renderOrder = 3; // nearest first: the arena hides much of the city
     for (const m of [this.life.train, this.life.crane, this.life.wheel, this.life.copter]) m.renderOrder = 2;
-    this.group.add(mesh, this.streets, this.life.group);
+    this.group.add(this.tower.group, mesh, this.streets, this.life.group);
   }
 
   _birds() {
@@ -105,7 +107,7 @@ export class CityView {
 
   update() {
     const t = SHARED.uTime.value;
-    this.life.update(t);
+    this.life.update(t); this.tower.build();
     this.blimp.position.x = -46 + ((t * 0.55 + 20) % 110); this.blimp.position.y = 13 + Math.sin(t * 0.4) * 0.6;
     this.blimp.rotation.z = Math.sin(t * 0.3) * 0.04;
   }

@@ -14,6 +14,9 @@ export const PLAN = {
 };
 const BRICK = ['#e2748f', '#ff9a66', '#d95f86', '#f0b07a', '#b8579a'], STONE = ['#f0d0d8', '#cfa4ea', '#ffd2ac', '#a9b0f0', '#e6b4d8'], TOWER = ['#9a6be0', '#5f6ae0', '#c765cc', '#4a86d8', '#ec7fa6', '#7a52cc'], GLASS = ['#4f8cf4', '#3fb8d8', '#8c7cf4', '#48cdb8', '#c07cf0'];
 
+/** Our own tower ends here for the street scene; the floors above are TowerTop's and may not survive the match. */
+export const BREAK = -10.4;
+
 export function buildCity(material) {
   let s = 4711; const R = () => ((s = (s * 16807) % 2147483647) / 2147483647), pick = (a) => a[Math.floor(R() * a.length)], span = (a, b) => a + (b - a) * R();
   const kit = new CityKit(), G = GROUND;
@@ -93,11 +96,12 @@ export function buildCity(material) {
   const neon = (x, z, w, y, h, color, seed = 0.3) => { kit.box(x, z, w + 0.5, 0.5, y - 0.25, y + h + 0.25, { color: '#1b0c33' }); kit.box(x, z + 0.3, w, 0.2, y, y + h, { skin: SKIN.GLOW, color, seed }); };
 
   // ----------------------------------------------------- the tower we stand on ---
-  kit.box(0, 0, 17.4, 13.4, G, -0.5, { skin: SKIN.PUNCHED, seed: 0.523, color: '#a86bea', lid: false });
+  const units = [];
+  kit.box(0, 0, 17.4, 13.4, G, BREAK, { skin: SKIN.PUNCHED, seed: 0.523, color: '#a86bea', roof: '#7d55b4' });
   for (let y = -11.6; y > G + 8; y -= 13.2) kit.box(0, 0, 18, 14, y, y + 0.55, { color: '#e2b8f0' });
   kit.box(0, 0, 18.6, 14.6, G, G + 6.4, { skin: SKIN.PUNCHED, seed: 0.9, color: '#e2b8f0', roof: '#7440b8' });
-  for (let i = 0; i < 26; i++) { const f = i % 3, a = Math.floor(span(-3, 3)) * 2.5 + 1.2, y = -4.6 - Math.floor(R() * 13) * 3.3; if (f === 0) kit.box(a, 7.0, 1.1, 0.8, y, y + 0.8, { color: '#e8dcf6' }); else kit.box((f === 1 ? -1 : 1) * 9.0, a * 0.7, 0.8, 1.1, y, y + 0.8, { color: '#e8dcf6' }); }
-  for (const x of [-8.2, 8.2]) kit.box(x, 6.85, 0.3, 0.3, G, -0.6, { color: '#6a35ac' });
+  for (let i = 0; i < 26; i++) { const f = i % 3, a = Math.floor(span(-3, 3)) * 2.5 + 1.2, y = -4.6 - Math.floor(R() * 13) * 3.3; const u = f === 0 ? { x: a, z: 7.0, w: 1.1, d: 0.8, y } : { x: (f === 1 ? -1 : 1) * 9.0, z: a * 0.7, w: 0.8, d: 1.1, y }; if (y > BREAK) units.push(u); else kit.box(u.x, u.z, u.w, u.d, y, y + 0.8, { color: '#e8dcf6' }); }
+  for (const x of [-8.2, 8.2]) kit.box(x, 6.85, 0.3, 0.3, G, BREAK, { color: '#6a35ac' });
   kit.box(-6.6, 7.35, 0.5, 1.5, -27.6, -12.4, { color: '#1b0c33' }); // vertical sign, seen on the way down
   [['#ff3d9a', 0.75], ['#ffe23d', 0.3], ['#33d6ff', 0.8], ['#ff8a3d', 0.35]].forEach(([c, sd], i) => kit.box(-6.6, 7.4, 0.7, 1.1, -15.6 - i * 3.6, -13 - i * 3.6, { skin: SKIN.GLOW, color: c, seed: sd }));
 
@@ -157,5 +161,5 @@ export function buildCity(material) {
 
   const mesh = kit.build(material);
   mesh.frustumCulled = false;
-  return { mesh, spots };
+  return { mesh, spots, units };
 }

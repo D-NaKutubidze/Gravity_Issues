@@ -23,6 +23,7 @@ export class DebugPanel {
     }
     const sel = el.querySelector('select'); sel.value = CONFIG.ai.difficulty; sel.onchange = () => { CONFIG.ai.difficulty = sel.value; sel.blur(); }; this.sel = sel;
     for (const k of GRAVITY_KINDS) { const b = document.createElement('button'); b.textContent = k; b.onclick = () => { b.blur(); const m = game.match; if (m && !m.online && m.sim.phase === 'fight') m.sim.gravity.announce(k, 1); }; el.querySelector('.g').append(b); }
+    { const b = document.createElement('button'); b.textContent = 'crumble'; b.onclick = () => { b.blur(); const m = game.match; if (m && !m.online && m.sim.phase === 'fight') m.sim.timeLeft = Math.min(m.sim.timeLeft, CONFIG.crumble.startAt); }; el.querySelector('.g').append(b); }
     el.querySelector('input[type=checkbox]').onchange = (e) => { this.collide = e.target.checked; e.target.blur(); };
     document.body.append(el);
     this.defaults = S.slice(0, 5).map(([, o, k]) => [o, k, o[k]]);

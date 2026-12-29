@@ -57,7 +57,7 @@ the Worker variable `ALLOWED_ORIGINS`.
 ## Tests
 
 ```bash
-npm test                          # 20 gameplay, 11 online, 4 hint and 7 camera tests, headless, about 35 s
+npm test                          # 20 gameplay, 13 drama, 11 online, 4 hint and 7 camera tests, headless, about 45 s
 npm run sim:matches -- 40 hard    # bot-only soak test with balance statistics
 ```
 
@@ -65,7 +65,7 @@ Browser tests (`tests/e2e.mjs`) need Playwright with Chromium (`npm i -D playwri
 and a running dev server. The `online` suites also need `npm run server`:
 
 ```bash
-node tests/e2e.mjs http://localhost:5173/ flow hud cinema input soak audio perf online onlineEnd
+node tests/e2e.mjs http://localhost:5173/ flow hud cinema drama input soak audio perf online onlineEnd
 ```
 
 `/tests/lineup.html` and `/tests/arena.html?t=640&seed=3&g=side` are visual harnesses on the dev server.
@@ -78,7 +78,10 @@ node tests/e2e.mjs http://localhost:5173/ flow hud cinema input soak audio perf 
 | `src/sim/Simulation.js` | Fixed 1/60 s tick, arena, lives, scoring, sudden death |
 | `src/sim/Character.js` | Active rigid-body controller: movement, balance, tumbling, recovery |
 | `src/sim/CombatSystem.js` | Attacks, hit detection, knockback, block, grab, throw, pulse |
-| `src/sim/MishapSystem.js` | Stumbling, tripping, teetering, hanging from the edge |
+| `src/sim/MishapSystem.js` | Stumbling, tripping, teetering |
+| `src/sim/LedgeSystem.js` | Catching the edge, hanging, prying, kicking, pulling up |
+| `src/sim/RoofSystem.js` | What is left of the roof; the only place that knows where the edges are |
+| `src/sim/Moments.js` | Remembers debts, grudges and close calls, reports a `moment` when one is settled |
 | `src/sim/GravityDirector.js` | Gravity event schedule and the current gravity vector |
 | `src/sim/AIController.js` | Bot personalities. Output is a command, nothing else |
 | `src/sim/command.js` | The one input structure used by humans and bots |

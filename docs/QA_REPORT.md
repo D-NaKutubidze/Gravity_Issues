@@ -13,6 +13,11 @@ Environment: Node 22 and headless Chromium with **software** WebGL (no GPU), Lin
 | Grab joint, struggle, auto-release, directional throw, dash, air rescue | `npm test` | Pass |
 | Stumbling, tripping over cone, kerb and body, teetering, hanging, climbing, shimmying, stepping on fingers, flapping | `npm test` | Pass |
 | All gravity events, pulse falloff, warning and schedule rules (25 seeds) | `npm test` | Pass |
+| The edge: reaching in time and too late, one hand, prying, kicking, pulling up on every side, shaky helpers, dragging the helper down | `npm test` | Pass |
+| Gravity flip: height, loose things, landing, bringing back the fallen | `npm test` | Pass |
+| Crumbling roof: four strips with warnings, what stands on them, the new edges, bots leaving in time | `npm test` | Pass |
+| Moments: each of the six, chains, grudges settled once, forgiveness | `npm test` | Pass |
+| The same with real keys and the real screen: prompts, banners, falling slabs, recap, a whole roof for the rematch | `e2e drama` | 17 of 17 |
 | Falling, credit, respawn, protection, win conditions, tie-breaks, sudden death | `npm test` | Pass |
 | Determinism | `npm test` | Pass |
 | Menus, settings, persistence, character select, pause, focus loss, resize, results, rematch | `e2e flow` | 33 of 33 |
@@ -20,37 +25,42 @@ Environment: Node 22 and headless Chromium with **software** WebGL (no GPU), Lin
 | HUD: controls in the first match only, hints, hiding bars, looking up controls while paused | `e2e hud` | 13 of 13 |
 | Big moments: slow motion only on the final knockout and once, zooms that return, last two in frame, four dances | `npm test` | Pass |
 | The same through the real frame loop: every character wins once | `e2e cinema` | 10 of 10 |
-| Real keyboard and mouse events for every action, F3 panel | `e2e input` | 23 of 23 |
+| Real keyboard and mouse events for every action, F3 panel | `e2e input` | 24 of 24 |
 | Network formats, snapshot accuracy, malformed messages | `npm test` | Pass |
 | Whole online matches over a simulated connection (30, 80 and 160 ms ping with jitter): same ending for everybody, no late input, no lost or invented knockouts | `npm test` | Pass |
 | Lobby rules, seats, host change, flooding, lost player, reconnect, background tab, frozen server, abandoned room | `npm test` | Pass |
 | Two browsers and the server: create, invite, pick, start, play, menu, drop and return, leave | `e2e online` | 24 of 24 |
-| Whole online match to the results, back to the room, second match | `e2e onlineEnd` | 5 of 5 |
+| Whole online match to the results, back to the room, second match | `e2e onlineEnd` | 6 of 6, in five runs |
 | Four simultaneous clients on one server: 30 messages a second each, no late input after the start | Scripted run | Pass |
 | Server killed in the middle of a match: clients are back in the lobby about 2 s later, with a notice | Scripted run | Pass |
 | Lobby hibernates when idle (checked after 14 s) and wakes up with seats and settings intact | Scripted run | Pass |
 | Production build served by the Worker, invite link through the clipboard | Scripted run | Pass |
-| 8 full matches in one page: all end, GPU objects constant, JS heap 49.0 to 49.8 MB | `e2e soak` | Pass |
-| All 32 sounds rendered: audible, no clipping, heavy louder than light | `e2e audio` | Pass |
-| CPU cost: median 0.5 ms, 99th percentile 2.2 ms per frame; 204 draw calls | `e2e perf` | Pass |
+| 8 full matches in one page: all end, GPU objects constant, JS heap 52 to 53 MB | `e2e soak` | Pass |
+| All 49 sounds rendered: audible, no clipping, heavy louder than light | `e2e audio` | Pass |
+| CPU cost: median 0.6 ms, 99th percentile 2.8 ms per frame; 209 draw calls, up to 257 while the roof falls apart | `e2e perf` | Pass |
 | Production build served from a sub-folder: no errors, no requests during play | Scripted run | Pass |
 | Bot-only matches: 24 per difficulty, every one finished, no unstable physics samples | `sim:matches` | Pass |
 
-Average bot-only match length: 82 s on Easy, 67 s on Normal, 67 s on Hard, with roughly 10 knockouts (it varies a few seconds between runs).
+Average bot-only match length: 80 s on Easy, 70 s on Normal, 65 s on Hard, with roughly 10 knockouts (it varies a few seconds between runs).
 Gravity pacing, 48 bot matches per difficulty (Easy / Normal / Hard), before and after moving the first event from 15 s to 8 to 10 s:
 lives lost before it 1.8 / 2.9 / 2.8, now 1.0 / 1.6 / 1.5; matches in which somebody had already lost two lives 8 / 27 / 33 %, now none; events
 per match 4.2 / 3.1 / 2.9, now 5.4 / 4.3 / 4.4. The first knockout still tends to come first (median 4.6 s on Normal).
 
 Final knockout, 90 bot matches: the point of no return was spotted in 68, never by mistake; the other 22 ended on the clock and
 have no slow motion. On average it comes about a second before the knockout counts. With two left the fighters are about
-21 % larger on screen, and both are completely visible in about 91 to 93 % of the frames (90 to 95 % before).
+17 % larger on screen, and both are completely visible in about 95 % of the frames.
+
+Drama, 40 bot matches per difficulty (Easy / Normal / Hard), per match: 4.5 / 5.6 / 6.4 moments, of which revenge 1.9 / 1.9 / 2.4, double 1.1 / 1.2 / 1.3,
+denied 0.4 / 1.2 / 1.3, not today 0.6 / 0.7 / 0.7, karma 0.4 / 0.4 / 0.6, betrayal 0.1 / 0.2 / 0.3. Two to three strips of the roof fall before the
+match is decided. A flip happens about once a match and costs 0.3 to 0.5 lives. Knockouts per minute in the last 30 s: 7.2 / 9.9 / 11.8, over the
+whole match 7.5 / 8.9 / 9.8. During a flip every toy is in the picture 94 to 97 % of the time. Bots start a rescue in every second match.
 
 Per match, bots stumble 10 to 17 times, trip once or twice and hang from the edge 2 to 4 times; more than half of those climb back up.
 A simple scripted player won 6 of the 8 Normal soak matches, so Normal should suit newcomers.
 
 Online, the position a player sees for their own character was within these distances of the server's version 95 % of the
 time: about 1 cm at 30 ms ping, 6 cm at 80 ms, 32 cm at 160 ms and 0.8 m at 280 ms. Up to 160 ms should feel fine; 280 ms is playable
-but visibly corrects itself. Client cost is 0.5 to 1.1 ms per frame (median), server cost 0.15 to 0.2 ms per tick, traffic about 46 KB/s down.
+but visibly corrects itself. Client cost is 0.5 to 1.1 ms per frame (median), server cost 0.15 to 0.2 ms per tick, traffic about 52 KB/s down.
 
 Found and fixed along the way: a WASM borrow error from changing bodies inside a physics query, matches that ended
 after 34 s on average, a CSS clash that hid HUD portraits, a facing arrow that pointed backwards.

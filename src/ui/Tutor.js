@@ -3,15 +3,17 @@ import { edgeDistance } from '../sim/arenaLayout.js';
 /**
  * What can be taught, most urgent first. `learn`: how often the player has to
  * do it before the game stops bringing it up, for good.
- * keys: MOUSE1 and MOUSE2 become J and K for people who play without a mouse.
+ * MOUSE1 and MOUSE2, {1} and {2} in a text, become J and K for people who play without a mouse.
  */
 export const HINTS = {
   struggle: { key: 'ANY KEY', text: 'mash to wriggle free', learn: 6, urgent: true },
   throw:    { key: 'E', text: 'throw! <b>WASD</b> aims', learn: 2, urgent: true },
+  reach:    { key: 'E', text: 'grab the edge!', learn: 2, urgent: true },
   save:     { key: 'SHIFT', text: 'dash back!', learn: 2, urgent: true },
   flap:     { key: 'SPACE', text: 'flap!', learn: 3, urgent: true },
+  fly:      { key: 'WASD', text: 'steer back over the roof', learn: 2, urgent: true },
   brace:    { key: 'Q', text: 'hold to brace', learn: 2, urgent: true },
-  stomp:    { key: 'MOUSE1', text: 'step on their fingers', learn: 1 },
+  edge:     { key: 'E', text: 'pull up &nbsp;<kbd>{1}</kbd> pry loose &nbsp;<kbd>{2}</kbd> kick', learn: 2 },
   guard:    { key: 'E', text: 'grabs beat blocking', learn: 2 },
   block:    { key: 'Q', text: 'block. The later, the better', learn: 2 },
   heavy:    { key: 'MOUSE2', text: 'they wobble. Heavy punch!', learn: 2 },
@@ -38,23 +40,26 @@ export class Tutor {
   serialize() { return ORDER.filter((k) => this.count[k]).map((k) => `${k}:${this.count[k]}`).join(','); }
   knows(k) { return this.count[k] >= HINTS[k].learn; }
 
-  begin() { this.t = 0; this.hits = 0; this.moved = 0; this.current = null; this.age = 0; this.wait = 0; this.given = {}; this.guarded = 0; }
+  begin() { this.t = 0; this.hits = 0; this.moved = 0; this.current = null; this.age = 0; this.wait = 0; this.given = {}; this.guarded = 0; this.flew = false; }
 
   _did(...list) { for (const k of list) if (!this.knows(k)) { this.count[k]++; this.dirty = true; } }
 
   /** Feed every match event through here. `dirty` is set when there is something new to save. */
   event(e, match) {
     const id = match.me;
-    if (e.type === 'stomp' && e.by === id) this._did('stomp');
+    if (e.type === 'stomp' && e.by === id) this._did('edge');
     if (e.id !== id) return;
     switch (e.type) {
       case 'hit': if (!e.blocked && e.by !== null) this.hits++; break;
       case 'attack': if (e.phase === 'active' && e.kind !== 'grab') this._did('punch', ...(e.kind === 'heavy' ? ['heavy'] : [])); break;
       case 'grab': this._did('guard'); break;
+      case 'rescue': this._did('edge'); break;
+      case 'reach': this._did('reach'); break;
+      case 'land': if (this.flew) { this.flew = false; this._did('fly'); } break;
       case 'throw': this._did('throw'); break;
       case 'struggle': this._did('struggle'); break;
       case 'flap': this._did('flap'); break;
-      case 'dash': this._did('dash', ...(edgeDistance(e.x, e.z) < 0 ? ['save'] : [])); break;
+      case 'dash': this._did('dash', ...(edgeDistance(e.x, e.z, match.sim.roof) < 0 ? ['save'] : [])); break;
       case 'braced': this._did('brace'); break;
       case 'block': this._did('block', ...(match.sim.gravity.kind === 'side' ? ['brace'] : [])); break;
     }
@@ -64,14 +69,16 @@ export class Tutor {
   _fits(k, match) {
     const me = match.human, sim = match.sim, g = sim.gravity;
     const near = (r, f) => sim.characters.some((o) => o !== me && o.active && Math.hypot(o.pos.x - me.pos.x, o.pos.z - me.pos.z) < r && f(o));
-    const above = me.pos.y > -0.6 && !me.grounded && edgeDistance(me.pos.x, me.pos.z) < -0.1 && !me.helpless && me.vel.y < 2;
+    const above = me.pos.y > -0.6 && !me.grounded && edgeDistance(me.pos.x, me.pos.z, sim.roof) < -0.1 && !me.helpless && me.vel.y < 2;
     switch (k) {
       case 'struggle': return !!me.heldBy;
       case 'throw': return !!me.holding;
       case 'save': return above && me.dashCd <= 0;
       case 'flap': return above && me.dashCd > 0 && me.flaps < 3;
       case 'brace': return me.grounded && !me.blocking && (g.kind === 'side' ? g.phase === 'active' : g.kind === 'pulse' && g.phase === 'warn' && g.t < 1.1);
-      case 'stomp': return me.free && near(3, (o) => o.hanging);
+      case 'reach': return !me.grounded && !me.reached && me.ledgeCd <= 0 && !me.heldBy && me.stun <= 0.3 && me.vel.y < -2 && me.pos.y < 0.5 && me.pos.y > -2.4 && edgeDistance(me.pos.x, me.pos.z, sim.roof) < -0.1;
+      case 'fly': return g.rising || (!me.grounded && me.pos.y > 4);
+      case 'edge': return me.free && near(2.4, (o) => o.hanging);
       case 'guard': return me.free && this.guarded > 0.35;
       case 'block': return me.free && this.hits >= 3 && near(3.5, () => true);
       case 'heavy': return me.free && this.count.punch >= 3 && near(2.6, (o) => o.balance < 45 && o.pos.y > 0);
@@ -89,7 +96,7 @@ export class Tutor {
   step(dt, match, brief = false) {
     const me = match.human, sim = match.sim;
     if (sim.phase !== 'fight' || !me.active || me.hanging) { this.current = null; return null; } // hanging has a prompt of its own
-    this.t += dt; this.age += dt; this.wait -= dt;
+    this.t += dt; this.age += dt; this.wait -= dt; if (sim.gravity.rising) this.flew = true;
     if (Math.hypot(me.cmd.mx, me.cmd.mz) > 0.3) { this.moved += dt; if (this.moved > 0.3) this._did('move'); }
     this.guarded = sim.characters.some((o) => o !== me && o.active && o.blocking && Math.hypot(o.pos.x - me.pos.x, o.pos.z - me.pos.z) < 2.2) ? this.guarded + dt : 0;
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ARENA } from '../sim/arenaLayout.js';
+import { ROOF } from './liveRoof.js';
 import { hull } from './geometry.js';
 import { INK, SHARED } from './materials.js';
 import { PALETTE as P } from './palette.js';
@@ -28,7 +29,7 @@ function atlas() {
   });
   word(6, 'OOPS!', P.yellow, P.orange); word(7, 'CRUNCH', '#fff', P.pink);
   word(8, 'BONK!', P.yellow, P.purple); word(9, 'POW!', '#fff', P.pink); word(10, 'WHAM!', P.yellow, P.orange); word(11, 'YEET!', '#fff', P.purple);
-  word(12, 'BLOCK', '#fff', P.cyan); word(13, 'DENIED!', P.yellow, P.deepPurple); word(14, 'SMACK!', '#fff', P.purple); word(15, 'NOPE', P.yellow, P.pink);
+  word(12, 'BLOCK', '#fff', P.cyan); word(13, 'PARRY!', P.yellow, P.deepPurple); word(14, 'SMACK!', '#fff', P.purple); word(15, 'NOPE', P.yellow, P.pink);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
@@ -92,7 +93,7 @@ export class Effects {
       p.vx += gx * p.g * dt; p.vy += gy * p.g * dt; p.vz += gz * p.g * dt;
       const d = Math.exp(-p.drag * dt); p.vx *= d; p.vy *= d; p.vz *= d;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += p.vr * dt;
-      if (p.g > 0 && p.y < 0.06 && p.y > -0.4 && Math.abs(p.x) < ARENA.halfX && Math.abs(p.z) < ARENA.halfZ) { p.y = 0.06; p.vy *= -0.4; p.vx *= 0.7; p.vz *= 0.7; }
+      if (p.g > 0 && p.y < 0.06 && p.y > -0.4 && ROOF.has(p.x, p.z)) { p.y = 0.06; p.vy *= -0.4; p.vx *= 0.7; p.vz *= 0.7; }
       const t = 1 - p.life / p.max; // 0..1
       const s = p.pop ? (t < 0.16 ? 0.4 + (t / 0.16) * 0.85 : t < 0.3 ? 1.25 - ((t - 0.16) / 0.14) * 0.25 : t > 0.8 ? (1 - t) * 5 : 1) : Math.min(1, (1 - t) * 2.2);
       this.aP.setXYZW(n, p.x, p.y, p.z, p.size * s); this.aC.setXYZW(n, p.r, p.gr, p.b, p.cell); this.aD.setXYZW(n, p.dx * s, p.dy * s, p.dz * s, p.rot); n++;
@@ -179,7 +180,7 @@ export class Effects {
     this.gm = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
       uniforms: { uTime: SHARED.uTime, uA: { value: 0 }, uMode: { value: 0 }, uDir: { value: new THREE.Vector2() }, uPt: { value: new THREE.Vector2() }, uK: { value: 0 } },
-      vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      vertexShader: 'varying vec2 vP; void main(){ vP = (modelMatrix * vec4(position, 1.)).xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: /* glsl */`varying vec2 vP; uniform float uTime, uA, uMode, uK; uniform vec2 uDir, uPt;
         vec3 s2l(vec3 c){ return pow(c, vec3(2.2)); }
         void main(){
@@ -198,6 +199,9 @@ export class Effects {
           } else if (uMode < 3.5) { // low: rising bubbles
             vec2 q = vP * 1.1 + vec2(sin(uTime + vP.y) * .1, 0.); vec2 f = fract(q) - .5; float ph = fract(sin(dot(floor(q), vec2(12.9, 78.2))) * 43758.5);
             float r = length(f), g = fract(uTime * .55 + ph); a = step(r, g * .36) * step(g * .36 - .06, r) * (1. - g); c = s2l(vec3(.0,.85,1.)); a *= 1.25;
+          } else if (uMode > 4.5) { // flip: the floor gives way to arrows, pointing out of it
+            vec2 q = vP * .52; q.x += step(1., mod(floor(q.y), 2.)) * .5; vec2 f = fract(q) - .5; float g = fract(uTime * 1.3 + floor(q.y) * .17), s = .35 + g * .75; f /= s;
+            float head = step(abs(f.x), (f.y + .34) * .8) * step(f.y, .06), stem = step(abs(f.x), .13) * step(.0, f.y) * step(f.y, .36); a = max(head, stem) * (1. - g * g) * 1.1; c = s2l(vec3(1.,.93,.0));
           } else { // heavy: pressing grid
             vec2 f = abs(fract(vP * .75) - .5); float m = max(f.x, f.y), p = fract(uTime * .9); a = step(abs(m - (.5 - p * .4)), .03) * (1. - p) * .9; c = s2l(vec3(.29,0.,.56));
           }
@@ -205,13 +209,13 @@ export class Effects {
           #include <colorspace_fragment>
         }`,
     });
-    const m = this.groundFx = new THREE.Mesh(new THREE.PlaneGeometry(ARENA.halfX * 2 - 1, ARENA.halfZ * 2 - 1).rotateX(-Math.PI / 2), this.gm);
+    const m = this.groundFx = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), this.gm);
     m.position.y = 0.012; m.renderOrder = 1; m.visible = false;
     this.group.add(m);
   }
 
   _updateGround(dt, g) {
-    const u = this.gm.uniforms, modes = { side: 1, pulse: 2, low: 3, heavy: 4 };
+    const u = this.gm.uniforms, modes = { side: 1, pulse: 2, low: 3, heavy: 4, flip: 5 };
     let a = 0;
     if (g && g.kind) {
       u.uMode.value = modes[g.kind];
@@ -220,6 +224,7 @@ export class Effects {
     }
     u.uA.value += (a - u.uA.value) * (1 - Math.exp(-dt * 8));
     this.groundFx.visible = u.uA.value > 0.02;
+    this.groundFx.scale.set(ROOF.x1 - ROOF.x0 - 1, 1, ROOF.z1 - ROOF.z0 - 1); this.groundFx.position.x = (ROOF.x0 + ROOF.x1) / 2; this.groundFx.position.z = (ROOF.z0 + ROOF.z1) / 2;
   }
 
   // -------------------------------------------------------- floating debris ---
@@ -234,12 +239,12 @@ export class Effects {
   }
 
   _updateDebris(dt, g) {
-    const low = g && g.kind === 'low' && (g.phase === 'active');
+    const flip = g && g.rising, low = flip || (g && g.kind === 'low' && g.phase === 'active');
     let any = low;
     for (const r of this.rocks) if (r.y > -0.18) { any = true; break; }
     this.debris.visible = any; if (!any) return;
     this.rocks.forEach((r, i) => {
-      if (low) { r.vy += ((r.h - r.y) * 1.6 - r.vy * 1.4) * dt; r.r += dt * 0.9; } else if (r.y > -0.18) { r.vy += (g ? g.vector.y : -18) * dt; r.y < 0.08 && (r.vy = -0.6); r.r += dt * 4; }
+      if (low) { r.vy += ((r.h * (flip ? 4 : 1) - r.y) * 1.6 - r.vy * 1.4) * dt; r.r += dt * 0.9; } else if (r.y > -0.18) { r.vy += (g ? g.vector.y : -18) * dt; r.y < 0.08 && (r.vy = -0.6); r.r += dt * 4; }
       r.x += (g ? g.vector.x * 0.05 : 0) * dt; r.y = Math.max(-0.2, r.y + r.vy * dt); if (r.y <= -0.2) r.vy = 0;
       this._m.compose(this._v.set(r.x, r.y, r.z), this._q.setFromEuler(this._e.set(r.r, r.r * 1.3, i)), this._s.setScalar(r.s)); this.debris.setMatrixAt(i, this._m);
     });
@@ -264,21 +269,26 @@ export class Effects {
     const inkCone = new THREE.Mesh(hull(cone), INK);
     this.pointer.add(new THREE.Mesh(cone, new THREE.MeshBasicMaterial({ color: P.yellow })), inkCone); this.pointer.visible = false;
     this.group.add(this.pointer);
+    // From high up it is hard to tell what is underneath: a plumb line answers that.
+    this.plumb = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1, 6).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: P.yellow, transparent: true, opacity: 0.75, depthWrite: false }));
+    this.plumb.visible = false; this.group.add(this.plumb);
   }
 
   /** views: CharacterView[], chars: sim characters, me: human slot or -1 */
   updateMarkers(chars, views, me, time) {
-    this.marker.visible = this.pointer.visible = false;
+    this.marker.visible = this.pointer.visible = this.plumb.visible = false;
     for (let i = 0; i < 4; i++) {
       const b = this.blobs[i], c = chars && chars[i];
       if (!c || !c.active) { b.visible = false; continue; }
-      const p = views[i].pos, over = Math.abs(p.x) < ARENA.halfX && Math.abs(p.z) < ARENA.halfZ && p.y > 0;
+      const p = views[i].pos, over = ROOF.has(p.x, p.z) && p.y > 0;
       b.visible = over;
       const h = Math.max(0, p.y - 0.8), s = 0.56 * (1 - Math.min(0.55, h * 0.12));
       b.position.set(p.x, 0.015, p.z); b.scale.set(s, 1, s); b.material.opacity = 0.42 - Math.min(0.2, h * 0.04);
       if (i === me) {
         this.marker.visible = over; this.marker.position.set(p.x, 0.02, p.z); this.marker.rotation.y = c.facing;
         this.pointer.visible = p.y > -1; this.pointer.position.set(p.x, p.y + 1.38 + Math.sin(time * 5) * 0.07, p.z); this.pointer.rotation.y = time * 2.4;
+        const up = p.y - 1.7, foot = over ? 0 : -7; this.marker.scale.setScalar(1 + Math.min(1, Math.max(0, up - 1) * 0.16));
+        if (up > 1.2) { this.plumb.visible = true; this.plumb.position.set(p.x, foot, p.z); this.plumb.scale.y = p.y - 0.8 - foot; this.plumb.material.color.set(over ? P.yellow : '#ff2a55'); }
       }
     }
   }

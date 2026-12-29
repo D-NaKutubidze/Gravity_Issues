@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { ARENA, edgeDistance } from '../sim/arenaLayout.js';
+import { edgeDistance } from '../sim/arenaLayout.js';
+import { ROOF } from './liveRoof.js';
 import { clamp, lerp } from '../sim/math.js';
 import { buildCharacter } from './CharacterModel.js';
 import { MOUTH } from './faceAtlas.js';
@@ -116,6 +117,7 @@ export class CharacterView {
    * @param alpha   interpolation factor between the last two physics ticks
    */
   update(c, alpha, dt, time, others) {
+    this.others = others;
     const M = this.m, S = this.sp, T = S.to;
     // --- root transform: interpolated physics + hit-stop --------------------
     tmp.set(lerp(c.prevPos.x, c.pos.x, alpha), lerp(c.prevPos.y, c.pos.y, alpha), lerp(c.prevPos.z, c.pos.z, alpha));
@@ -198,6 +200,8 @@ export class CharacterView {
     if (this.emote) { this._emotePose(this.emote, t, gun, T, mus); return; }
     if (this.act) { this._plungePose(this.act, t, gun, T, mus, flail); return; }
     if (st === 'hanging') { this._hangPose(c, t, gun, T, mus); return; }
+    if (st === 'rescuing') { this._pullPose(c, t, gun, T, mus); return; }
+    if (c.reachT > 0) { this._reachPose(c, t, gun, T, mus); return; }
     if (st === 'falling') { this._airPose(c, t, gun, T, lv); mus(0.62, 0.7); this.stiff = 260; this.footStiff = 420; T[SQUASH] = 0.12; return; }
     if (st === 'thrown') { // mostly luggage, with short fits of panic
       const panic = Math.max(0, Math.sin(t * 5.3)) ** 2; flail(1, 15); this.stiff = 150; this.damp = 0.35; this.footStiff = 160; T[SQUASH] = 0.1; mus(0.06 + panic * 0.24, 0.05 + panic * 0.18); return;
@@ -241,7 +245,7 @@ export class CharacterView {
         if (this.id === 'zip') { const h = Math.abs(Math.sin(t * 5)) * 0.07; T[BOB] = h; T[FL + 1] += h * 0.8 * (b > 0 ? 1 : 0); T[FR + 1] += h * 0.8 * (b > 0 ? 0 : 1); }
         if (this.id === 'bruiser') T[TWIST] = Math.sin(t * 1.1) * 0.12;
       }
-      const edge = edgeDistance(c.pos.x, c.pos.z);
+      const edge = edgeDistance(c.pos.x, c.pos.z, ROOF);
       if (this.nearEdge = edge < 0.62 && !a) { // whoa-whoa-whoa
         const w = t * 17;
         gun(GL, -0.6, 0.25 + Math.sin(w) * 0.34, Math.cos(w) * 0.34); gun(GR, 0.6, 0.25 + Math.sin(w + 2.5) * 0.34, Math.cos(w + 2.5) * 0.34);
@@ -256,7 +260,7 @@ export class CharacterView {
       gun(FL, -0.2, up ? -0.46 : -0.58, up ? 0.2 : 0.12); gun(FR, 0.2, up ? -0.55 : -0.62, up ? -0.18 : -0.06);
       if (st !== 'dashing' && !a) {
         mus(0.62, 0.55);
-        if (edgeDistance(c.pos.x, c.pos.z) < 0) { this._airPose(c, t, gun, T, lv); mus(0.75, 0.8); } // no floor left: run anyway
+        if (edgeDistance(c.pos.x, c.pos.z, ROOF) < 0) { this._airPose(c, t, gun, T, lv); mus(0.75, 0.8); } // no floor left: run anyway
         else if (this.airT > 0.75) flail(k * 0.8, 13);
       }
       T[SQUASH] = up ? 0.1 : 0.06;
@@ -278,7 +282,7 @@ export class CharacterView {
   /** Running on nothing while the arms swim for the roof. */
   _airPose(c, t, gun, T, lv) {
     // which way is home, seen from inside the body
-    const ox = Math.max(0, Math.abs(c.pos.x) - ARENA.halfX) * -Math.sign(c.pos.x), oz = Math.max(0, Math.abs(c.pos.z) - ARENA.halfZ) * -Math.sign(c.pos.z);
+    const ox = Math.max(0, ROOF.x0 - c.pos.x) - Math.max(0, c.pos.x - ROOF.x1), oz = Math.max(0, ROOF.z0 - c.pos.z) - Math.max(0, c.pos.z - ROOF.z1);
     tmp.set(ox, 0, oz); if (tmp.lengthSq() < 1e-4) tmp.set(0, 0, 1); inv.copy(this.quat).invert(); tmp.normalize().applyQuaternion(inv);
     const hx = clamp(tmp.x, -0.8, 0.8), hz = clamp(tmp.z, -0.8, 0.8), w = t * 13, s = t * 24;
     for (const [o, side, ph] of [[GL, -1, 0], [GR, 1, Math.PI]]) { const q = w + ph, r = 0.5 + Math.cos(q) * 0.5; gun(o, side * 0.44 + hx * (0.25 + r * 0.5), 0.46 + Math.sin(q) * 0.42, hz * (0.2 + r * 0.65) + (1 - Math.abs(hz)) * 0.1); }
@@ -301,11 +305,16 @@ export class CharacterView {
     const k = c.gripMax > 0 ? c.grip / c.gripMax : 1, L = this.rag.limbs, up = c.climb > 0 ? clamp(c.climb / 0.5, 0, 1) : 0, kick = Math.sin(t * (up ? 22 : 7));
     gun(FL, -0.2, -0.62 + Math.max(0, kick) * 0.2, 0.05 + kick * 0.34); gun(FR, 0.2, -0.62 + Math.max(0, -kick) * 0.2, 0.05 - kick * 0.34);
     mus(1, up ? 0.7 : 0.16 + 0.3 * Math.max(0, Math.sin(t * 2.3)) ** 6);
-    this.slack = up > 0.72 || (k < 0.34 && Math.sin(t * 6.1) > 0.35) ? (Math.sin(t * 1.9) > 0 ? 0 : 1) : -1;
+    const savior = c.savior >= 0 ? this.others?.[c.savior] : null;
+    if (savior) { // carried by somebody else's arms
+      for (const [i, slot, l] of [[-1, GL, 0], [1, GR, 1]]) { this._handshake(savior.pos, c.pos, i, tmp); gun(slot, tmp.x, tmp.y, tmp.z); L[l].pinned = false; }
+      T[SQUASH] = 0.2; T[ROLL] = Math.sin(t * 5) * 0.12; T[PITCH] = -0.1; this.stiff = 1500; this.damp = 0.75; this.footStiff = 300; this.nearEdge = true; return;
+    }
+    this.slack = c.hands < 2 ? 1 : up > 0.72 || (k < 0.34 && Math.sin(t * 6.1) > 0.35) ? (Math.sin(t * 1.9) > 0 ? 0 : 1) : -1;
     for (const i of [0, 1]) { // world positions on the edge, seen from inside the body
       const side = i ? 1 : -1, free = this.slack === i && up < 0.72;
       const tx = -c.hangZ * side * 0.27, tz = c.hangX * side * 0.27; // along the edge, left hand on the left
-      tmp.set(c.hangX ? c.hangX * (ARENA.halfX - 0.07) : this.pos.x + tx, 0.1, c.hangZ ? c.hangZ * (ARENA.halfZ - 0.07) : this.pos.z + tz);
+      tmp.set(c.hangX ? (c.hangX > 0 ? ROOF.x1 : ROOF.x0) - c.hangX * 0.07 : this.pos.x + tx, 0.1, c.hangZ ? (c.hangZ > 0 ? ROOF.z1 : ROOF.z0) - c.hangZ * 0.07 : this.pos.z + tz);
       if (c.hangX) tmp.z = this.pos.z + tz; tmp.sub(this.pos).applyQuaternion(inv.copy(this.quat).invert());
       if (free) { tmp.set(side * 0.62, 0.36 + Math.sin(t * 21) * 0.3, 0.1 + Math.cos(t * 19) * 0.3); }
       const o = i ? GR : GL; T[o] = tmp.x; T[o + 1] = tmp.y; T[o + 2] = tmp.z;
@@ -314,6 +323,31 @@ export class CharacterView {
     }
     T[PITCH] = up ? 0.2 : Math.sin(t * 2.1) * 0.1; T[ROLL] = Math.sin(t * 2.7) * 0.12 + (k < 0.34 ? Math.sin(t * 23) * 0.05 : 0); T[SQUASH] = up ? -0.12 : 0.16;
     this.stiff = 500; this.footStiff = 240; this.nearEdge = true;
+  }
+
+  /** One arm as long as it gets, and all of the hope. */
+  _reachPose(c, t, gun, T, mus) {
+    tmp.set(Math.max(0, ROOF.x0 - c.pos.x) - Math.max(0, c.pos.x - ROOF.x1), 0, Math.max(0, ROOF.z0 - c.pos.z) - Math.max(0, c.pos.z - ROOF.z1));
+    if (tmp.lengthSq() < 1e-4) tmp.set(0, 0, 1); tmp.normalize().multiplyScalar(0.92); tmp.y = 0.86; tmp.applyQuaternion(inv.copy(this.quat).invert());
+    const right = tmp.x >= 0, s = Math.sin(t * 30);
+    gun(right ? GR : GL, tmp.x, tmp.y, tmp.z); gun(right ? GL : GR, right ? -0.62 : 0.62, 0.1 + s * 0.2, -0.2); T[right ? GS_R : GS_L] = 1.5;
+    gun(FL, -0.2, -0.62 + Math.max(0, s) * 0.2, s * 0.4); gun(FR, 0.2, -0.62 + Math.max(0, -s) * 0.2, -s * 0.4); T[SQUASH] = 0.26; T[ROLL] = right ? -0.3 : 0.3; mus(1, 0.6); this.stiff = 1700; this.damp = 0.7;
+  }
+
+  /** Where the hands of helper and helped meet, seen from inside this body. */
+  _handshake(top, foot, side, out) {
+    out.set(top.x + (foot.x - top.x) * 0.52, Math.max(0.12, foot.y + 0.92), top.z + (foot.z - top.z) * 0.52);
+    const l = Math.hypot(foot.x - top.x, foot.z - top.z) || 1; out.x += -(foot.z - top.z) / l * side * 0.17; out.z += (foot.x - top.x) / l * side * 0.17;
+    return out.sub(this.pos).applyQuaternion(inv.copy(this.quat).invert());
+  }
+
+  /** On one knee, both hands down, face in all colours. */
+  _pullPose(c, t, gun, T, mus) {
+    const o = this.others?.[c.rescue], k = clamp(c.pullT, 0, 1), shake = Math.sin(t * 46) * (0.012 + c.strain * 0.06), slip = clamp(c.strain, 0, 1);
+    if (o) for (const [i, slot] of [[1, GL], [-1, GR]]) { this._handshake(c.pos, o.pos, i, tmp); gun(slot, tmp.x + shake, tmp.y, tmp.z); } else { gun(GL, -0.2, -0.3, 0.8); gun(GR, 0.2, -0.3, 0.8); }
+    gun(FL, -0.3, -0.6, 0.34 + slip * 0.1); gun(FR, 0.28, -0.6, -0.36);
+    T[PITCH] = 0.5 - k * 0.62 + slip * 0.3; T[SQUASH] = -0.2 + k * 0.16 + shake; T[ROLL] = shake * 2 + Math.sin(t * 13) * slip * 0.12; T[GS_L] = T[GS_R] = 1.12;
+    mus(1, 0.95); this.stiff = 1500; this.damp = 0.75; this.footStiff = 900;
   }
 
   /** The long way down. If you have to go, go in style. */
@@ -331,6 +365,17 @@ export class CharacterView {
   }
 
   _attackPose(a, gun, T, t) {
+    if (a.type === 'pry') { // bend down and pick the fingers off, one by one
+      const w = a.phase === 'windup', k = Math.sin(t * 40) * 0.04;
+      gun(GL, -0.1 + k, w ? -0.2 : -0.62, w ? 0.62 : 0.86); gun(GR, 0.14 - k, w ? -0.1 : -0.6, w ? 0.6 : a.phase === 'active' ? 0.9 : 0.62);
+      gun(FL, -0.26, -0.6, 0.2); gun(FR, 0.26, -0.6, -0.26); T[PITCH] = w ? 0.42 : 0.62; T[SQUASH] = -0.22; T[GS_R] = 1.2; this.stiff = 1100; this.damp = 0.7; return;
+    }
+    if (a.type === 'kick') { // a penalty, taken with a run-up
+      const w = a.phase === 'windup', k = w ? 1 - a.t / a.spec.windup : a.phase === 'active' ? 1 : a.t / a.spec.recovery;
+      gun(FL, -0.16, -0.6, 0); gun(FR, 0.16, w ? -0.42 : -0.36 - (1 - k) * 0.2, w ? -0.5 * k - 0.1 : 0.86 * k + 0.1);
+      gun(GL, -0.62, w ? 0.1 : 0.44, w ? 0.4 * k : -0.3 * k); gun(GR, 0.6, w ? 0.3 : 0.1, w ? -0.36 * k : 0.34 * k);
+      T[PITCH] = w ? 0.26 * k : -0.42 * k; T[SQUASH] = w ? -0.12 * k : 0.12 * k; T[TWIST] = w ? 0.3 * k : -0.24 * k; this.stiff = w ? 420 : 1500; this.footStiff = w ? 500 : 2600; this.damp = 0.68; return;
+    }
     if (a !== this.lastAttack) { this.lastAttack = a; this.hand = a.type === 'heavy' ? 1 : -this.hand; }
     const h = this.hand, near = h > 0 ? GR : GL, far = h > 0 ? GL : GR, gs = h > 0 ? GS_R : GS_L;
     if (a.type === 'grab') {
@@ -462,17 +507,19 @@ export class CharacterView {
     if (this.act) return this.act === 'wave' ? 'worried' : this.act === 'pray' ? 'pain' : 'scared';
     if (this.emote === 'flying') return 'scared';
     if (this.painT > 0.2) return 'pain';
+    if (c.reachT > 0) return 'strain';
     switch (c.state) {
       case 'falling': case 'thrown': case 'grabbed': return 'scared';
       case 'stumbling': return 'surprised';
       case 'teetering': return 'scared';
-      case 'hanging': return c.climb > 0 || c.grip < c.gripMax * 0.34 ? 'strain' : 'scared';
+      case 'rescuing': return c.strain > 0.45 ? 'scared' : 'strain';
+      case 'hanging': return c.savior >= 0 ? 'surprised' : c.climb > 0 || c.grip < c.gripMax * 0.34 ? 'strain' : 'scared';
       case 'staggered': return c.balance < 45 ? 'dizzy' : 'pain';
       case 'recovering': return 'dizzy';
       case 'windup': case 'active': case 'blocking': return 'angry';
       case 'dashing': return 'confident';
     }
-    if (this.nearEdge || (!c.grounded && edgeDistance(c.pos.x, c.pos.z) < -0.1)) return 'scared';
+    if (this.nearEdge || (!c.grounded && edgeDistance(c.pos.x, c.pos.z, ROOF) < -0.1)) return 'scared';
     if (!c.grounded && c.vel.y < -7) return this.id === 'bonk' ? 'scared' : 'surprised';
     if (this.happyT > 0) return this.id === 'bruiser' ? 'confident' : 'victorious';
     if (c.holding) return 'confident';

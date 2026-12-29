@@ -1,6 +1,6 @@
 /**
  * Browser tests. Needs Playwright + Chromium and a running dev server (npm run dev).
- *   node tests/e2e.mjs [url] [flow|hud|cinema|input|soak|audio|perf|online|onlineEnd ...]
+ *   node tests/e2e.mjs [url] [flow|hud|cinema|drama|input|soak|audio|perf|online|onlineEnd ...]
  * The two online suites also need the game server (npm run server).
  * The tests step the match themselves, so results do not depend on GPU speed.
  */
@@ -101,6 +101,31 @@ const T = {
     ok(await p.evaluate(() => window.same), 'no zooms with the setting off'); await p.done('cinema');
   },
 
+  /** The edge, the flip, the falling roof and what the match makes of it. Real keys, real screen. */
+  async drama() {
+    const p = await page(), txt = (s) => p.evaluate((q) => { const e = document.querySelector(q); return e.hidden ? '' : e.textContent; }, s);
+    const wait = (f, a) => p.waitForFunction(f, a, { timeout: 15000 }).then(() => true, () => false);
+    await p.evaluate(() => { __game.settings.set('matches', 5); fight(false); const C = __game.match.sim.characters; C[1].spawn(9.55, 0.3, 2.2, -1.57); C[0].spawn(7.9, 0.82, 2.2, 1.57); C[0].facing = 1.57; adv(0.5); C[1].grip = 30; C[1].gripMax = 30; __game.paused = false; });
+    ok(await wait(() => /pull up/.test(document.querySelector('.hint.on')?.textContent ?? '')), 'standing over somebody: the choices are named', await txt('.hint'));
+    await p.keyboard.press('e'); ok(await wait(() => __game.match.human.rescue === 1 && /LET GO/.test(document.querySelector('.hang').textContent)), 'E reaches down');
+    ok(await wait(() => __game.match.sim.characters[1].grounded && /NOT TODAY!/.test(document.querySelector('.moment.on')?.textContent ?? '')), 'and pulls them up: NOT TODAY!', await txt('.moment')); ok(/BONK.*pulled.*BRUISER.*up/.test(await txt('.moment span')) || /pulled/.test(await txt('.moment span')), 'with the story in one line', await txt('.moment span'));
+    await p.evaluate(() => { __game.paused = true; const C = __game.match.sim.characters; C[0].spawn(9.55, 0.3, 2.2, -1.57); C[1].spawn(7.4, 0.82, 2.2, 1.57); adv(0.5); C[0].grip = C[0].gripMax = 30; __game.match.sim.ledge.help(C[1], C[0]); C[1].balance = 40; adv(0.05); }); ok(/CLIMB.*PULL/.test(await txt('.hang')), 'being helped: climb, or pull', await txt('.hang'));
+    await p.evaluate(() => { __game.paused = false; }); for (let i = 0; i < 6; i++) { await p.keyboard.press('j'); await p.waitForTimeout(40); } ok(await wait(() => __game.match.story.some((m) => m.kind === 'BETRAYAL' && m.id === 0 && m.other === 1)), 'J pulls the helper over: BETRAYAL!');
+    ok(await wait(() => /BETRAYAL!/.test(document.querySelector('.moment.on')?.textContent ?? '') || __game.ui.moments.queue.some((q) => q.item.name === 'BETRAYAL!')), 'and says so');
+    // --- one arm, one chance
+    await p.evaluate(() => { __game.paused = true; const c = me(); c.spawn(10.6, 2.6, 2.2, 0); while (c.pos.y > 0.2) adv(1 / 60); __game.paused = false; }); await p.keyboard.press('e'); const caught = await wait(() => __game.match.human.hanging || __game.match.human.reached); ok(caught, 'E while falling stretches an arm out');
+    // --- upside down
+    await p.evaluate(() => { __game.paused = true; __game.match.sim.characters.forEach((c, i) => c.spawn(i * 1.6 - 2.4, 0.82, 0, 0)); __game.match.sim.gravity.announce('flip'); adv(0.2); }); ok(/GRAVITY FLIP/.test(await txt('.grav')), 'the flip is announced');
+    const f = await p.evaluate(() => { const g = __game, s = g.match.sim; let top = 0, plumb = false; for (let i = 0; i < 40 && s.gravity.kind; i++) { adv(0.15); top = Math.max(top, me().pos.y); plumb ||= g.stage.fx.plumb.visible; } adv(1.5); return { top, plumb, cam: g.stage.rig.high }; }); ok(f.top > 7 && f.plumb, 'everybody floats, a line shows what is below', JSON.stringify(f));
+    // --- the roof
+    const r = await p.evaluate(() => { const g = __game, s = g.match.sim, K = g.stage.arena.crumble; s.characters.forEach((c, i) => { c.lives = 3; c.spawn(i * 1.2 - 1.8, 0.82, 0, 0); }); s.timeLeft = 30.1; adv(0.5); g.stage.render(0.02, null); const warn = { slabs: K.slabs.length, alarm: K.alarm.visible, shout: g.ui.shouts.now?.text }; adv(2.6); g.stage.render(0.02, null); const fell = { falling: K.falling.length, n: K.n, alarm: K.alarm.visible, tower: g.stage.city.tower.n, cuts: g.stage.city.tower.cuts.length }; for (let i = 0; i < 90; i++) { adv(0.25); for (const c of s.characters) if (c.active && Math.hypot(c.pos.x, c.pos.z) > 3.5) c.spawn(0, 0.82, c.id - 1.5, 0); g.stage.render(0.25, null); } return { warn, fell, end: { n: K.n, falling: K.falling.length, up: K.pieces.filter((q) => !q.down).length, size: s.roof.x1 - s.roof.x0 } }; });
+    ok(r.warn.slabs >= 5 && r.warn.alarm && /ROOF/.test(r.warn.shout), 'a strip cracks and shakes, with a warning', JSON.stringify(r.warn)); ok(r.fell.n === 1 && r.fell.falling > 5 && !r.fell.alarm && r.fell.tower === 1 && r.fell.cuts === 1, 'then falls, and the floors below are open', JSON.stringify(r.fell)); ok(r.end.n === 4 && r.end.falling === 0 && r.end.up === 0 && r.end.size === 12, 'four strips later only the middle stands', JSON.stringify(r.end));
+    await p.evaluate(() => { const s = __game.match.sim; s.emit('moment', { kind: 'KARMA', id: 2, other: 0, how: 'kick', chain: 1 }); s.characters.forEach((c) => { c.lives = c.id ? 1 : 3; }); s._finish(s.characters[0]); adv(0.1); __game.paused = false; });
+    ok(await wait(() => __game.state === 'results'), 'results'); const story = await p.locator('#results .story li').allTextContents(); ok(story.length >= 2 && story.length <= 4 && story.some((t) => /BETRAYAL!/.test(t)), 'the story of the match in the results', story.join(' | '));
+    await p.click('#results [data-act=rematch]'); await p.evaluate(() => { __game.paused = true; adv(0.1); __game.stage.render(0.02, null); }); ok(await p.evaluate(() => { const K = __game.stage.arena.crumble; return K.n === 0 && K.intact.every((o) => o.visible) && !K.rim && __game.stage.city.tower.n === 0; }), 'a new match starts on a whole roof');
+    await p.done('drama');
+  },
+
   async input() {
     const p = await page();
     for (const [k, ax, sg] of [['w', 'z', -1], ['s', 'z', 1], ['a', 'x', -1], ['d', 'x', 1], ['ArrowUp', 'z', -1], ['ArrowRight', 'x', 1]]) {
@@ -122,7 +147,7 @@ const T = {
     }
     await p.keyboard.press('F3'); ok(await vis(p, '#debug'), 'F3 opens the dev panel'); await p.evaluate(() => { adv(0.1); __game.debug.collide = true; }); await p.waitForTimeout(600);
     ok(/draw calls \d+/.test(await p.locator('#debug pre').textContent()) && /active bodies/.test(await p.locator('#debug pre').textContent()), 'live stats');
-    for (const k of ['low', 'heavy', 'side', 'pulse']) { await p.locator('#debug .g button', { hasText: k }).click(); ok(await p.evaluate((x) => __game.match.sim.gravity.kind === x && !document.querySelector('.grav').hidden, k), `trigger ${k}`); }
+    for (const k of ['low', 'heavy', 'side', 'pulse', 'flip']) { await p.locator('#debug .g button', { hasText: k }).click(); ok(await p.evaluate((x) => __game.match.sim.gravity.kind === x && !document.querySelector('.grav').hidden, k), `trigger ${k}`); }
     await p.keyboard.press('F3'); ok(!(await vis(p, '#debug')), 'F3 hides it');
     await p.done('input');
   },
@@ -200,7 +225,7 @@ const T = {
     const p = await page(); await p.click('#menu [data-act=how]'); await p.waitForTimeout(200);
     const r = await p.evaluate(async () => {
       const a = __game.audio, live = a.ctx, state = live.state, res = {}; a.master = 1; a.sfx = 1;
-      const names = ['wobble', 'trip', 'flap', 'hang', 'climb', 'slip', 'stomp', 'slowmo', 'whoosh', 'heavyWindup', 'heavySwing', 'light', 'heavy', 'ouch', 'block', 'perfect', 'guardBreak', 'jump', 'land', 'dash', 'grab', 'struggle', 'throw', 'fall', 'ko', 'warn', 'gravLow', 'gravHeavy', 'gravSide', 'gravPulse', 'gravEnd', 'count', 'go', 'tick', 'respawn', 'victory', 'defeat', 'hover', 'click', 'prop'];
+      const names = ['wobble', 'trip', 'flap', 'hang', 'climb', 'slip', 'stomp', 'slowmo', 'kick', 'reach', 'pull', 'rescued', 'crack', 'crumble', 'gravFlip', 'gravDrop', 'moment', 'whoosh', 'heavyWindup', 'heavySwing', 'light', 'heavy', 'ouch', 'block', 'perfect', 'guardBreak', 'jump', 'land', 'dash', 'grab', 'struggle', 'throw', 'fall', 'ko', 'warn', 'gravLow', 'gravHeavy', 'gravSide', 'gravPulse', 'gravEnd', 'count', 'go', 'tick', 'respawn', 'victory', 'defeat', 'hover', 'click', 'prop'];
       for (const n of names) { // render each sound through the real graph, faster than real time
         const c = new OfflineAudioContext(2, 48000 * 2.4, 48000); Object.defineProperty(c, 'state', { value: 'running' });
         a.ctx = c; a.noise = a._makeNoise(c); a._graph(c); a.play(n, { x: 2, id: 'bonk', power: 9 });

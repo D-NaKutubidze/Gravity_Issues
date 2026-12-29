@@ -28,6 +28,7 @@ export class Stage {
     this.scene.add(key, key.target, new THREE.AmbientLight(0xffffff, 0.6));
 
     this.arena = new ArenaView(); this.city = new CityView(); this.fx = new Effects();
+    this.arena.crumble.onDust = (x, y, z, s) => this.fx.dust(x, y, z, 1, s);
     this.scene.add(this.city.group, this.arena.group, this.fx.group);
     this.scaleK = 1; this.slowT = 0; this.fastT = 0; this.avg = 1 / 60;
     this.setQuality('high');

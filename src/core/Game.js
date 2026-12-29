@@ -9,6 +9,8 @@ import { initPhysics } from '../sim/Simulation.js';
 import { CONTROLS_UNTIL, UI } from '../ui/UI.js';
 import { DebugPanel } from '../debug/DebugPanel.js';
 import { Cinema, PARTY_TIME } from './Cinema.js';
+import { ROOF } from '../render/liveRoof.js';
+import { PRIO } from '../ui/Shouts.js';
 import { EventDirector } from './EventDirector.js';
 import { InputManager } from './InputManager.js';
 import { Match, NetMatch } from './Match.js';
@@ -116,7 +118,7 @@ export class Game {
     this.scene?.exit(); this.scene = null;
     if (this.match) { this._countMatch(); this.match.dispose(); this.match = null; }
     this.input.enabled = false; this.input.clear(); this.paused = this.menuOpen = false; this.ui.link(null);
-    this.stage.rig.calm(); this.stage.fx.clear(); this.stage.arena.resetProps(); this.stage.arena.showProps(true);
+    this.stage.rig.calm(); this.stage.fx.clear(); ROOF.reset(); this.stage.arena.resetProps(); this.stage.arena.showProps(true);
     for (const v of this.views.values()) { v.emote = null; v.lookAt = null; v.root.visible = false; }
   }
   _setScene(s, cut) { this.scene = s; s.enter(cut); }
@@ -170,14 +172,14 @@ export class Game {
     this._countMatch();
     this.cinema.end(tick); this.input.enabled = false; this.ui.spectate(false); this.ui.gravityEnd();
     if (this.menuOpen) { this.menuOpen = false; this.ui.pause(false); }
-    this.ui.announce(winner === this.match.me ? 'YOU WIN!' : `${this.match.players[winner].name.toUpperCase()} WINS!`, PARTY_TIME, 'yellow', true, true);
+    this.ui.announce(winner === this.match.me ? 'YOU WIN!' : `${this.match.players[winner].name.toUpperCase()} WINS!`, PARTY_TIME, 'yellow', { big: true, low: true, prio: PRIO.RULES });
     this.audio.play(winner === this.match.me ? 'victory' : 'defeat');
   }
 
   _toResults() {
-    const { sim, me, players } = this.match;
-    const rows = sim.ranking().map((c) => ({ id: c.rosterId, name: players[c.id].name, me: c.id === me, lives: Math.max(0, c.lives), kos: c.stats.kos, falls: c.stats.falls, damage: Math.round(c.stats.damage), throws: c.stats.throws, trips: c.stats.trips, hangs: c.stats.hangs }));
-    this._leave(); this.state = 'results'; this._setScene(new ResultsScene(this, rows.map((r) => r.id)), true); this.ui.show('results'); this.ui.results(rows);
+    const { sim, me, players, story } = this.match;
+    const rows = sim.ranking().map((c) => ({ id: c.rosterId, name: players[c.id].name, me: c.id === me, lives: Math.max(0, c.lives), kos: c.stats.kos, falls: c.stats.falls, damage: Math.round(c.stats.damage), throws: c.stats.throws, trips: c.stats.trips, hangs: c.stats.hangs, saves: c.stats.saves }));
+    this._leave(); this.state = 'results'; this._setScene(new ResultsScene(this, rows.map((r) => r.id)), true); this.ui.show('results'); this.ui.results(rows, { story, players, me });
   }
 
   // --------------------------------------------------------------- online ---

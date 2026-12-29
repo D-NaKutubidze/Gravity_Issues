@@ -22,7 +22,7 @@ const kinds = (seen) => [...new Set(seen.map((x) => x[0]).filter(Boolean))];
 test('hints: right moment, one at a time', () => {
   let m = scene([[0, 0]]), t = only('move'); assert.deepEqual(kinds(play(m, t, 4)), ['move']); m.sim.dispose();
   m = scene([[0, 0], [1.6, 0]]); t = only('punch'); assert.deepEqual(kinds(play(m, t, 3)), ['punch']); m.sim.dispose();
-  m = scene([[0, 0], [9.55, 0, 0.3, -1.57]]); t = only('stomp'); m.sim.characters[0].spawn(7.6, 0.82, 0, 1.57); assert.deepEqual(kinds(play(m, t, 1.5)), ['stomp']); m.sim.dispose();
+  m = scene([[0, 0], [9.55, 0, 0.3, -1.57]]); t = only('edge'); m.sim.characters[0].spawn(7.6, 0.82, 0, 1.57); assert.deepEqual(kinds(play(m, t, 1.5)), ['edge']); m.sim.dispose();
   m = scene([[10.4, 0, 1.4]]); t = only('save', 'flap'); assert.equal(play(m, t, 0.3)[0][0], 'save'); m.sim.dispose();
   m = scene([[0, 0], [1.1, 0, 0.82, -1.57]]); t = only('struggle'); assert.deepEqual(kinds(play(m, t, 1.2, (i) => [N, { ...N, aim: -Math.PI / 2, buttons: i === 5 ? BTN.GRAB : 0 }])), ['struggle']); m.sim.dispose();
   m = scene([[0, 0]]); t = only('brace'); m.sim.gravity.announce('side', 0.3); assert.deepEqual(kinds(play(m, t, 2)), ['brace']); m.sim.dispose();

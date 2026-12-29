@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARENA } from '../sim/arenaLayout.js';
+import { ROOF } from './liveRoof.js';
 import { clamp } from '../sim/math.js';
 
 const want = new THREE.Vector3(), look = new THREE.Vector3(), aim = new THREE.Vector3();
@@ -22,12 +22,14 @@ export class CameraRig {
     this.fov = 44; // before the short effects below
     /** Two fighters left: come closer. */
     this.duel = false;
+    this.see = { x: 0, z: 0 }; // towards the strip that is about to fall
+    this.high = 0; // how far above the roof everybody is
     this.jolt = 0; this.joltX = 0; this.joltZ = 0;
     this.chase = null;
   }
 
   /** Forget every short effect, for a new match or a new screen. */
-  calm() { this.duel = false; this.jolt = 0; this.chase = null; this.fall = null; this.lean.set(0, 0, 0); }
+  calm() { this.duel = false; this.high = 0; this.see.x = this.see.z = 0; this.jolt = 0; this.chase = null; this.fall = null; this.lean.set(0, 0, 0); }
 
   /** A heavy blow landed at x, z: the lens snaps in and lets go again, a third of a second in all. */
   punch(k, x, z) {
@@ -52,7 +54,7 @@ export class CameraRig {
     let x = 0, z = 0;
     if (c && c.active) {
       const near = (d) => { const k = clamp(1 - (d - 0.5) / 2.6, 0, 1); return k * k * (3 - 2 * k); };
-      x = near(ARENA.halfX - c.pos.x) - near(ARENA.halfX + c.pos.x); z = near(ARENA.halfZ - c.pos.z) - near(ARENA.halfZ + c.pos.z);
+      x = near(ROOF.x1 - c.pos.x) - near(c.pos.x - ROOF.x0); z = near(ROOF.z1 - c.pos.z) - near(c.pos.z - ROOF.z0);
     }
     const k = 1 - Math.exp(-dt * 3), L = this.lean;
     L.x += (x - L.x) * k; L.z += (z - L.z) * k; L.y += (Math.max(Math.abs(x), Math.abs(z)) - L.y) * k;
@@ -71,37 +73,44 @@ export class CameraRig {
     if (this.shot) {
       want.copy(this.shot.pos); look.copy(this.shot.look); fov = this.shot.fov ?? 40; rate = this.shot.rate ?? 2.6;
     } else if (chars && this.fall && this.shakeOn) {
-      const p = this.fall, back = p.z < -ARENA.halfZ + 0.5;
+      const p = this.fall, back = p.z < ROOF.z0 + 0.5;
       want.set(p.x * 1.02, 9.4, p.z + (back ? 1.3 : 2.8)); look.set(p.x, Math.min(p.y, -2), p.z);
       fov = 54; rate = 3.6;
     } else if (chars) {
       this._leanTo(chars[focusId], dt);
-      let sx = 0, sz = 0, w = 0, n = 0, x0 = 99, x1 = -99, z0 = 99, z1 = -99, top = 0;
-      const out = this.duel ? 3 : 0; // the last two are worth a look past the edge
+      let sx = 0, sz = 0, w = 0, n = 0, x0 = 99, x1 = -99, z0 = 99, z1 = -99, top = 0, high = 0;
+      const wide = this.duel || this.high > 0.5 ? 3 : 0; // the last two are worth a look past the edge
       for (const c of chars) {
         if (!c.active || c.pos.y < -1.2) continue; // eliminated and falling players leave the frame
-        const k = c.id === focusId && !this.duel ? 2.2 : 1; n++;
-        const x = clamp(c.pos.x, -9 - out, 9 + out), z = clamp(c.pos.z, -7 - out, 7 + out);
-        top = Math.max(top, c.pos.y - 1.5);
+        const k = c.id === focusId && !this.duel ? 2.2 + Math.min(this.high, 5) * 0.9 : 1; n++;
+        const x = clamp(c.pos.x, -9 - wide, 9 + wide), z = clamp(c.pos.z, -7 - wide, 7 + wide);
+        top = Math.max(top, c.pos.y - 1.5); high += Math.max(0, c.pos.y - 2.4) * k;
         sx += x * k; sz += z * k; w += k; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
       }
       if (w) {
         const f = 1 - Math.exp(-dt * 3.2);
-        this.focus.x += (clamp(sx / w, -4.5 - out, 4.5 + out) - this.focus.x) * f;
+        this.focus.x += (clamp(sx / w, -4.5 - wide, 4.5 + wide) - this.focus.x) * f;
         // Close up, whoever stands nearer to the camera is the first to drop out of the picture.
         this.focus.z += ((this.duel ? clamp(sz / w * 0.4 + z1 * 0.6, -4.5, 7) : clamp(sz / w, -3.2, 3.2)) - this.focus.z) * f;
         const aspect = this.camera.aspect;
-        const need = Math.max((x1 - x0) / Math.min(1.9, aspect) * 0.98, (z1 - z0) * 1.15) + (this.duel ? 4.9 + top * 1.5 : 6.6);
+        const need = Math.max((x1 - x0) / Math.min(1.9, aspect) * 0.98, (z1 - z0) * 1.15) + (this.duel ? 4.9 + Math.min(top, 3) * 1.5 : 6.6);
         // One of two is on the way back: wait for them instead of closing in on the other.
         const d = clamp(need, this.duel ? (n > 1 ? 8 : 11) : 10.6, 16.6) * (aspect < 1.4 ? 1.4 / aspect : 1);
         this.dist += (d - this.dist) * (1 - Math.exp(-dt * (this.duel && d > this.dist ? 5 : 1.6))); // close in slowly, back off at once
       }
-      const D = this.dist * this.distScale;
+      // A part of the roof is about to go: whoever looks at the screen has to see which one.
+      const s = ROOF.phase === 'warn' ? ROOF.strip : null, see = this.see, ks = 1 - Math.exp(-dt * (s ? 4 : 1.8)), side = s ? s.side : -1;
+      see.x += ((side === 0 ? 1 : side === 1 ? -1 : 0) - see.x) * ks; see.z += ((side === 2 ? 1 : side === 3 ? -1 : 0) - see.z) * ks;
+      this.high += ((w ? (high / w) * 0.45 + Math.max(0, top - 0.9) * 0.75 : 0) - this.high) * (1 - Math.exp(-dt * 3.4));
+      const D = this.dist * this.distScale + this.high * 1.05, H = this.high; // the whole party in the air: back off, rise, and keep the roof in sight for the landing
       want.set(this.focus.x * 0.9, D * 0.46 + 0.6, this.focus.z + D * 0.88);
       look.set(this.focus.x * 0.96, 1.15 + D * 0.04, this.focus.z - 1.2);
-      const L = this.lean, back = Math.max(0, -L.z), front = Math.max(0, L.z), side = Math.abs(L.x);
+      want.y += H * 0.62; look.y += H * 0.6;
+      const front = Math.max(0, see.z), far = Math.max(0, -see.z), beside = Math.abs(see.x);
+      want.x += see.x * 1.1; look.x += see.x * 1.7; want.y += front * 2.2 + beside * 0.9 + far * 0.4; want.z += front * 3.3 + beside * 1.5 + far * 0.6; look.z += front * 1.9; look.y -= front * 0.4;
+      const L = this.lean, back = Math.max(0, -L.z), near = Math.max(0, L.z), out = Math.abs(L.x);
       want.x += L.x * 1.5; look.x += L.x * 1.9; want.y += L.y * 1.1 + back * 1.6; want.z -= back * 1.4;
-      look.y -= side * 0.7 + back * 1.5 + front * 0.5; look.z += front * 1.7;
+      look.y -= out * 0.7 + back * 1.5 + near * 0.5; look.z += near * 1.7;
       rate = 7;
     } else return;
     const k = 1 - Math.exp(-dt * rate);

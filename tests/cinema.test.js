@@ -50,7 +50,7 @@ test('online the clock is shared: slow motion waits until the server has decided
 });
 
 test('a last-second rescue takes the camera back', () => {
-  const sim = fight(), s = studio(sim); sim.characters[1].spawn(11, -1.8, 0, 0); sim.characters[1].fallEmitted = true; s.frame(); assert.equal(s.cinema.victim, sim.characters[1]);
+  const sim = fight(), s = studio(sim); sim.characters[1].spawn(11, -2.6, 0, 0); sim.characters[1].fallEmitted = true; s.frame(); assert.equal(s.cinema.victim, sim.characters[1]);
   sim.characters[1].spawn(3, 0.82, 0, 0); s.frame(); s.frame(); assert.equal(s.cinema.victim, null); assert.equal(s.rig.shot, null); sim.dispose();
 });
 

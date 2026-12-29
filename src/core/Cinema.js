@@ -50,8 +50,11 @@ export class Cinema {
 
   _slow() { this.slowT = 0; this.slowed = true; this.g.audio.play('slowmo'); }
 
-  /** Below the reach of every ledge there is no way back up. */
-  _doomed(c) { return c.active && c.lives === 1 && c.fallEmitted && !c.hanging && c.pos.y < CONFIG.mishap.ledge.bottom; }
+  /** Below the reach of the longest arm there is no way back up. Unless up is about to change. */
+  _doomed(c) {
+    const L = CONFIG.mishap.ledge;
+    return c.active && c.lives === 1 && c.fallEmitted && !c.hanging && c.pos.y < (c.reached || c.ledgeCd > 0 ? L.bottom : L.reachBottom) && this.m.sim.gravity.kind !== 'flip';
+  }
 
   /** Once per frame, before the match moves on. Returns how fast time passes in this frame. */
   frame(dt) {

@@ -8,12 +8,21 @@
 - [x] Spatial hit detection, one hit per target per swing, stagger immunity after a stun
 - [x] Thrown characters bowl over others
 - [x] Stumbling after solid hits, tripping over cones, crates, barrels, kerbs and people when sprinting or off balance
-- [x] Teetering on the brink, flapping over the void, hanging from the edge, climbing back, stepping on fingers
+- [x] Teetering on the brink, flapping over the void, hanging from the edge by two hands or one, climbing back
+- [x] Falling too fast for that: E stretches an arm out, once per fall, for about a third of a second
+- [x] Whoever stands above decides: pry one hand loose, kick, or pull up. Pulling restores balance for both. Shaky helpers, and everybody under
+  heavy gravity, go over; the one below can drag the helper down and climb up instead; a push from behind ends it for both
 - [x] Balance meter that scales knockback and stagger, with regeneration
-- [x] Four gravity events (low, heavy, side, pulse) with warnings, floor telegraphs, smooth return. Low gravity always opens after 8 to 10 s
+- [x] Five gravity events (low, heavy, side, pulse, flip) with warnings, floor telegraphs, smooth return. Low gravity always opens after 8 to 10 s
   with a 3 s warning; the others follow every 12 to 18 s with 2.5 s
+- [x] Gravity flip: 1.4 s of warning, then everybody and everything loose floats up for about three seconds and has to come down on the roof
+  again. It also lifts those who had just fallen
 - [x] Knockout credit, 3 lives, 2 s respawn, 1.5 s protection, safe spawn choice
 - [x] 90 s matches, all tie-breaks, sudden death on a tilting roof
+- [x] Crumbling roof: from 30 s before the end (or 40 s into the match once two are left) one side after another cracks for 2.4 s and falls, from
+  18 x 14 m to 12 x 8.4 m. Everything that stood there goes along, broken edges can be held like the old ones
+- [x] The match remembers: REVENGE!, DOUBLE KO!, BETRAYAL!, DENIED!, NOT TODAY! and KARMA! are detected from what happened between the same
+  toys before, chained when they touch, and told again in the results
 - [x] Three bot personalities, plus a fourth ("chaotic") for Bonk when you pick someone else; three difficulty levels
 
 **Online**
@@ -48,10 +57,12 @@
 - [x] Shared arena camera with fixed heading, framing, restrained shake (can be disabled)
 - [x] Big moments: a short lens snap on heavy punches, a zoom that follows strong throws (full strength for the player's own, weaker for everybody
   else's), a closer camera for the last two, half a second of slow motion on the final knockout, a victory dance of its own for every character
+- [x] Falling slabs, bent steel and the neighbours' rooms behind the missing walls
+- [x] One queue for all big words on the screen: small talk never covers something important
 - [x] Visual hit-stop (36 ms light, 60 to 85 ms heavy) that never pauses the physics
 - [x] Quiet HUD: list of controls in the first match only, then one contextual hint at a time that stops once learned; full stamina and dash bars hide
 - [x] Menu, how to play, settings, character select, intro, countdown, HUD, pause, spectate, results, rematch
-- [x] 32 synthesised sounds; master and effects volume; music bus with `playMusic()`
+- [x] 49 synthesised sounds; master and effects volume; music bus with `playMusic()`
 
 **Technical**
 - [x] Fixed 1/60 s timestep with interpolation; deterministic for a given seed and inputs

@@ -5,6 +5,8 @@ import { FX } from '../render/Effects.js';
 import { STATE } from '../sim/Character.js';
 import { Predictor } from '../net/Predictor.js';
 import { GROUND } from '../render/city/atmosphere.js';
+import { BREAK } from '../render/city/cityPlan.js';
+import { ROOF } from '../render/liveRoof.js';
 
 const card = (id) => ROSTER.find((r) => r.id === id);
 
@@ -26,6 +28,8 @@ class Plunge {
     for (const [k, value] of Object.entries({ pos: this.pos, prevPos: this.pos, rot: this.q, prevRot: this.q, vel: this.vel, active: true, state: STATE.FALLING, attack: null })) Object.defineProperty(this.ghost, k, { value });
     this.t = 0; this.act = ACTS[Math.floor(Math.random() * ACTS.length)]; this.roll = (Math.random() - 0.5) * 1.4;
   }
+  /** The street, or whatever is left of our own building on the way there. */
+  get floor() { return Math.abs(this.pos.x) < 8.9 && Math.abs(this.pos.z) < 6.9 ? BREAK : GROUND; }
   /** False once it has arrived. */
   step(dt) {
     this.t += dt; this.vel.y -= 26 * dt;
@@ -36,7 +40,7 @@ class Plunge {
       this.spin.setFromAxisAngle(UP, this.roll + Math.sin(this.t * 2.6) * 0.35).multiply(this.act === 'swim' ? FACE_DOWN : FACE_UP);
       this.q.slerp(this.spin, 1 - Math.exp(-dt * 6));
     }
-    return this.pos.y > GROUND + 1;
+    return this.pos.y > this.floor + 1;
   }
 }
 
@@ -46,7 +50,9 @@ class Plunge {
  */
 class MatchBase {
   constructor(game, sim, me) {
-    this.g = game; this.sim = sim; this.me = me; this.time = 0; this.events = []; this.steps = 0; this.trail = 0; this.plunges = [null, null, null, null];
+    this.g = game; this.sim = sim; this.me = me; this.time = 0; this.events = []; this.steps = 0; this.trail = 0; this.crumbled = false;
+    /** Moments of this match, for the recap: {t, kind, id, other, how, chain}. */
+    this.story = []; this.plunges = [null, null, null, null];
     this.actors = sim.characters; this.props = sim.props;
     /** Display name and colour per slot. */
     this.players = sim.characters.map((c) => ({ name: card(c.rosterId).name, color: card(c.rosterId).color, char: c.rosterId, human: c.id === me }));
@@ -54,6 +60,8 @@ class MatchBase {
   }
 
   get human() { return this.sim.characters[this.me]; }
+  /** Seconds fought so far. */
+  get clock() { return CONFIG.match.duration - this.sim.timeLeft + this.sim.suddenT; }
 
   /** Called on a knockout. */
   plunge(id) { this.plunges[id] = new Plunge(this.actors[id], this.views[id]); }
@@ -61,9 +69,9 @@ class MatchBase {
   _plunge(i, v, dt) {
     const p = this.plunges[i], { fx } = this.g.stage;
     if (!p.step(dt)) { // hits the street, far below
-      const { x, z } = p.pos; this.plunges[i] = null; v.root.visible = false;
-      for (let k = 0; k < 9; k++) { const w = (k / 9) * 6.28; fx.sprite(FX.PUFF, x + Math.cos(w) * 1.6, GROUND + 1.4, z + Math.sin(w) * 1.6, { size: 3.4, life: 0.75, vx: Math.cos(w) * 6, vz: Math.sin(w) * 6, vy: 1.5, drag: 2.5 }); }
-      fx.sprite(FX.BURST2, x, GROUND + 2, z, { size: 6, life: 0.4, pop: 1 }); this.g.audio.play('land', { x: Math.max(-9, Math.min(9, x)), power: 5 });
+      const { x, z } = p.pos, y = p.floor; this.plunges[i] = null; v.root.visible = false;
+      for (let k = 0; k < 9; k++) { const w = (k / 9) * 6.28; fx.sprite(FX.PUFF, x + Math.cos(w) * 1.6, y + 1.4, z + Math.sin(w) * 1.6, { size: 3.4, life: 0.75, vx: Math.cos(w) * 6, vz: Math.sin(w) * 6, vy: 1.5, drag: 2.5 }); }
+      fx.sprite(FX.BURST2, x, y + 2, z, { size: 6, life: 0.4, pop: 1 }); this.g.audio.play('land', { x: Math.max(-9, Math.min(9, x)), power: 5 });
       return;
     }
     v.root.visible = true; v.act = p.act; v.update(p.ghost, 1, dt, this.time, null);
@@ -72,6 +80,7 @@ class MatchBase {
 
   render(dt, a) {
     const C = this.actors, { stage } = this.g;
+    ROOF.follow(this.sim.roof);
     this.trail += dt;
     const puff = this.trail > 0.035; if (puff) this.trail = 0;
     const warn = this.sim.gravity.phase === 'warn' && this.sim.gravity.t > this.sim.gravity.warningTime - 0.8;

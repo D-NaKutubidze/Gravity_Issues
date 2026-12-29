@@ -3,6 +3,8 @@ import { CONFIG, ROSTER } from '../config.js';
 import { GRAVITY_INFO } from '../core/EventDirector.js';
 import { ONLINE } from '../net/NetClient.js';
 import { HINTS, Tutor } from './Tutor.js';
+import { PRIO, Shouts } from './Shouts.js';
+import { highlights, MOMENTS, tell } from './moments.js';
 import { cleanCode, cleanName, CODE_LENGTH, MAX_NAME } from '../net/protocol.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -11,7 +13,7 @@ const btn = (act, text, cls = '') => `<button class="btn ${cls}" data-act="${act
 const LOGO = '<img class="logo" src="./logo.webp" alt="Gravity Issues" draggable="false">';
 const ICON = {
   low: '<path d="M12 21V6M5 12l7-8 7 8"/>', heavy: '<path d="M12 3v15M5 12l7 8 7-8"/>', side: '<path d="M3 12h15M12 5l8 7-8 7"/>',
-  pulse: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9" stroke-dasharray="6 4"/>',
+  pulse: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9" stroke-dasharray="6 4"/>', flip: '<path d="M7 21V5M2 10l5-6 5 6M17 3v16M12 14l5 6 5-6"/>',
 };
 /** Player names come from strangers. */
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -66,8 +68,9 @@ export class UI {
         <div class="grav" hidden><span class="ic"></span><div><b></b><em></em><div class="gbar"><i></i></div></div><strong></strong></div>
         <ul class="feed"></ul>
         <div class="center"><div class="shout"></div></div>
+        <div class="moment" role="status"><img alt="" class="a"><div><b></b><span></span></div><img alt="" class="b"><i></i></div>
         <div class="intro"><b>KNOCK ’EM OFF THE ROOF!</b><p>Last toy standing wins</p></div>
-        <div class="hang" hidden><b><kbd>SPACE</kbd> CLIMB!</b><div><i></i></div></div>
+        <div class="hang" hidden><b></b><div><i></i></div></div>
         <div class="you"><div class="stam"><i></i><span>STAMINA</span></div><div class="dash"><i></i><span>DASH</span></div></div>
         <p class="keys"><span><kbd>WASD</kbd>move</span><span><kbd>SPACE</kbd>jump</span><span><kbd>LMB</kbd>/<kbd>J</kbd>punch</span><span><kbd>RMB</kbd>/<kbd>K</kbd>heavy</span><span><kbd>E</kbd>grab, throw</span><span><kbd>SHIFT</kbd>dash</span><span><kbd>Q</kbd>block</span></p>
         <p class="hint" role="status"><kbd></kbd><span></span></p>
@@ -77,6 +80,7 @@ export class UI {
       </section>
       <section id="results" class="screen">
         <div class="right"><h2></h2><table><thead><tr><th></th><th>Toy</th><th>KOs</th><th>Falls</th><th>Lives</th><th>Damage</th></tr></thead><tbody></tbody></table>
+        <ol class="story"></ol>
         <div class="row">${btn('rematch', 'REMATCH', 'big')}${btn('select', 'CHANGE TOY', 'dark')}${btn('menu', 'MENU', 'dark')}<p class="wait"></p></div></div>
       </section>
       <p class="link" role="status" hidden></p>
@@ -92,9 +96,9 @@ export class UI {
     this.root.addEventListener('input', (e) => { if (e.target.id === 'code') e.target.value = cleanCode(e.target.value); });
     this.root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && $('#online').classList.contains('on')) this._join(e.target.id === 'nick' && !$('#code').value); });
     this.root.addEventListener('change', (e) => { if (e.target.type === 'range') game.audio.play('light'); });
-    this.el = { clock: $('.clock b'), clockBox: $('.clock'), grav: $('.grav'), feed: $('.feed'), shout: $('.shout'), stam: $('.stam'), dash: $('.dash'), hang: $('.hang'), keys: $('.keys'), hint: $('.hint'), you: $('.you'), intro: $('.intro'), tint: $('.tint'), spec: $('.spec'), modal: $('#modal'), link: $('.link'), ping: $('.ping'), tags: $('.tags') };
+    this.el = { clock: $('.clock b'), clockBox: $('.clock'), grav: $('.grav'), feed: $('.feed'), shout: $('.shout'), moment: $('.moment'), stam: $('.stam'), dash: $('.dash'), hang: $('.hang'), keys: $('.keys'), hint: $('.hint'), you: $('.you'), intro: $('.intro'), tint: $('.tint'), spec: $('.spec'), modal: $('#modal'), link: $('.link'), ping: $('.ping'), tags: $('.tags') };
     this.tutor = new Tutor(game.settings.learned); this.busyT = 0;
-    this.shoutT = 0; this.modalKind = null; this.proj = new Vector3(); this.tagEls = [];
+    this.shouts = new Shouts(); this.moments = new Shouts(); this.modalKind = null; this.proj = new Vector3(); this.tagEls = [];
     this._mute(); this.syncSelect();
   }
 
@@ -200,7 +204,7 @@ export class UI {
       <div>Graphics ${seg('quality', ['low', 'medium', 'high'])}</div><div>Bot difficulty ${seg('difficulty', ['easy', 'normal', 'hard'])}</div><label>Camera shake and zoom<input type="checkbox" ${s.shake ? 'checked' : ''} data-set="shake"></label><label>Hints in a match<input type="checkbox" ${s.hints ? 'checked' : ''} data-set="hints"></label></div>`;
     const html = {
       how: `<h2>HOW TO PLAY</h2><p class="lead">Knock everyone off the roof. Hits drain <b>balance</b>: the lower it gets, the further you fly.</p>
-        <div class="two"><dl><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd><dt><kbd>SPACE</kbd></dt><dd>Jump</dd><dt><kbd>LMB</kbd> <kbd>J</kbd></dt><dd>Punch. Three in a row launches</dd><dt><kbd>RMB</kbd> <kbd>K</kbd></dt><dd>Heavy punch. Slow, rude</dd><dt><kbd>E</kbd></dt><dd>Grab, then <kbd>E</kbd> again to throw. Beats blocking</dd><dt><kbd>SHIFT</kbd></dt><dd>Dash. Hold to sprint, but sprinting feet trip over cones, kerbs and people</dd><dt><kbd>Q</kbd></dt><dd>Block. Do it late to stun the attacker</dd><dt>Hanging?</dt><dd><kbd>SPACE</kbd> climbs back up. If somebody else hangs there, punch the edge</dd></dl>
+        <div class="two"><dl><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd><dt><kbd>SPACE</kbd></dt><dd>Jump</dd><dt><kbd>LMB</kbd> <kbd>J</kbd></dt><dd>Punch. Three in a row launches</dd><dt><kbd>RMB</kbd> <kbd>K</kbd></dt><dd>Heavy punch. Slow, rude</dd><dt><kbd>E</kbd></dt><dd>Grab, then <kbd>E</kbd> again to throw. Beats blocking</dd><dt><kbd>SHIFT</kbd></dt><dd>Dash. Hold to sprint, but sprinting feet trip over cones, kerbs and people</dd><dt><kbd>Q</kbd></dt><dd>Block. Do it late to stun the attacker</dd><dt>Hanging?</dt><dd><kbd>SPACE</kbd> climbs. Falling past the edge, <kbd>E</kbd> stretches an arm out</dd><dt>They hang?</dt><dd><kbd>E</kbd> pulls them up, <kbd>J</kbd> pries a hand loose, <kbd>K</kbd> kicks. Helpers can be pulled over, too</dd></dl>
         <ul class="gl">${Object.entries(GRAVITY_INFO).map(([k, i]) => `<li style="--c:${i.color}"><span class="ic">${icon(k)}</span><div><b>${i.name}</b><p>${i.hint}</p></div></li>`).join('')}</ul></div>${btn('close', 'GOT IT')}`,
       settings: `<h2>SETTINGS</h2>${settings}${btn('close', 'DONE')}`,
       pause: `<h2>PAUSED</h2>${settings}<div class="row">${btn('resume', 'RESUME', 'big')}${btn('how', 'CONTROLS', 'dark')}${btn('rematch', 'RESTART', 'dark')}${btn('menu', 'QUIT', 'dark')}</div>`,
@@ -221,7 +225,7 @@ export class UI {
     const card = (c) => `<div class="card${c.id === me ? ' me' : ''}" style="--c:${players[c.id].color}"><img alt="" src="${this.portraits[c.rosterId]}"><div><b><span>${esc(players[c.id].name)}</span>${c.id === me ? '<small>YOU</small>' : ''}</b><span class="lives">${'<i></i>'.repeat(CONFIG.match.lives)}</span><div class="bal"><i></i></div></div></div>`;
     $('.cards.a').innerHTML = sim.characters.slice(0, 2).map(card).join(''); $('.cards.b').innerHTML = sim.characters.slice(2).map(card).join('');
     this.cards = [...this.root.querySelectorAll('.card')].map((el) => ({ el, bal: $('.bal i', el), lives: [...el.querySelectorAll('.lives i')], v: -1, l: -1, dead: null }));
-    this.el.feed.innerHTML = ''; this.el.shout.className = 'shout'; this.el.shout.textContent = ''; this.shoutT = 0;
+    this.el.feed.innerHTML = ''; this.el.shout.className = 'shout'; this.el.shout.textContent = ''; this.el.moment.className = 'moment'; this.shouts.clear(); this.moments.clear(); this.shown = this.told = null;
     this.el.tags.innerHTML = players.map((p, i) => (match.online && p.human && i !== me ? `<b data-tag="${i}" style="--c:${p.color}">${esc(p.name)}</b>` : '')).join('');
     this.tagEls = [...this.el.tags.children].map((el) => ({ el, i: +el.dataset.tag }));
     this.el.ping.hidden = !match.online;
@@ -233,6 +237,9 @@ export class UI {
   }
 
   _once(k, v, f) { if (this.last[k] !== v) { this.last[k] = v; f(v); } }
+
+  /** Names of the two punches on whatever the player uses. */
+  _keys() { return this.g.input.mouseMode ? ['LMB', 'RMB'] : ['J', 'K']; }
 
   updateHud(match, dt) {
     const E = this.el, { sim } = match;
@@ -253,8 +260,8 @@ export class UI {
     if (this.tutor.dirty) { this.tutor.dirty = false; S.set('learned', this.tutor.serialize()); }
     this._once('hint', hint, (h) => {
       E.hint.classList.toggle('on', !!h); if (!h) return;
-      const k = HINTS[h].key, mouse = this.g.input.mouseMode;
-      E.hint.firstElementChild.textContent = k === 'MOUSE1' ? (mouse ? 'LMB' : 'J') : k === 'MOUSE2' ? (mouse ? 'RMB' : 'K') : k; E.hint.lastElementChild.innerHTML = HINTS[h].text;
+      const k = HINTS[h].key, [k1, k2] = this._keys();
+      E.hint.firstElementChild.textContent = k === 'MOUSE1' ? k1 : k === 'MOUSE2' ? k2 : k; E.hint.lastElementChild.innerHTML = HINTS[h].text.replace('{1}', k1).replace('{2}', k2);
       E.hint.classList.toggle('hot', !!HINTS[h].urgent); E.hint.style.animation = 'none'; void E.hint.offsetWidth; E.hint.style.animation = '';
     });
     this._once('keys', lesson && !hint && sim.gravity.phase !== 'warn', (v) => E.keys.classList.toggle('off', !v));
@@ -265,14 +272,16 @@ export class UI {
       if (k.dead !== !c.alive) { k.dead = !c.alive; k.el.classList.toggle('dead', !c.alive); }
     });
     const me = match.human;
-    this._once('hg', me.active && me.hanging, (v) => { E.hang.hidden = !v; });
-    if (me.hanging) this._once('gr', me.climb > 0 ? 100 : Math.round(me.grip / (me.gripMax || 1) * 50) * 2, (v) => { E.hang.lastElementChild.firstElementChild.style.transform = `scaleX(${v / 100})`; E.hang.classList.toggle('low', v < 36); });
+    this._once('hw', !me.active ? null : me.rescue >= 0 ? 'pull' : !me.hanging ? null : me.savior >= 0 ? 'helped' : me.hands < 2 ? 'one' : 'two', (w) => {
+      const [k1] = this._keys(); E.hang.hidden = !w; if (w) E.hang.firstElementChild.innerHTML = { pull: '<kbd>E</kbd> LET GO', helped: `<kbd>SPACE</kbd> CLIMB <kbd>${k1}</kbd> PULL!`, one: '<kbd>SPACE</kbd> CLIMB!', two: '<kbd>SPACE</kbd> CLIMB!' }[w]; E.hang.classList.toggle('one', w === 'one');
+    });
+    if (me.hanging || me.rescue >= 0) this._once('gr', me.rescue >= 0 ? Math.round((1 - Math.min(1, me.strain)) * 50) * 2 : me.savior >= 0 || me.climb > 0 ? 100 : Math.round(me.grip / (me.gripMax || 1) * 50) * 2, (v) => { E.hang.lastElementChild.firstElementChild.style.transform = `scaleX(${v / 100})`; E.hang.classList.toggle('low', v < 36); });
     // Full bars say nothing, so they step aside until something is spent.
     this.busyT = me.active && (me.stamina < 99 || me.dashCd > 0) ? 1 : this.busyT - dt;
     this._once('you', me.active && this.busyT > 0, (v) => E.you.classList.toggle('off', !v));
     this._once('st', Math.round(me.stamina), (v) => { E.stam.firstElementChild.style.transform = `scaleX(${v / 100})`; E.stam.classList.toggle('low', v < CONFIG.stamina.dashCost); });
     this._once('da', Math.round((1 - me.dashCd / CONFIG.dash.cooldown) * 20), (v) => { E.dash.firstElementChild.style.transform = `scaleX(${v / 20})`; E.dash.classList.toggle('ready', v >= 20); });
-    if (this.shoutT > 0) { this.shoutT -= dt; if (this.shoutT <= 0) E.shout.className = 'shout'; }
+    this._speak(dt);
 
     const g = sim.gravity;
     if (this.grav) {
@@ -293,9 +302,29 @@ export class UI {
   gravityActive(kind) { this.el.grav.className = 'grav live'; this.el.tint.style.opacity = kind === 'pulse' ? 0 : 1; if (kind === 'pulse') $('strong', this.el.grav).textContent = '!'; }
   gravityEnd() { this.grav = null; this.el.grav.hidden = true; this.el.tint.style.opacity = 0; }
 
-  /** @param low at the bottom, out of the way of whoever is on stage */
-  announce(text, time, tone = 'yellow', big = false, low = false) {
-    const s = this.el.shout; s.textContent = text; s.className = 'shout'; void s.offsetWidth; s.className = `shout on ${tone}${big ? ' big' : ''}${low ? ' low' : ''}`; this.shoutT = time;
+  /** @param o.low at the bottom, out of the way of whoever is on stage; o.prio see Shouts */
+  announce(text, time, tone = 'yellow', { big = false, low = false, prio = PRIO.CHATTER } = {}) {
+    if (prio <= PRIO.KO && this.moments.now) return; // the bigger word is already up there
+    this.shouts.say({ text, time, prio, cls: `shout on ${tone}${big ? ' big' : ''}${low ? ' low' : ''}` }); this._speak(0);
+  }
+
+  /** Something the match remembers. Big when it is about the player, a line in the feed when it is not. */
+  moment(m, match) {
+    const M = MOMENTS[m.kind], P = match.players, name = (i) => `<u style="--c:${P[i].color}">${esc(P[i].name)}</u>`, story = tell(m, name);
+    if (m.id !== match.me && m.other !== match.me && match.human.alive) { this._note(`<em style="--c:${M.color}">${M.name}</em> ${story}`); return false; }
+    if (this.shouts.now && this.shouts.now.prio <= PRIO.KO) this.shouts.clear();
+    this.moments.say({ time: 1.9, prio: PRIO.MOMENT, name: M.name, color: M.color, story, chain: m.chain, a: this.portraits[P[m.id].char], b: m.other === null ? '' : this.portraits[P[m.other].char] }); this._speak(0);
+    return true;
+  }
+
+  /** Put on screen whatever the two queues have on top. */
+  _speak(dt) {
+    const s = this.shouts.step(dt), m = this.moments.step(dt), S = this.el.shout, E = this.el.moment;
+    if (s !== this.shown) { this.shown = s; S.className = 'shout'; if (s) { if (this.moments.now) s.cls = `${s.cls.replace(' below', '')} below`; S.textContent = s.text; S.style.setProperty('--fit', Math.min(1, 17 / s.text.length)); void S.offsetWidth; S.className = s.cls; } }
+    if (m === this.told) return;
+    this.told = m; E.className = 'moment'; S.classList.toggle('below', !!m); if (!m) return;
+    E.style.setProperty('--c', m.color); $('b', E).textContent = m.name; $('span', E).innerHTML = m.story; $('.a', E).src = m.a; $('.b', E).hidden = !m.b; if (m.b) $('.b', E).src = m.b; $('i', E).textContent = m.chain > 1 ? `×${m.chain}` : '';
+    void E.offsetWidth; E.className = `moment on${m.chain > 1 ? ' chain' : ''}`;
   }
   bump(id) { const e = this.cards?.[id]?.el; if (!e) return; e.classList.remove('hit'); void e.offsetWidth; e.classList.add('hit'); }
 
@@ -317,6 +346,7 @@ export class UI {
       [(r, i) => i > 0 && r.kos >= 2 && r.kos === most('kos'), (r) => `Did the work. ${r.kos} times. Lost anyway`],
       [(r) => r.trips >= 2 && r.trips === most('trips'), (r) => `Tripped ${r.trips} times. The floor is fine`],
       [(r) => r.hangs >= 2 && r.hangs === most('hangs'), (r) => `Held on by the fingertips. ${r.hangs} times`],
+      [(r) => r.saves >= 1 && r.saves === most('saves'), (r) => `Pulled ${r.saves === 1 ? 'somebody' : `${r.saves} people`} up. Soft inside`],
       [(r) => r.throws >= 2 && r.throws === most('throws'), (r) => `Threw ${r.throws} friends off balance`],
       [(r, i) => i === 0 && r.falls === 0, () => 'Never fell. Suspicious'],
       [(r, i) => i === 0, () => 'Last toy standing. Barely'],
@@ -330,12 +360,14 @@ export class UI {
     return rows.map((r, i) => { const k = ideas.findIndex(([f], n) => !used.has(n) && f(r, i)); used.add(k); return k < 0 ? '' : ideas[k][1](r); });
   }
 
-  results(rows) {
+  results(rows, { story = [], players = [], me = -1 } = {}) {
     const titles = this._titles(rows);
     const w = rows[0], net = this.g.net; $('#results h2').textContent = w.me ? 'YOU WIN!' : `${w.name.toUpperCase()} WINS!`;
     $('#results [data-act=select] span').textContent = net ? 'BACK TO THE ROOM' : 'CHANGE TOY'; $('#results [data-act=menu] span').textContent = net ? 'LEAVE ROOM' : 'MENU';
     $('#results .btn.big').hidden = false; $('#results .wait').hidden = true;
     if (net?.lobby) this.lobby(net.lobby);
     $('#results tbody').innerHTML = rows.map((r, i) => `<tr class="${r.me ? 'me' : ''}" style="--c:${byId[r.id].color};--d:${0.15 + i * 0.1}s"><td>${i + 1}</td><td><img alt="" src="${this.portraits[r.id]}"><b>${esc(r.name)}</b>${r.me ? '<small>YOU</small>' : ''}<em>${titles[i]}</em></td><td>${r.kos}</td><td>${r.falls}</td><td>${r.lives}</td><td>${r.damage}</td></tr>`).join('');
+    const name = (i) => `<u style="--c:${players[i].color}">${esc(players[i].name)}</u>`, clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+    $('#results .story').innerHTML = highlights(story, me).map((m, i) => `<li style="--c:${MOMENTS[m.kind].color};--d:${0.6 + i * 0.12}s"><time>${clock(m.t)}</time><b>${MOMENTS[m.kind].name}</b><span>${tell(m, name)}</span></li>`).join('');
   }
 }
