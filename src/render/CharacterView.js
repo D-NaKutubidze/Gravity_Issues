@@ -43,11 +43,12 @@ const FACES = {
   strain:    [MOUTH.TEETH, 1.16, 0.6, 0.05, 0.2, 0.2, -0.5],
 };
 const REST = { bonk: 'neutral', bruiser: 'angry', bubble: 'victorious', zip: 'confident' };
+/** loose: how much the soft body wobbles by itself, spring: damping of squash and stretch (less = bouncier) */
 const PERSONA = {
-  bonk:    { bob: 3.2, amp: 0.018, sway: 0.05, guard: [0.63, -0.12, 0.36], pitch: 0 },
-  bruiser: { bob: 2.1, amp: 0.022, sway: 0.03, guard: [0.5, -0.1, 0.62], pitch: 0.1 },
-  bubble:  { bob: 4.4, amp: 0.03, sway: 0.09, guard: [0.68, -0.08, 0.32], pitch: -0.03 },
-  zip:     { bob: 6.4, amp: 0.026, sway: 0.05, guard: [0.5, -0.12, 0.5], pitch: 0.05 },
+  bonk:    { bob: 3.2, amp: 0.022, sway: 0.06, guard: [0.66, -0.14, 0.36], pitch: 0, loose: 0.32, spring: 0.27 },
+  bruiser: { bob: 2.1, amp: 0.016, sway: 0.025, guard: [0.66, -0.3, 0.46], pitch: 0.1, loose: 0.08, spring: 0.46 },
+  bubble:  { bob: 4.4, amp: 0.048, sway: 0.11, guard: [0.72, -0.08, 0.32], pitch: -0.03, loose: 0.5, spring: 0.17 },
+  zip:     { bob: 6.4, amp: 0.024, sway: 0.05, guard: [0.46, -0.08, 0.5], pitch: 0.08, loose: 0.12, spring: 0.36 },
 };
 
 export class CharacterView {
@@ -162,9 +163,9 @@ export class CharacterView {
     S.step(FL, 6, this.footStiff, 0.7, dt);
     S.step(TWIST, 3, this.stiff * 0.7, 0.55, dt);
     S.step(BOB, 1, 200, 0.7, dt);
-    S.step(SQUASH, 1, 340, 0.32, dt);
+    S.step(SQUASH, 1, 340, this.p.spring, dt);
     S.step(GS_L, 2, 420, 0.45, dt);
-    const loose = c.state === 'thrown' || c.state === 'staggered' || c.state === 'falling' ? 1 : c.state === 'stumbling' || c.state === 'grabbed' ? 0.6 : 0.15;
+    const loose = c.state === 'thrown' || c.state === 'staggered' || c.state === 'falling' ? 1 : c.state === 'stumbling' || c.state === 'grabbed' ? 0.6 : this.p.loose;
     // Rubber keeps moving while the picture holds its breath: that is when everybody is looking.
     const soft = dt < real ? real * 0.45 : dt;
     M.jelly.step(soft, this.acc.x, this.acc.z, loose);

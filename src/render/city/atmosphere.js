@@ -1,3 +1,5 @@
+import { LOOK } from '../look.js';
+
 /** Street level. The roof everybody fights on is y = 0, so this is how far down it goes. */
 export const GROUND = -72;
 
@@ -6,6 +8,8 @@ export const GROUND = -72;
  * sky, skyline, facades and streets in the same light at any distance.
  */
 export const ATMOS = /* glsl */`
+#define LOOK_SAT ${LOOK.city.saturation.toFixed(3)}
+#define LOOK_FAR ${LOOK.city.farContrast.toFixed(3)}
 #define GROUND ${GROUND.toFixed(1)}
 vec3 s2l(vec3 c){ return pow(c, vec3(2.2)); }
 float h11(float p){ p = fract(p * .1031); p *= p + 33.33; return fract(p * (p + p)); }
@@ -24,6 +28,12 @@ vec3 air(vec3 c, vec3 wp, vec3 cam){
   // violet to pink first, gold only at the very end: mixed directly they would turn brown
   c = mix(c, s2l(vec3(.90,.40,.76)), (1. - exp(-pow(d / 210., 1.7))) * .55);
   return mix(c, airColor(v), (1. - exp(-pow(d / 370., 2.1))) * .96);
+}
+/** Scenery steps back behind the toys: less colour everywhere, less contrast far away. */
+vec3 scenery(vec3 c, float d){
+  float far = smoothstep(${LOOK.city.near.toFixed(1)}, ${LOOK.city.far.toFixed(1)}, d);
+  c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, mix(LOOK_SAT, ${LOOK.city.farSaturation.toFixed(3)}, far)); // the air has already taken some out there
+  return mix(s2l(vec3(.66, .50, .58)), c, mix(1., LOOK_FAR, far));
 }
 /** What a shiny thing sees when it looks at this sky */
 vec3 skyMirror(vec3 r){

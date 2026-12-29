@@ -171,7 +171,7 @@ export function cityMaterial() {
         float shade = 1. - clamp(dot(light, vec3(.45)), 0., 1.);
         base *= 1. - (1. - smoothstep(-.05, .06, printDots(gl_FragCoord.xy, 5.5 * uPx) - shade * .42)) * .16 * (1. - smoothstep(40., 130., dist));
         base = mix(base + glow, s2l(vec3(.09,.04,.18)), ink);
-        gl_FragColor = vec4(air(base, vW, cameraPosition), 1.);
+        gl_FragColor = vec4(scenery(air(base, vW, cameraPosition), dist), 1.);
         #include <colorspace_fragment>
       }`,
   });

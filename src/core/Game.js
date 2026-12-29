@@ -73,7 +73,6 @@ export class Game {
 
   _portraits() {
     const R = this.stage.renderer, scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 0.1, 20), out = {};
-    cam.position.set(0.55, 1.35, 3.1); cam.lookAt(0, 1.02, 0);
     const l = new THREE.DirectionalLight(0xffffff, 3.3); l.position.set(-2, 4, 4); scene.add(l);
     R.setPixelRatio(1); R.setSize(160, 160, false); R.setClearColor(0, 0);
     for (const r of ROSTER) {
@@ -81,6 +80,7 @@ export class Game {
       v.root.visible = true; scene.add(v.root); scene.background = new THREE.Color(r.id === 'bruiser' ? '#FFF000' : r.id === 'bonk' ? '#9000FF' : r.id === 'zip' ? '#FF7847' : '#4B008F');
       v.lookAt = { x: 0.1, y: 0 }; v.blinkT = 9; for (let i = 0; i < 30; i++) v.update(p, 1, 1 / 60, 1 + i / 60, null);
       for (const a of v.m.arms) { a.limb.mesh.visible = a.glove.visible = false; }
+      const lift = (v.m.look.profile.at(-1)[1] - 0.76) * 0.75; cam.position.set(0.55, 1.35 + lift, 3.1 + Math.max(0, lift)); cam.lookAt(0, 1.02 + lift, 0); // the face in the middle, however tall
       R.render(scene, cam); out[r.id] = this.canvas.toDataURL('image/webp', 0.9);
       for (const a of v.m.arms) { a.limb.mesh.visible = a.glove.visible = true; }
       v.root.visible = false; v.lookAt = null; this.stage.scene.add(v.root);
@@ -121,7 +121,7 @@ export class Game {
     this.stage.rig.calm(); this.stage.fx.clear(); ROOF.reset(); this.stage.arena.resetProps(); this.stage.arena.showProps(true);
     for (const v of this.views.values()) { v.emote = null; v.lookAt = null; v.root.visible = false; }
   }
-  _setScene(s, cut) { this.scene = s; s.enter(cut); }
+  _setScene(s, cut) { this.scene = s; this.stage.arena.calm = true; s.enter(cut); }
 
   toMenu(cut = false) { this._quitNet(); this._leave(); this.state = 'menu'; this._setScene(new MenuScene(this), cut); this.ui.show('menu'); }
   toSelect() { if (this.net) { this.toLobby(); return; } this._leave(); this.state = 'select'; this._setScene(new SelectScene(this), false); this.ui.show('select'); }
@@ -137,7 +137,7 @@ export class Game {
 
   _beginMatch(match) {
     this.state = 'match';
-    this.match = match; this.cinema.reset(match); this.focus = match.me;
+    this.match = match; this.stage.arena.calm = false; this.cinema.reset(match); this.focus = match.me;
     this.input.enabled = true;
     const rig = this.stage.rig;
     rig.focus.set(0, 0, 0); rig.dist = 16;

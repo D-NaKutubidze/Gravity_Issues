@@ -157,16 +157,17 @@ export const CONFIG = {
     hole: { minDuration: 5.5, maxDuration: 7, pull: 4.9, near: 2.2, far: 11, floor: 0.16, air: 13, y: 1.5, beyond: 2.2, props: 15 },
   },
 
-  /** The inflatable ring around the roof until the first gravity warning. Longer, and the opening gets dull. */
-  bumper: { on: true, radius: 0.46, minSpeed: 1.4, bounce: 0.75, kick: 2.2, lift: 1.6 },
+  /** The inflatable ring around the roof until shortly (`early`, seconds) before the first gravity warning. Longer, and the opening gets dull. */
+  bumper: { on: true, early: 0.8, radius: 0.46, minSpeed: 1.4, bounce: 0.75, kick: 2.2, lift: 1.6 },
 
   /** The roof falls apart, strip by strip. */
   crumble: {
-    startAt: 30,        // seconds left on the clock
+    startAt: 32,        // seconds left on the clock
     duelFrom: 40,       // seconds played, once only two are left
     warning: 2.4,
     interval: 7,        // from one strip to the next
     suddenInterval: 5,
+    breather: 1.2,      // between a warning about the roof and one about gravity, either way
   },
 
   /** How long the match remembers, in seconds. See Moments. */

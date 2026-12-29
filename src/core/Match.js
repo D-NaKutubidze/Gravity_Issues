@@ -102,6 +102,7 @@ class MatchBase {
         else if (c.sprinting && Math.random() < 0.5) stage.fx.dust(c.pos.x, 0, c.pos.z, 1, 0.6);
       }
     });
+    stage.fx.quiet = this.sim.gravity.phase === 'warn' || this.sim.roof.phase === 'warn' ? 0.7 : 1;
     const h = C[this.me], p = this.plunges[this.me];
     stage.rig.fall = p ? p.pos : h.active && h.fallEmitted && this.sim.phase !== 'over' ? this.views[this.me].pos : null;
     stage.arena.updateProps(this.props, a);

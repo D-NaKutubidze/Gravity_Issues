@@ -48,6 +48,7 @@
 
 **Presentation**
 - [x] Four procedural characters with jointed, flexible limbs, springs, eight mouths, eyelids, brows, gaze
+- [x] Four shapes that can be told apart in black: BONK a pear, BRUISER shoulders and huge gloves, BUBBLE a bouncy ball, ZIP long and lean. Looks only, the physical body is the same for everybody
 - [x] Comic shader: tinted shadows, halftone, softbox highlight, rim light, ink outlines
 - [x] City built from eight kinds of buildings on a real street grid, with painted, planted and flooded roofs
 - [x] Streets 72 m below with moving traffic, crossings, lamps, trees and shop fronts
@@ -57,7 +58,9 @@
 - [x] Roof with relief, cracks, worn markings, contact shade, puddles that mirror the sky, passing cloud shadows
 - [x] Every match opens with a look over the edge; near an edge the camera shows more of the drop
 - [x] Knocked-out characters fall all the way to the street, and the camera leans out after your own
-- [x] SquadPlayz billboard, water tower, string lights and pennants, fans
+- [x] Water tower, string lights and pennants, fans
+- [x] A billboard with turning slats and five customers: SquadPlayz, Gravity Insurance, Lampra.io, Kavkaz Rally and Wobble Juice (`src/render/Billboard.js`); darker behind the menu
+- [x] Visual order: toys first, roof second, city last. All strengths in one place, `src/render/look.js`
 - [x] Physics props: cones, crates, barrels
 - [x] Shared arena camera with fixed heading, framing, restrained shake (can be disabled)
 - [x] Big moments: a short lens snap on heavy punches, a zoom that follows strong throws (full strength for the player's own, weaker for everybody
@@ -66,6 +69,9 @@
 - [x] One queue for all big words on the screen: small talk never covers something important
 - [x] Visual hit-stop (36 ms light, 60 to 85 ms heavy) that never pauses the physics
 - [x] Quiet HUD: list of controls in the first match only, then one contextual hint at a time that stops once learned; full stamina and dash bars hide
+- [x] Hints offer only what can still be done: the game looks ahead (fall, roof, reach, a person's reaction time) before it says "grab the edge", and a skill counts as learned when it worked
+- [x] One message at a time: roof and gravity never warn together, warnings go before stories, small talk and hints wait
+- [x] Score line sized by the window; from 850 px down the clock sits above the four cards, in tall narrow windows the cards stand two by two
 - [x] Menu, how to play, settings, character select, intro, countdown, HUD, pause, spectate, results, rematch
 - [x] 54 synthesised sounds; master and effects volume; music bus with `playMusic()`
 

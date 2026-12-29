@@ -32,12 +32,12 @@ export class EventDirector {
       case 'hit': {
         const heavy = e.kind === 'heavy' || e.kind === 'finisher' || e.kind === 'body';
         views[e.id].onHit(e.power, e.blocked, e);
+        const mine = e.id === me || e.by === me ? 1 : 0.45;
         if (e.kind !== 'pulse') {
-          fx.impact(e);
+          fx.impact(e, mine === 1 || !match.human.alive ? 1 : 0.68); // other people's fights in a smaller print
           const ms = e.blocked ? 30 : e.kind === 'heavy' ? 60 + Math.min(25, e.power * 1.5) : heavy ? 55 : 36;
           views[e.id].hitStop(ms); if (e.by !== null) views[e.by].hitStop(ms);
         }
-        const mine = e.id === me || e.by === me ? 1 : 0.45;
         if (heavy) rig.shake((e.blocked ? 0.16 : 0.3 + Math.min(0.2, e.power * 0.012)) * mine, e.dx, e.dz); else if (mine === 1) rig.shake(0.13, e.dx, e.dz);
         if (e.blocked) { audio.play('block', { x: px }); if (e.perfect) audio.play('perfect', { x: px }); } else { audio.play(heavy ? 'heavy' : 'light', { x: px }); if (heavy || Math.random() < 0.5) audio.play('ouch', { x: px, id: rid(e.id) }); }
         if (e.by !== null && heavy && !e.blocked) views[e.by].happyT = 0.9;
@@ -66,7 +66,7 @@ export class EventDirector {
         audio.play('ko', { x: e.x }); rig.shake(e.id === me || e.by === me ? 0.4 : 0.22);
         if (by) views[by.id].happyT = 1.6;
         ui.feed(by ? match.players[by.id] : null, match.players[v.id], by ? pick(YEET) : e.gravity ? 'had gravity issues' : pick(SELF), e.out);
-        if (e.id === me) ui.announce(e.out ? 'YOU’RE OUT!' : e.lives === 1 ? 'LAST LIFE!' : 'BONKED!', e.out ? 1.6 : 1.2, 'pink', { prio: PRIO.WARNING });
+        if (e.id === me) ui.announce(e.out ? 'YOU’RE OUT!' : e.lives === 1 ? 'LAST LIFE!' : 'BONKED!', e.out ? 1.6 : 1.2, 'pink', { prio: e.out || e.lives === 1 ? PRIO.WARNING : PRIO.KO });
         else if (e.by === me) ui.announce(pick(['K.O.!', 'SEE YA!', 'BYE-BYE!', 'PHYSICS!']), 0.95, 'yellow', { prio: PRIO.KO });
         match.plunge(e.id); if (e.out) this.g.cinema.out(e.id, e.tick);
         if (e.id === me && e.out) this.g.onHumanOut();
@@ -88,7 +88,7 @@ export class EventDirector {
       case 'flap': audio.play('flap', { x: px }); for (let i = 0; i < 3; i++) fx.sprite(FX.PUFF, C[e.id].pos.x + (Math.random() - 0.5) * 0.9, C[e.id].pos.y - 0.4, C[e.id].pos.z + (Math.random() - 0.5) * 0.9, { size: 0.26, life: 0.35, vy: -3, drag: 3 }); break;
       case 'hang':
         fx.dust(e.x, 0, e.z, 4, 0.5); fx.sprite(FX.BURST2, e.x, 0.15, e.z, { size: 0.8, life: 0.18, pop: 1 }); audio.play('hang', { x: px, id: rid(e.id) });
-        views[e.id].popV += 8; if (e.id === me) { rig.shake(0.22); ui.announce(e.late ? 'ONE HAND!' : 'HOLD ON!', 0.8, 'pink'); }
+        views[e.id].popV += 8; if (e.id === me) rig.shake(0.22); // the prompt does the talking
         break;
       case 'climb': audio.play('climb', { x: px, id: rid(e.id) }); break;
       case 'climbed': fx.dust(C[e.id].pos.x, 0, C[e.id].pos.z, 6, 0.8); views[e.id].happyT = 1; views[e.id].sp.v[16] += 3; audio.play('respawn', { x: px }); break;
@@ -96,22 +96,21 @@ export class EventDirector {
         const kick = e.how === 'kick', mine = e.id === me || e.by === me;
         views[e.id].onStomp(); fx.word(kick ? FX.POW : FX.SQUISH, e.x, 1.1, e.z, kick ? 1.7 : 1.2); fx.ring(e.x, 0.05, e.z, 0.9, 0.25, '#FF358D', 0.2);
         views[e.by].hitStop(kick ? 70 : 45); views[e.by].happyT = 1; audio.play(kick ? 'kick' : 'stomp', { x: e.x }); audio.play('ouch', { x: e.x, id: rid(e.id) }); if (mine) rig.shake(kick ? 0.4 : 0.22);
-        if (e.id === me && !e.gone) ui.announce('ONE HAND!', 0.8, 'pink');
         break;
       }
       // --- a helping hand
       case 'reach': audio.play('reach', { x: px, id: rid(e.id) }); break;
-      case 'rescue': fx.sprite(FX.BURST2, e.x, 0.3, e.z, { size: 0.8, life: 0.18, pop: 1 }); audio.play('pull', { x: px, id: rid(e.id) }); if (e.target === me) ui.announce('SOMEBODY’S HELPING!', 1, 'yellow'); break;
+      case 'rescue': fx.sprite(FX.BURST2, e.x, 0.3, e.z, { size: 0.8, life: 0.18, pop: 1 }); audio.play('pull', { x: px, id: rid(e.id) }); break;
       case 'yank': views[e.target].sp.v[16] -= 3; views[e.id].popV += 5; audio.play('struggle', { x: px, id: rid(e.id) }); if (e.target === me) { rig.shake(0.2); ui.announce('THEY’RE PULLING!', 0.8, 'pink'); } break;
       case 'rescued': { const p = C[e.target].pos; fx.sparkle(p.x, 1.2, p.z, '#00D9FF', 12); views[e.id].happyT = views[e.target].happyT = 1.4; audio.play('rescued', { x: p.x }); break; }
       case 'overboard': fx.word(FX.OOPS, C[e.id].pos.x, 2, C[e.id].pos.z, 1.5); audio.play('trip', { x: px, id: rid(e.id) }); if (e.id === me) rig.shake(0.35, 0, 0); break;
       case 'lifted': fx.sparkle(C[e.id].pos.x, C[e.id].pos.y, C[e.id].pos.z, '#FFF000', 8); audio.play('reach', { x: px, id: rid(e.id) }); break;
       // --- the first seconds
       case 'boing': stage.arena.bumper.hit(e.x, e.z, e.power); fx.sprite(FX.BURST2, e.x, 0.7, e.z, { size: 0.8, life: 0.16, pop: 1 }); audio.play('boing', { x: px, power: e.power }); views[e.id].popV += 8; if (e.id === me) { rig.shake(0.16); ui.announce('BOING!', 0.6, 'pink'); } break;
-      case 'bumperPop': audio.play('deflate'); ui.announce('NO MORE BUMPERS!', 1.3, 'yellow', { prio: PRIO.WARNING }); break;
+      case 'bumperPop': audio.play('deflate'); ui.announce('NO MORE BUMPERS!', 0.9, 'yellow', { note: true, prio: PRIO.WARNING }); break;
       case 'swallow': fx.sprite(FX.BURST2, e.x, 1.5, e.z, { size: 1.1, life: 0.18, pop: 1 }); audio.play('gulp', { x: e.x }); break;
       // --- the roof
-      case 'crumbleWarn': if (!match.crumbled) { match.crumbled = true; ui.announce('THE ROOF IS FALLING APART!', 1.8, 'pink', { prio: PRIO.WARNING }); } audio.play('crack', { x: (e.x0 + e.x1) / 2 }); rig.shake(0.22); break;
+      case 'crumbleWarn': if (!match.crumbled) { match.crumbled = true; ui.announce('THE ROOF IS FALLING APART!', 1.8, 'pink', { note: true, prio: PRIO.WARNING }); } audio.play('crack', { x: (e.x0 + e.x1) / 2 }); rig.shake(0.22); break;
       case 'crumble': audio.play('crumble', { x: (e.x0 + e.x1) / 2 }); rig.shake(0.7); break;
       case 'moment': match.story.push({ ...e, t: match.clock }); if (ui.moment(e, match)) audio.play('moment', { kind: e.kind, chain: e.chain }); break;
       case 'slip': if (e.why === 'slip') audio.play('slip', { x: px, id: rid(e.id) }); break;
@@ -131,7 +130,7 @@ export class EventDirector {
       case 'fight': ui.announce('FIGHT!', 0.9, 'pink', { big: true, prio: PRIO.RULES }); audio.play('go'); break;
       case 'timeTick': audio.play('tick'); break;
       case 'suddenDeath': ui.announce('SUDDEN DEATH!', 1.8, 'pink', { big: true, prio: PRIO.RULES }); audio.play('gravHeavy'); break;
-      case 'tilt': ui.announce('THE ROOF IS TILTING!', 1.8, 'yellow', { prio: PRIO.WARNING }); audio.play('gravSide'); break;
+      case 'tilt': ui.announce('THE ROOF IS TILTING!', 1.8, 'yellow', { note: true, prio: PRIO.WARNING }); audio.play('gravSide'); break;
       case 'matchEnd': this.g.onMatchEnd(e.winner, e.tick); break;
     }
   }

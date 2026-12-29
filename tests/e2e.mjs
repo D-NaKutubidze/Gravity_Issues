@@ -32,6 +32,8 @@ const T = {
   async flow() {
     const p = await page();
     ok(await vis(p, '#menu .logo') && await vis(p, '[data-act=play]'), 'main menu shown');
+    { const r = await p.evaluate(() => { const b = __game.stage.arena.poster, seen = new Set(), u = b.u, light = () => u.uLight.value; b.update(3, true); const menu = light(); for (let i = 0; i < 90; i++) { b.update(0.5, true); seen.add(u.uA.value); if (u.uB.value !== (u.uA.value + 1) % 5 || u.uK.value < 0 || u.uK.value > 1) return null; } b.update(3, false); const fight = light(); b.update(3, true); return { ads: seen.size, menu, fight }; });
+      ok(r?.ads === 5 && r.menu < r.fight * 0.8 && r.fight <= 0.81, 'billboard: five ads take turns, darker behind the menu', JSON.stringify(r)); }
     await p.click('#menu [data-act=how]'); ok(await vis(p, '.sheet.how'), 'how to play opens'); await p.click('[data-act=close]'); ok(!(await vis(p, '#modal')), 'and closes');
     await p.click('#menu [data-act=settings]'); await p.click('[data-seg=quality] [data-val=low]'); ok(await p.evaluate(() => __game.stage.quality === 'low' && !__game.stage.key.castShadow), 'graphics: low');
     await p.click('[data-seg=quality] [data-val=medium]'); ok(await p.evaluate(() => __game.stage.key.shadow.mapSize.x === 1536), 'graphics: medium'); await p.click('[data-seg=quality] [data-val=high]');
@@ -61,6 +63,15 @@ const T = {
 
   /** The screen stays quiet: controls once, hints when needed, full bars out of the way. */
   async hud() {
+    { // the score line fits every window, and nothing in it is cut or covered
+      const w = await page(); await w.evaluate(() => { fight(false); __game.paused = true; }); const bad = [];
+      for (const [x, y] of [[1920, 1080], [1280, 720], [1000, 650], [900, 600], [851, 600], [850, 600], [820, 600], [800, 600], [761, 560], [760, 560], [700, 500], [600, 450], [480, 800], [390, 780]]) {
+        await w.setViewportSize({ width: x, height: y }); await w.waitForTimeout(60);
+        const r = await w.evaluate(() => { const q = [...document.querySelectorAll('#hud .card, #hud .clock')].map((e) => e.getBoundingClientRect()), cut = Math.max(...q.map((b) => Math.max(-b.left, b.right - innerWidth, -b.top))); let over = 0; q.forEach((a, i) => q.slice(i + 1).forEach((b) => { if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 6 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 6) over++; })); const names = [...document.querySelectorAll('#hud .card b span')].filter((e) => e.scrollWidth > e.clientWidth + 1).length; return { cut: Math.round(cut), over, names, share: Math.max(...q.map((b) => b.bottom)) / innerHeight }; });
+        if (r.cut > 0 || r.over || r.names || r.share > 0.3) bad.push(`${x}x${y} ${JSON.stringify(r)}`);
+      }
+      ok(!bad.length, 'score line: 14 window sizes, nothing cut off, covered or shortened', bad.join(' | ')); await w.done('hud sizes');
+    }
     const p = await page(), on = (s) => p.evaluate((q) => { const e = document.querySelector(q); return !e.hidden && !e.classList.contains('off') && (!e.classList.contains('hint') || e.classList.contains('on')); }, s);
     const start = () => p.evaluate(() => { const g = __game; g.startMatch(); g.match.host.bots.fill(null); g.match.sim.gravity.scheduling = false; g.match.sim.countdown = 0.01; adv(0.1); });
     await start(); ok(await on('.keys'), 'first match: the controls are listed'); ok(!(await on('.you')), 'full stamina and dash bars are hidden');
@@ -70,6 +81,10 @@ const T = {
     await start(); await p.evaluate(() => adv(0.5)); ok(!(await on('.keys')), 'second match: no list of controls');
     await p.evaluate(() => { const s = __game.match.sim.characters; s[0].spawn(0, 0.82, 0, 0); s[1].spawn(1.6, 0.82, 0, -1.57); adv(2); }); ok(await on('.hint') && (await p.textContent('.hint')).includes('punch'), 'a hint when it helps', await p.textContent('.hint'));
     await p.evaluate(() => { __game.paused = false; }); for (let i = 0; i < 3; i++) { await p.keyboard.press('j'); await p.waitForTimeout(700); } await p.waitForFunction(() => __game.ui.tutor.knows('punch') && !document.querySelector('.hint').classList.contains('on'), null, { timeout: 12000 }); ok((await p.evaluate(() => JSON.parse(localStorage.getItem('gravity-issues-v1')).learned)).includes('punch:3'), 'three punches later it is gone and remembered');
+    { // one thing at a time
+      await p.setViewportSize({ width: 1280, height: 720 }); const r = await p.evaluate(() => { const g = __game, u = g.ui; g.paused = true; u.shouts.clear(); u.moments.clear(); u._speak(0); const s = g.match.sim; s.bumper.inflate(); s.bumper.pop(); adv(0.05); const b = document.querySelector('.shout.on'), q = document.createRange(); q.selectNodeContents(b); const wide = q.getBoundingClientRect().width / innerWidth, text = b.textContent; adv(1.2); s.gravity.announce('low'); adv(0.1); s.emit('moment', { kind: 'KARMA', id: 0, other: 1, how: 'kick', chain: 1 }); adv(0.1); const during = !!document.querySelector('.moment.on'), quiet = document.querySelector('.feed').classList.contains('quiet'); adv(3.1); const after = !!document.querySelector('.moment.on'); s.gravity.phase = 'idle'; s.gravity.kind = null; adv(2.2); g.paused = false; return { text, wide, during, quiet, after }; });
+      ok(/BUMPERS/.test(r.text) && r.wide < 0.42, 'news is small', JSON.stringify(r)); ok(!r.during && r.quiet && r.after, 'a warning has the floor, the story waits for its end', JSON.stringify(r)); await p.setViewportSize({ width: 640, height: 360 });
+    }
     await p.keyboard.press('Escape'); await p.click('.sheet.pause [data-act=how]'); ok(await vis(p, '.sheet.how'), 'controls can be looked up from the pause menu'); await p.click('[data-act=close]'); ok(await vis(p, '.sheet.pause') && await p.evaluate(() => __game.paused), 'and lead back to it, still paused');
     await p.uncheck('[data-set=hints]'); await p.click('[data-act=resume]'); await p.evaluate(() => { const g = __game; g.paused = true; g.ui.tutor.count.move = 0; adv(5); }); ok(!(await on('.hint')), 'hints can be switched off');
     await p.done('hud');
@@ -159,7 +174,7 @@ const T = {
   async online() {
     const a = await page(); const until = (p, f, arg, ms = 20000) => p.waitForFunction(f, arg, { timeout: ms });
     await a.evaluate(() => __game.stage.setQuality('low'));
-    await a.click('[data-act=online]'); ok(await vis(a, '#online .panel'), 'online screen');
+    await a.click('[data-act=online]'); ok(await a.locator('#online .panel').waitFor({ timeout: 3000 }).then(() => true, () => false), 'online screen'); // it fades in
     await a.fill('#code', 'ab1'); await a.click('[data-act=join]'); ok((await a.textContent('#online .status')).includes('5 letters') && (await a.inputValue('#code')) === 'AB', 'short code is explained');
     await a.fill('#code', 'ZZZZZ'); await a.click('[data-act=join]'); await until(a, () => document.querySelector('#online .status').textContent.includes('No room')); ok(await a.isEnabled('[data-act=join]'), 'unknown room is explained');
     await a.route('**/api/rooms', (r) => r.abort()); await a.click('[data-act=create]'); await until(a, () => document.querySelector('#online .status').textContent.includes('isn’t answering')); ok(true, 'missing server is explained'); await a.unroute('**/api/rooms');

@@ -4,25 +4,34 @@ import { at, ball, box, hull, merge, paint, Profile } from './geometry.js';
 import { comicMaterial, INK, INK_THIN, outlineMaterial } from './materials.js';
 import { Jelly } from './Jelly.js';
 import { CELL, createMouthAtlas, createSpiral } from './faceAtlas.js';
+import { LOOK } from './look.js';
 import { PALETTE as P } from './palette.js';
 
-/** Silhouettes and trim. Purely cosmetic. [radius, height] from bottom to top. */
-const LOOKS = {
-  bonk: {
-    profile: [[0, -0.5], [0.2, -0.485], [0.35, -0.4], [0.435, -0.22], [0.485, 0], [0.5, 0.2], [0.455, 0.44], [0.325, 0.64], [0.16, 0.735], [0, 0.755]],
-    waist: -0.13, stripes: [P.black, P.ivory], band: P.ivory, shoe: P.purple, shoeScale: 1.1, brow: [0.15, 0.036], eye: 0.13, pupil: 0.037, browY: 1.38, eyePhi: 0.31, eyeY: 0.42,
+/**
+ * Silhouettes and trim. Purely cosmetic: everybody has the same body as far as the
+ * rules are concerned. Each has to be recognisable as a black shape from across the
+ * roof: a pear, a wardrobe, a ball and a bullet. [radius, height] from bottom to top.
+ */
+export const LOOKS = {
+  bonk: { // a pear: all belly, soft
+    profile: [[0, -0.5], [0.26, -0.49], [0.445, -0.41], [0.555, -0.25], [0.585, -0.07], [0.545, 0.12], [0.45, 0.32], [0.355, 0.51], [0.265, 0.67], [0.14, 0.785], [0, 0.82]],
+    waist: -0.13, stripes: [P.black, P.ivory], band: P.ivory, shoe: P.purple, shoeScale: 1.14, brow: [0.15, 0.036], eye: 0.132, pupil: 0.037, browY: 1.38, eyePhi: 0.33, eyeY: 0.4,
+    glove: 1, arm: [0.115, 0.09], shoulder: [1.36, 0.17], hip: 0.23,
   },
-  bruiser: {
-    profile: [[0, -0.5], [0.2, -0.485], [0.33, -0.4], [0.41, -0.22], [0.49, 0], [0.555, 0.22], [0.52, 0.46], [0.37, 0.64], [0.18, 0.72], [0, 0.735]],
-    waist: -0.13, stripes: [P.black, P.ivory], band: P.ivory, shoe: '#FFE600', shoeScale: 1.05, brow: [0.23, 0.075], eye: 0.112, pupil: 0.04, browY: 1.3, eyePhi: 0.27, eyeY: 0.37,
+  bruiser: { // a wardrobe: shoulders first, then gloves, hardly any legs to speak of
+    profile: [[0, -0.5], [0.18, -0.485], [0.285, -0.4], [0.345, -0.24], [0.42, -0.06], [0.545, 0.12], [0.655, 0.27], [0.665, 0.39], [0.55, 0.51], [0.37, 0.61], [0.19, 0.68], [0, 0.7]],
+    waist: -0.15, stripes: [P.black, P.ivory], band: P.ivory, shoe: '#FFE600', shoeScale: 1.05, brow: [0.23, 0.08], eye: 0.108, pupil: 0.04, browY: 1.3, eyePhi: 0.215, eyeY: 0.38,
+    glove: 1.32, arm: [0.17, 0.125], shoulder: [1.42, 0.3], hip: 0.18,
   },
-  bubble: {
-    profile: [[0, -0.5], [0.24, -0.485], [0.41, -0.39], [0.505, -0.2], [0.535, 0.02], [0.515, 0.24], [0.45, 0.45], [0.31, 0.62], [0.15, 0.7], [0, 0.72]],
-    waist: -0.16, stripes: [P.deepPurple, P.deepPurple, P.white], band: P.white, shoe: '#FFFFFF', shoeScale: 1.0, brow: [0.11, 0.032], eye: 0.128, pupil: 0.05, browY: 1.2, eyePhi: 0.33, eyeY: 0.29,
+  bubble: { // a ball: round from every side
+    profile: [[0, -0.5], [0.26, -0.465], [0.44, -0.355], [0.565, -0.18], [0.62, 0.03], [0.61, 0.25], [0.525, 0.45], [0.375, 0.605], [0.19, 0.695], [0, 0.72]],
+    waist: -0.2, stripes: [P.deepPurple, P.deepPurple, P.white], band: P.white, shoe: '#FFFFFF', shoeScale: 1.0, brow: [0.11, 0.032], eye: 0.134, pupil: 0.052, browY: 1.2, eyePhi: 0.27, eyeY: 0.31,
+    glove: 0.96, arm: [0.115, 0.09], shoulder: [1.4, 0.1], hip: 0.22,
   },
-  zip: {
-    profile: [[0, -0.5], [0.18, -0.485], [0.31, -0.4], [0.395, -0.22], [0.435, 0], [0.45, 0.22], [0.42, 0.48], [0.31, 0.7], [0.15, 0.8], [0, 0.82]],
-    waist: -0.15, stripes: [P.black, P.black, P.yellow], band: P.yellow, shoe: P.deepPurple, shoeScale: 0.86, brow: [0.13, 0.036], eye: 0.12, pupil: 0.044, browY: 1.2, eyePhi: 0.3, eyeY: 0.33,
+  zip: { // a bullet: long, lean, built for running away
+    profile: [[0, -0.5], [0.15, -0.485], [0.255, -0.4], [0.32, -0.22], [0.35, 0], [0.365, 0.26], [0.36, 0.54], [0.315, 0.8], [0.23, 0.96], [0.11, 1.04], [0, 1.06]],
+    waist: -0.12, stripes: [P.black, P.black, P.yellow], band: P.yellow, shoe: P.deepPurple, shoeScale: 0.92, brow: [0.13, 0.036], eye: 0.12, pupil: 0.044, browY: 1.2, eyePhi: 0.36, eyeY: 0.47,
+    glove: 0.9, arm: [0.1, 0.078], shoulder: [1.4, 0.24], hip: 0.16,
   },
 };
 
@@ -43,7 +52,7 @@ function sharedAssets() {
   return shared;
 }
 
-function gloveGeometry(color, side) {
+function gloveGeometry(color, side, k) {
   const cuff = new THREE.CylinderGeometry(0.128, 0.118, 0.13, 20, 1).rotateX(Math.PI / 2);
   const roll = new THREE.TorusGeometry(0.122, 0.034, 10, 22);
   const cuffCol = color === '#FFFFFF' ? '#C9A6FF' : P.ivory;
@@ -52,7 +61,7 @@ function gloveGeometry(color, side) {
     paint(at(ball(0.222, 1.02, 0.94, 1.08, 26), 0, 0.01, 0.285), color),
     paint(at(ball(0.17, 1.12, 0.8, 0.85, 20), 0, -0.055, 0.375), color), // curled fingers
     paint(at(ball(0.1, 0.9, 0.9, 1.45, 16).rotateY(side * 0.35), -side * 0.175, 0.075, 0.27), color), // thumb
-  ]);
+  ]).scale(k, k, k);
 }
 
 function shoeGeometry(color, k) {
@@ -105,28 +114,28 @@ function trim(id, prof, L, skin) {
     put(box(0.2, 0.068, 0.04, 0.03), 0.8, 0.1, 0.014, 0.65 + Math.PI / 2);
   }
   if (id === 'bruiser') { // cauliflower ears + a scar plaster on the crown
-    for (const s of [-1, 1]) put(ball(0.085, 0.75, 1.1, 0.7, 14), s * 1.5, 0.36, 0.02, 0, skin);
-    put(box(0.17, 0.06, 0.035, 0.025), -0.75, 0.52, 0.01, -0.5);
+    for (const s of [-1, 1]) { put(ball(0.08, 0.8, 1.1, 0.8, 14), s * 1.35, 0.55, 0.02, 0, skin); put(ball(0.2, 1, 0.92, 0.75, 20), s * 1.5, 0.33, -0.07, 0, skin); }
+    put(box(0.17, 0.06, 0.035, 0.025), -0.75, 0.57, 0.01, -0.5);
   }
   if (id === 'bubble') {
-    ringAt(0.555, -0.008, 0.045, P.white);
-    ringAt(0.558, 0.002, 0.03, P.yellow);
-    for (const s of [-1, 1]) put(ball(0.085, 1.15, 0.8, 0.45, 16), s * 0.72, 0.17, -0.004, 0, '#FF86BC');
+    ringAt(0.53, -0.008, 0.045, P.white);
+    ringAt(0.533, 0.002, 0.03, P.yellow);
+    for (const s of [-1, 1]) put(ball(0.085, 1.15, 0.8, 0.45, 16), s * 0.66, 0.17, -0.004, 0, '#FF86BC');
     // Knot of the sweatband
-    const q = prof.point(Math.PI - 0.5, 0.55, 0.05);
+    const q = prof.point(Math.PI - 0.5, 0.52, 0.05);
     parts.push(paint(at(ball(0.06, 1, 1, 1, 12), q.x, q.y, q.z), P.white));
     parts.push(paint(at(box(0.07, 0.2, 0.03, 0.014).rotateZ(-0.35).rotateX(-0.35), q.x + 0.03, q.y - 0.1, q.z - 0.045), P.white));
     parts.push(paint(at(box(0.06, 0.17, 0.03, 0.014).rotateZ(0.45).rotateX(-0.4), q.x - 0.04, q.y - 0.08, q.z - 0.05), P.white));
   }
   if (id === 'zip') { // goggles pushed up on the forehead
-    ringAt(0.63, 0.0, 0.036, P.black, -0.1);
+    ringAt(0.77, 0.0, 0.036, P.black, -0.1);
     for (const s of [-1, 1]) {
-      put(new THREE.TorusGeometry(0.108, 0.034, 10, 24), s * 0.33, 0.64, 0.045, 0, P.yellow);
-      put(ball(0.1, 1, 1, 0.42, 18), s * 0.33, 0.64, 0.03, 0, P.orange);
+      put(new THREE.TorusGeometry(0.108, 0.034, 10, 24), s * 0.4, 0.78, 0.045, 0, P.yellow);
+      put(ball(0.1, 1, 1, 0.42, 18), s * 0.4, 0.78, 0.03, 0, P.orange);
     }
-    put(box(0.09, 0.045, 0.05, 0.02), 0, 0.64, 0.045, 0, P.yellow);
+    put(box(0.09, 0.045, 0.05, 0.02), 0, 0.78, 0.045, 0, P.yellow);
     // little cowlick for the silhouette
-    parts.push(paint(at(ball(0.085, 0.62, 0.62, 1.7, 14).rotateX(0.75), 0, 0.86, -0.1), skin));
+    parts.push(paint(at(ball(0.085, 0.62, 0.62, 1.7, 14).rotateX(0.75), 0, 1.1, -0.1), skin));
   }
   return parts;
 }
@@ -138,7 +147,7 @@ function bodyAssets(id) {
   const L = LOOKS[id], R = ROSTER.find((r) => r.id === id);
   const prof = new Profile(L.profile);
   const stripe = (s) => L.stripes[Math.floor(s / 4) % L.stripes.length];
-  const [wr] = prof.sample(L.waist);
+  const [wr] = prof.sample(L.waist), my = L.eyeY - 0.31, wide = CELL.w / 200 / Math.max(0.4, prof.sample(my)[0]);
   const body = merge([
     prof.mesh({ rings: 30, cosine: true, colorAt: () => R.color }),
     prof.mesh({ y0: prof.y0, y1: L.waist, offset: 0.02, rings: 10, cosine: true, colorAt: stripe }),
@@ -147,11 +156,11 @@ function bodyAssets(id) {
   ]);
   const a = {
     L, R, prof, body, bodyHull: hull(body),
-    gloves: [-1, 1].map((s) => gloveGeometry(R.glove, s)),
+    gloves: [-1, 1].map((s) => gloveGeometry(R.glove, s, L.glove)),
     shoe: shoeGeometry(L.shoe, L.shoeScale),
     brow: box(L.brow[0], L.brow[1], 0.05, 0.022),
-    mouth: prof.mesh({
-      phi0: -CELL.w / 200 / 0.49, phi1: CELL.w / 200 / 0.49, y0: 0.1 - CELL.h / 200, y1: 0.1 + CELL.h / 200, offset: 0.012, rings: 12, segs: 16, uv: true,
+    mouth: prof.mesh({ // as wide on a slim face as on a round one
+      phi0: -wide, phi1: wide, y0: my - CELL.h / 200, y1: my + CELL.h / 200, offset: 0.012, rings: 12, segs: 16, uv: true,
     }),
   };
   a.gloveHulls = a.gloves.map(hull);
@@ -225,10 +234,10 @@ export class Limb {
 export function buildCharacter(id) {
   const S = sharedAssets(), A = bodyAssets(id);
   const { L, R, prof } = A;
-  const mat = comicMaterial({ vertexColors: true, halftone: 0.22, rim: 0.42 });
+  const mat = comicMaterial({ vertexColors: true, halftone: 0.22, rim: 0.42 * LOOK.character.rim });
   // The torso wobbles, so it needs materials of its own.
   const jelly = new Jelly();
-  const bodyMat = jelly.attach(comicMaterial({ vertexColors: true, halftone: 0.22, rim: 0.42 }), 'body'), bodyInk = jelly.attach(outlineMaterial(0.028));
+  const bodyMat = jelly.attach(comicMaterial({ vertexColors: true, halftone: 0.22, rim: 0.42 * LOOK.character.rim }), 'body'), bodyInk = jelly.attach(outlineMaterial(0.028));
   bodyMat.userData.uniforms.uFlash = mat.userData.uniforms.uFlash;
   const inked = (geo, inkGeo, ink = INK, skin = mat) => {
     const m = new THREE.Mesh(geo, skin);
@@ -271,16 +280,16 @@ export function buildCharacter(id) {
   torso.add(mouth);
 
   const arms = [-1, 1].map((s) => {
-    const limb = new Limb(mat, R.color, 0.125, 0.092);
+    const limb = new Limb(mat, R.color, ...L.arm);
     const glove = inked(A.gloves[(s + 1) / 2], A.gloveHulls[(s + 1) / 2]);
     root.add(limb.mesh, glove);
-    return { side: s, limb, glove, anchor: prof.point(s * 1.38, 0.13, -0.09) };
+    return { side: s, limb, glove, anchor: prof.point(s * L.shoulder[0], L.shoulder[1], -0.09) };
   });
   const legs = [-1, 1].map((s) => {
     const limb = new Limb(mat, R.color, 0.15, 0.1, L.stripes);
     const shoe = inked(A.shoe, A.shoeHull);
     root.add(limb.mesh, shoe);
-    return { side: s, limb, shoe, anchor: new THREE.Vector3(s * 0.19, -0.36, 0) };
+    return { side: s, limb, shoe, anchor: new THREE.Vector3(s * L.hip, -0.36, 0) };
   });
   return {
     root, torso, eyes, mouth, atlas, arms, legs, mat, jelly, look: L, roster: R,

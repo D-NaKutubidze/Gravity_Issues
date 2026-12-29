@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ARENA } from '../sim/arenaLayout.js';
 import { comicMaterial } from './materials.js';
+import { LOOK } from './look.js';
 import { PALETTE as P } from './palette.js';
 
 const W = ARENA.halfX * 2, D = ARENA.halfZ * 2, K = 112; // pixels per metre
@@ -132,7 +133,8 @@ export function roofMaterial() {
         col = mix(col, sky, pool * .86 * mix(.62, 1., k));
         // a dark lip and a bright meniscus give it an edge
         float lip = smoothstep(.470, .480, depth) * (1. - smoothstep(.492, .502, depth)); col = mix(col, s2l(vec3(.28, .10, .52)), lip * .65);
-        col = mix(col, vec3(1., .94, .97), smoothstep(.520, .528, depth) * (1. - smoothstep(.540, .548, depth)) * smoothstep(.45, .62, vnoise(wp.xz * 1.3 + 7.)));`,
+        col = mix(col, vec3(1., .94, .97), smoothstep(.520, .528, depth) * (1. - smoothstep(.540, .548, depth)) * smoothstep(.45, .62, vnoise(wp.xz * 1.3 + 7.)));
+        col = mix(vec3(dot(col, vec3(.2126, .7152, .0722))), col, ${LOOK.roof.saturation.toFixed(3)});`,
     },
   });
 }

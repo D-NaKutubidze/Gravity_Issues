@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ARENA, PROP_SPECS } from '../sim/arenaLayout.js';
+import { Billboard } from './Billboard.js';
 import { Bumper } from './Bumper.js';
 import { Crumble } from './Crumble.js';
 import { ROOF } from './liveRoof.js';
@@ -12,22 +13,6 @@ import { roofMaterial } from './roofSurface.js';
 const W = ARENA.halfX * 2, D = ARENA.halfZ * 2;
 const cyl = (r0, r1, h, s = 20) => new THREE.CylinderGeometry(r0, r1, h, s);
 
-function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
-function texture(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
-
-function billboardTexture() {
-  const [c, g] = canvas(1024, 440);
-  g.fillStyle = P.purple; g.fillRect(0, 0, 1024, 440);
-  g.fillStyle = 'rgba(75,0,143,.6)';
-  for (let y = 0; y < 28; y++) for (let x = 0; x < 62; x++) { const r = Math.max(0, (y / 28) * 7.5 - 0.6); g.beginPath(); g.arc(x * 17 + (y % 2) * 8.5, y * 16.5, r, 0, 7); g.fill(); }
-  g.fillStyle = P.yellow; g.beginPath(); g.moveTo(0, 440); g.lineTo(0, 336); g.lineTo(1024, 276); g.lineTo(1024, 440); g.fill();
-  g.textAlign = 'center'; g.lineJoin = 'round';
-  g.save(); g.translate(512, 190); g.rotate(-0.05); g.transform(1, 0, -0.08, 1, 0, 0);
-  g.font = 'italic 900 178px Kanit, Impact, sans-serif'; g.strokeStyle = P.black; g.lineWidth = 34; g.strokeText('SquadPlayz', 6, 10); g.lineWidth = 24; g.strokeText('SquadPlayz', 0, 0);
-  g.fillStyle = P.ivory; g.fillText('SquadPlayz', 0, 0); g.restore();
-  g.save(); g.translate(512, 395); g.rotate(-0.055); g.fillStyle = P.black; g.font = 'italic 900 62px Kanit, Impact, sans-serif'; g.fillText('WHAT GOES UP… GETS PUNCHED', 0, 0); g.restore();
-  return texture(c);
-}
 
 function propGeometry(type) {
   const s = PROP_SPECS[type];
@@ -135,12 +120,12 @@ export class ArenaView {
     add(new THREE.ConeGeometry(2.05, 1.25, 26), nx, ny + 6.7, nz, P.purple); add(ball(0.16), nx, ny + 7.4, nz, P.yellow);
 
     // Billboard frame, back right
-    this.board = { x: 11.5, y: 1.0, z: -19, w: 9.6, h: 4.1, ry: -0.28 };
+    this.board = { x: 11.7, y: 0.8, z: -19, w: 8, h: 3.44, ry: -0.28 };
     const B = this.board, bb = [];
     bb.push(paint(box(B.w + 0.4, B.h + 0.4, 0.35, 0.08), P.black));
     for (const s of [-0.36, 0.36]) bb.push(paint(at(cyl(0.16, 0.16, 14.6, 10), B.w * s, -9.3, -0.3), P.black));
     bb.push(paint(at(box(B.w * 0.9, 0.12, 0.9, 0.03), 0, -B.h / 2 - 0.35, 0.4), '#5A1F96'));
-    for (let i = -2; i <= 2; i++) bb.push(paint(at(ball(0.13, 1, 0.8, 1.2), i * 1.9, -B.h / 2 - 0.12, 0.75), P.yellow));
+    for (let i = -2; i <= 2; i++) bb.push(paint(at(ball(0.13, 1, 0.8, 1.2), i * B.w * 0.198, -B.h / 2 - 0.12, 0.75), P.yellow));
     q.push(merge(bb).rotateY(B.ry).translate(B.x, B.y, B.z));
     // One mesh while everything stands, its parts once it starts to fall. Parts turn around their own middle.
     const still = parts.pop(); this._add(merge(still.q), mat);
@@ -154,7 +139,7 @@ export class ArenaView {
 
   _billboard() {
     const B = this.board;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(B.w, B.h), new THREE.MeshBasicMaterial({ map: billboardTexture() }));
+    this.poster = new Billboard(B.w, B.h); const m = this.poster.mesh;
     m.position.set(B.x + Math.sin(B.ry) * 0.2, B.y, B.z + Math.cos(B.ry) * 0.2); m.rotation.y = B.ry;
     this.group.add(m);
   }
@@ -233,6 +218,7 @@ export class ArenaView {
   }
 
   update(dt) {
+    this.poster.update(dt, this.calm);
     this.crumble.update(dt); this.bumper.update(dt, ROOF.bumper);
     const t = SHARED.uTime.value;
     for (const f of this.fans) f.rotation.y += dt * 9;

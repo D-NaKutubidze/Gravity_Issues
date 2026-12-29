@@ -26,7 +26,7 @@ export class CombatSystem {
     if (c.holding) { this._stepHold(c, pressed, dt); return; }
     if (!c.free || c.jumpWindT > 0) return;
     if (pressed & (BTN.GRAB | BTN.HEAVY | BTN.LIGHT)) {
-      const o = this._belowMe(c);
+      const o = this.belowMe(c);
       if (o) { if (pressed & BTN.GRAB) this.sim.ledge.help(c, o); else this._begin(c, pressed & BTN.HEAVY ? 'kick' : 'pry'); return; }
     }
     if (pressed & BTN.GRAB) this._begin(c, 'grab');
@@ -44,7 +44,7 @@ export class CombatSystem {
   }
 
   /** Somebody hanging where the player is looking, unless somebody on their feet is closer to that. */
-  _belowMe(c) {
+  belowMe(c) {
     const o = this.sim.ledge.below(c); if (!o) return null;
     const h = this.sim.ledge.fingers(o), want = this._want(c), off = Math.abs(wrapAngle(yawOf(h.x - c.pos.x, h.z - c.pos.z) - want));
     if (off > 1.35) return null;

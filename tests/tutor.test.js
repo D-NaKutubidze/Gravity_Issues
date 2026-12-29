@@ -50,3 +50,35 @@ test('hints: a beginner who ignores everything is not nagged', () => {
   }
   assert.ok(shown / 6 < 12, `${(shown / 6).toFixed(1)} hints per match`); assert.ok(visible / ticks < 0.6, `on screen ${(100 * visible / ticks).toFixed(0)} % of the time`);
 });
+
+// ---------------------------------------------------------------- only what can be done ---
+/** Player 0 falls past the right edge at distance d with outward speed v; `press` tick of the key, -1 for never. */
+function fall(d, y, v, vy, tutor, press = -1, secs = 1.6) {
+  const m = scene([[0, 0]]), c = m.human; c.spawn(9 + d, y, 2.2, 0); c.push(v, vy, 0); const seen = []; let shown = -1, caught = false, best = 99;
+  for (let i = 0; i < secs * 60 && c.active; i++) {
+    const p = press === 'react' ? shown >= 0 && i === shown + 13 : i === press; m.sim.step([{ ...N, mx: -1, buttons: p ? BTN.GRAB : 0 }, N, N, N]); for (const e of m.sim.events) tutor?.event(e, m); m.sim.events.length = 0;
+    if (tutor) { const h = tutor.step(DT, m); if (h === 'reach' && shown < 0) { shown = i; best = c.pos.x - 9; } if (h) seen.push(h); } caught ||= c.hanging; if (caught) break;
+  }
+  m.sim.dispose(); return { seen: [...new Set(seen)], shown, caught, at: best };
+}
+
+test('hints: "grab the edge" appears only when a person who then presses the key gets hold of it', () => {
+  let offered = 0, worked = 0, silent = 0, missed = 0;
+  for (const d of [0.4, 1.2, 2, 3, 4, 6]) for (const y of [2.6, 1.6, 0.6]) for (const v of [-3, 0, 4, 8]) for (const vy of [2, -4]) {
+    const r = fall(d, y, v, vy, only('reach'), 'react'); if (r.shown >= 0) { offered++; if (r.caught) worked++; } else { silent++; for (const p of [14, 22, 30, 38, 46]) if (fall(d, y, v, vy, null, p).caught) { missed++; break; } }
+  }
+  assert.ok(offered > 25 && worked / offered > 0.93, `${worked} of ${offered} offers worked`); assert.ok(silent > 40); assert.ok(missed < silent * 0.35, `${missed} of ${silent} silent falls could have been saved`);
+  assert.equal(fall(5, 1, 6, 0, only('reach', 'flap')).seen.length, 0, 'far out and leaving: no false hope'); assert.equal(fall(9, 0.4, 7, -2, only('reach', 'save', 'flap')).seen.length, 0, 'not even a dash gets back from there');
+});
+
+test('hints: learned by holding on, not by trying', () => {
+  const t = only('reach'); for (let i = 0; i < 4; i++) { t.begin(); assert.ok(!fall(3.6, 1.4, 3, 0, t, 6).caught); } assert.equal(t.count.reach, 0); assert.ok(!t.knows('reach'));
+  for (let i = 0; i < 2; i++) { t.begin(); assert.ok(fall(1.6, 2.2, 0, 0, t, 'react').caught, 'catch'); } assert.ok(t.knows('reach'));
+  const s = only('save'), m = scene([[0, 0]]); const dash = (land) => { s.begin(); s.event({ type: 'dash', id: 0, x: 10, z: 2 }, m); s.event({ type: land ? 'land' : 'ko', id: 0 }, m); }; dash(false); dash(false); assert.equal(s.count.save, 0); dash(true); dash(true); assert.ok(s.knows('save')); m.sim.dispose();
+});
+
+test('hints: offers at the edge and in a grip name keys that do something there', () => {
+  assert.match(HINTS.struggle.text, /\{1\}.*\{2\}.*ESCAPE/); assert.equal(HINTS.struggle.key, '');
+  const m = scene([[6.6, 2.2, 0.82, Math.PI / 2], [9.55, 2.2, 0.3, -1.57]]); const t = only('edge'); play(m, t, 0.6); assert.equal(m.sim.characters[1].hanging, true); assert.equal(t.current, null, 'too far for the keys, so no offer'); m.sim.characters[0].spawn(7.9, 0.82, 2.2, Math.PI / 2); play(m, t, 0.4); assert.equal(t.current, 'edge'); assert.equal(m.sim.combat.belowMe(m.human)?.id, 1); m.sim.dispose();
+  const g = scene([[0, 0, 0.82, Math.PI / 2], [1.1, 0, 0.82, -1.57]]); play(g, new Tutor(), 0.5, (i) => [N, { ...N, aim: -Math.PI / 2, buttons: i === 5 ? BTN.GRAB : 0 }]); assert.ok(g.human.heldBy); const left = () => g.human.heldBy.holdT, a = left(); play(g, new Tutor(), 0.2, (i) => [{ ...N, mx: i % 2 ? 1 : -1 }]); const walk = a - left(), b = left(); play(g, new Tutor(), 0.2, (i) => [{ ...N, buttons: i % 2 ? BTN.LIGHT : 0 }]); assert.ok(b - left() > walk + 0.2, 'J and K free you, walking does not'); g.sim.dispose();
+});

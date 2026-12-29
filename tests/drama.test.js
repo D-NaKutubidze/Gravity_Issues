@@ -8,6 +8,11 @@ import { BTN } from '../src/sim/command.js';
 import { Reader, syncState, Writer } from '../src/net/codec.js';
 import * as THREE from 'three';
 import { Bumper } from '../src/render/Bumper.js';
+import { LOOKS } from '../src/render/CharacterModel.js';
+import { Profile } from '../src/render/geometry.js';
+import { createRng } from '../src/sim/rng.js';
+import { GravityDirector, GRAVITY_KINDS } from '../src/sim/GravityDirector.js';
+import { PRIO, Shouts } from '../src/ui/Shouts.js';
 import { BlackHole } from '../src/render/BlackHole.js';
 
 console.warn = () => {}; await initPhysics();
@@ -121,7 +126,7 @@ test('bumper: sends people back until the first gravity warning, and only for pe
   for (const [x, z, mx, mz] of [[-7, 1, -1, 0], [1, 5, 0, 1], [3.5, -5, 0, -1]]) { const s = fight([[x, z]]); s.bumper.inflate(); const log = run(s, 120, () => [cmd({ mx, mz, buttons: BTN.DASH })]); assert.ok(!has(log, 'fall') && has(log, 'boing'), `running into it at ${x} ${z}`); s.dispose(); }
   const j = fight([[5.5, 2.2]]); j.bumper.inflate(); const over = run(j, 150, (i) => [cmd({ mx: 1, buttons: j.characters[0].pos.x > 5.8 ? BTN.JUMP : 0 })]); assert.ok(has(over, 'fall', { id: 0 }), 'a jump clears it'); j.dispose();
   const s = new Simulation({ seed: 4, roster: ROSTER.map((r) => r.id) }); s.countdown = 0.05; const log = []; let up = 0; for (let i = 0; i < 60 * 14; i++) { log.push(...run(s, 1)); if (s.bumper.up) up++; }
-  const warn = log.find((e) => e.type === 'gravityWarn').tick, pop = log.filter((e) => e.type === 'bumperPop'); assert.ok(pop.length === 1 && pop[0].tick === warn && up / 60 > 4.5 && up / 60 < 7.5, `${up / 60} s`); assert.ok(!s.bumper.up && s.bumper.cols.every((c) => !c.isEnabled())); s.dispose();
+  const warn = log.find((e) => e.type === 'gravityWarn').tick, pop = log.filter((e) => e.type === 'bumperPop'); assert.ok(pop.length === 1 && Math.abs((warn - pop[0].tick) / 60 - CONFIG.bumper.early) < 0.05 && up / 60 > 3.9 && up / 60 < 6.7, `${up / 60} s`); assert.ok(!s.bumper.up && s.bumper.cols.every((c) => !c.isEnabled())); s.dispose();
 });
 
 test('black hole: opens on the roof, leaves over an edge, whatever is left of it', () => {
@@ -145,4 +150,30 @@ test('slow computers: ring and black hole look the same at 10 frames a second as
   const look = (fps) => { const b = new Bumper(new THREE.MeshBasicMaterial()), h = new BlackHole(); let dent = 0, rough = 0, size = 0; for (let i = 0; i < fps * 6; i++) { if (i === fps) b.hit(8, 1, 9); b.update(1 / fps, true); b.push.forEach((x, k) => { dent = Math.max(dent, Math.abs(x)); rough = Math.max(rough, Math.abs(x - b.push[(k + 1) % b.push.length])); }); h.update(1 / fps, { kind: 'hole', phase: i < fps * 4 ? 'active' : 'recover', hole: { x: 0, z: 0 } }); size = Math.max(size, h.k); } return { dent, rough, size, rest: Math.max(...b.push.map(Math.abs)), shut: h.k }; };
   const good = look(144); assert.ok(good.dent > 0.2 && good.dent < 1);
   for (const fps of [60, 30, 20, 15, 10]) { const x = look(fps); assert.ok(Math.abs(x.dent - good.dent) < 0.25 && x.rough < good.rough + 0.12 && x.rest < 0.01, `${fps} fps: ${JSON.stringify(x)}`); assert.ok(x.size < 1.6 && x.shut === 0, `${fps} fps, hole ${x.size}`); }
+});
+
+test('schedule: after the opener every kind is equally likely', () => {
+  const kinds = GRAVITY_KINDS.filter((k) => k !== CONFIG.gravity.firstKind), n = 6000, seen = [{}, {}];
+  for (let i = 0; i < n; i++) { const sim = { rng: createRng(Math.imul(i + 1, 2654435761) >>> 0), emit() {}, bumper: { pop() {} } }, g = new GravityDirector(sim); g.lastKind = g._draw(); for (const o of seen) { const k = g.lastKind = g._draw(); o[k] = (o[k] ?? 0) + 1; } }
+  for (const o of seen) for (const k of kinds) assert.ok(Math.abs(o[k] / n - 1 / kinds.length) < 0.02, `${k}: ${(100 * o[k] / n).toFixed(1)} %`);
+});
+
+test('warnings: the roof and gravity never talk at the same time, nor right after each other', () => {
+  let both = 0, near = 99; for (let k = 0; k < 12; k++) { const h = new MatchHost(ROSTER.map((r) => ({ rosterId: r.id, ai: r.ai })), 60 + k), s = h.sim, at = { gravityWarn: [], crumbleWarn: [] }; for (let i = 0; i < 60 * 110 && s.phase !== 'over'; i++) { h.step([]); if (s.gravity.phase === 'warn' && s.roof.phase === 'warn') both++; for (const e of s.events) at[e.type]?.push(e.tick / 60); s.events.length = 0; } for (const a of at.gravityWarn) for (const b of at.crumbleWarn) near = Math.min(near, Math.abs(a - b)); h.dispose(); }
+  assert.equal(both, 0); assert.ok(near >= 2.5, `${near.toFixed(1)} s apart`);
+});
+
+test('shouts: danger first, stories after, small talk never', () => {
+  const s = new Shouts(), M = (n) => ({ time: 1, prio: PRIO.MOMENT, n }); s.hold = true; assert.equal(s.say(M(1)), false); assert.equal(s.step(2.5), null, 'waits for the warning to end'); s.hold = false; assert.equal(s.step(0.1).n, 1); s.say(M(2)); assert.equal(s.step(0.1).n, 1); assert.equal(s.step(0.9).n, 2);
+  s.clear(); s.say({ time: 1, prio: PRIO.WARNING, n: 'w' }); s.say({ time: 1, prio: PRIO.KO, n: 'k' }); assert.equal(s.step(0.1).n, 'w'); assert.equal(s.step(1), null, 'small talk is dropped, not queued');
+});
+
+test('looks: four different shapes on one and the same body', () => {
+  const at = {}, area = (a, b) => { let i = 0, u = 0; for (let y = -0.5; y < 1.1; y += 0.02) { const p = r(a, y), q = r(b, y); i += Math.min(p, q); u += Math.max(p, q); } return i / u; }, r = (id, y) => (y > at[id].y1 ? 0 : at[id].sample(y)[0]);
+  for (const { id } of ROSTER) { at[id] = new Profile(LOOKS[id].profile); assert.equal(LOOKS[id].profile[0][1], -0.5, `${id} stands on the same floor`); }
+  const ids = Object.keys(at); ids.forEach((a, i) => ids.slice(i + 1).forEach((b) => assert.ok(area(a, b) < 0.86, `${a} and ${b}: ${area(a, b).toFixed(2)}`)));
+  assert.ok(r('bonk', -0.1) > r('bonk', 0.4) * 1.35, 'pear'); assert.ok(r('bruiser', 0.32) > r('bruiser', -0.2) * 1.6 && LOOKS.bruiser.glove >= 1.25, 'shoulders and gloves');
+  assert.ok(ids.every((k) => k === 'zip' || at.zip.y1 > at[k].y1 + 0.2 && r('zip', 0) < r(k, 0)), 'long and lean');
+  const sims = ROSTER.map((x) => { const s = new Simulation({ seed: 4, roster: [x.id, 'bonk'] }), c = s.characters[0]; const v = [c.halfHeight, c.body.mass(), c.pos.y]; s.dispose(); return JSON.stringify(v); });
+  assert.equal(new Set(sims).size, 1, 'the rules know nothing about it');
 });

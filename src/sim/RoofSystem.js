@@ -44,17 +44,23 @@ export class RoofSystem {
 
   has(x, z, margin = 0) { return x > this.x0 + margin && x < this.x1 - margin && z > this.z0 + margin && z < this.z1 - margin; }
 
+  /** Seconds since the last strip fell. */
+  get rest() { const C = CONFIG.crumble; return (this.sim.suddenDeath ? C.suddenInterval : C.interval) - C.warning - this.t; }
+
+  /** One warning at a time: gravity may finish its sentence first. */
+  get _clear() { const g = this.sim.gravity; return g.phase !== 'warn' && !(g.phase === 'active' && g.duration - g.t < CONFIG.crumble.breather); }
+
   _due() {
     const s = this.sim, C = CONFIG.crumble;
     return s.suddenDeath || s.timeLeft <= C.startAt || (s.timeLeft <= CONFIG.match.duration - C.duelFrom && s.characters.filter((c) => c.alive).length === 2);
   }
 
   step(dt) {
-    if (this.phase === 'whole') { if (this._due()) this._warn(); return; }
+    if (this.phase === 'whole') { if (this._due() && this._clear) this._warn(); return; }
     this.t -= dt;
     if (this.t > 0) return;
     if (this.phase === 'warn') this._fall();
-    else if (this.n < (this.sim.suddenDeath ? this.order.length : EVEN)) this._warn();
+    else if (this.n < (this.sim.suddenDeath ? this.order.length : EVEN) && this._clear) this._warn();
   }
 
   _warn() {

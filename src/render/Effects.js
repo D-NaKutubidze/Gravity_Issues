@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ARENA } from '../sim/arenaLayout.js';
 import { BlackHole } from './BlackHole.js';
+import { LOOK } from './look.js';
 import { ROOF } from './liveRoof.js';
 import { hull } from './geometry.js';
 import { INK, SHARED } from './materials.js';
@@ -41,6 +42,8 @@ const colr = new THREE.Color();
 export class Effects {
   constructor() {
     this.group = new THREE.Group();
+    /** Below 1 while something has to be read: comic lettering steps back. */
+    this.quiet = 1;
     this._sprites(); this._rings(); this._ground(); this._debris(); this._shadows();
     this.hole = new BlackHole(); this.group.add(this.hole.group);
   }
@@ -111,15 +114,16 @@ export class Effects {
   }
 
   // ----------------------------------------------------------- compositions ---
-  impact(e) {
-    const big = e.kind !== 'light' && e.kind !== 'dash', { x, y, z, dx, dz } = e;
+  /** @param k size of the comic lettering */
+  impact(e, k = 1) {
+    k *= this.quiet; const big = e.kind !== 'light' && e.kind !== 'dash', { x, y, z, dx, dz } = e;
     if (e.blocked) {
-      this.sprite(e.perfect ? FX.PARRY : FX.BLOCK, x, y + 0.75, z, { size: e.perfect ? 1.35 : 0.95, life: 0.55, pop: 1, rot: 0, vy: 0.8 });
+      this.sprite(e.perfect ? FX.PARRY : FX.BLOCK, x, y + 0.75, z, { size: (e.perfect ? 1.35 : 0.95) * k, life: 0.55, pop: 1, rot: 0, vy: 0.8 });
       for (let i = 0; i < 6; i++) { const a = Math.random() * 6.28; this.sprite(FX.STAR, x, y, z, { size: 0.17, life: 0.35, vx: Math.cos(a) * 5, vz: Math.sin(a) * 5, vy: Math.random() * 4, g: 0.6, color: P.cyan, vr: 9 }); }
       return;
     }
     this.sprite(big ? FX.BURST : FX.BURST2, x, y, z, { size: big ? 1.9 : 1.0, life: big ? 0.26 : 0.17, pop: 1 });
-    if (big) this.sprite([FX.BONK, FX.POW, FX.WHAM, FX.SMACK][Math.floor(Math.random() * 4)], x - dx * 0.3, y + 1.15, z - dz * 0.3, { size: 1.55 + Math.min(0.6, e.power * 0.03), life: 0.62, pop: 1, rot: (Math.random() - 0.5) * 0.3, vy: 0.9 });
+    if (big) this.sprite([FX.BONK, FX.POW, FX.WHAM, FX.SMACK][Math.floor(Math.random() * 4)], x - dx * 0.3, y + 1.15, z - dz * 0.3, { size: (1.55 + Math.min(0.6, e.power * 0.03)) * k, life: 0.62, pop: 1, rot: (Math.random() - 0.5) * 0.3, vy: 0.9 });
     const n = big ? 11 : 5;
     for (let i = 0; i < n; i++) {
       const s = 3 + Math.random() * (big ? 9 : 4), a = (Math.random() - 0.5) * 1.5, c = Math.cos(a), q = Math.sin(a);
@@ -144,7 +148,7 @@ export class Effects {
     for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = 2 + Math.random() * 3.5; this.sprite(FX.STAR, x, y, z, { size: 0.12 + Math.random() * 0.16, life: 0.5 + Math.random() * 0.4, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: 2 + Math.random() * 5, g: 0.5, vr: 7, color }); }
   }
 
-  word(cell, x, y, z, size = 1.5) { this.sprite(cell, x, y, z, { size, life: 0.75, pop: 1, rot: (Math.random() - 0.5) * 0.3, vy: 1.1 }); }
+  word(cell, x, y, z, size = 1.5) { this.sprite(cell, x, y, z, { size: size * this.quiet, life: 0.75, pop: 1, rot: (Math.random() - 0.5) * 0.3, vy: 1.1 }); }
 
   // ----------------------------------------------------------------- rings ---
   _rings() {
@@ -296,7 +300,7 @@ export class Effects {
       const p = views[i].pos, over = ROOF.has(p.x, p.z) && p.y > 0;
       b.visible = over;
       const h = Math.max(0, p.y - 0.8), s = 0.56 * (1 - Math.min(0.55, h * 0.12));
-      b.position.set(p.x, 0.015, p.z); b.scale.set(s, 1, s); b.material.opacity = 0.42 - Math.min(0.2, h * 0.04);
+      b.position.set(p.x, 0.015, p.z); b.scale.set(s, 1, s); b.material.opacity = (0.42 - Math.min(0.2, h * 0.04)) * LOOK.character.contact;
       if (i === me) {
         this.marker.visible = over; this.marker.position.set(p.x, 0.02, p.z); this.marker.rotation.y = c.facing;
         this.pointer.visible = p.y > -1; this.pointer.position.set(p.x, p.y + 1.38 + Math.sin(time * 5) * 0.07, p.z); this.pointer.rotation.y = time * 2.4;

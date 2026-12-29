@@ -24,9 +24,12 @@ writes a technical summary of it, see `_summary` in `server/Room.js`.
 | The same with real keys and the real screen: prompts, banners, falling slabs, recap, a whole roof for the rematch | `e2e drama` | 19 of 19 |
 | Falling, credit, respawn, protection, win conditions, tie-breaks, sudden death | `npm test` | Pass |
 | Determinism | `npm test` | Pass |
-| Menus, settings, persistence, character select, pause, focus loss, resize, results, rematch | `e2e flow` | 33 of 33 |
+| Menus, settings, persistence, character select, pause, focus loss, resize, results, rematch, billboard | `e2e flow` | 34 of 34 |
 | Hint logic: right moment, one at a time, silent once learned, not nagging | `npm test` | Pass |
-| HUD: controls in the first match only, hints, hiding bars, looking up controls while paused | `e2e hud` | 13 of 13 |
+| HUD: controls in the first match only, hints, hiding bars, looking up controls while paused; score line in 14 window sizes; one message at a time | `e2e hud` | 17 of 17 |
+| "Grab the edge" shows only when a person who then presses the key gets hold of it (72 falls), skills learned by success | `npm test` | Pass |
+| Order of gravity events: every kind equally likely as second and third (6000 seeds); roof and gravity warnings at least 2.5 s apart (12 matches) | `npm test` | Pass |
+| Four silhouettes, one physical body | `npm test` | Pass |
 | Big moments: slow motion only on the final knockout and once, zooms that return, last two in frame, four dances | `npm test` | Pass |
 | The same through the real frame loop: every character wins once | `e2e cinema` | 10 of 10 |
 | Real keyboard and mouse events for every action, F3 panel | `e2e input` | 25 of 25 |
@@ -54,6 +57,14 @@ Bumpers, 30 to 40 bot matches each. Without them the first knockout came after 6
 and only 27 % of the matches reached that event without one. With them it comes after 15 / 17 / 10 s (Easy / Normal / Hard) and 73 / 83 / 63 % of the
 matches reach the event complete; lives lost before it fell from 1.2 to 0.3 / 0.2 / 0.5. Keeping them up until gravity really changes was tried
 and dropped: the first knockout then took 20 s. The black hole shows up in two of three matches; about one life is lost while it is there.
+
+Messages, 40 bot matches per difficulty: a roof and a gravity warning used to come within 2.5 s of each other in 28 (Normal) and 29 (Hard) of them, now in none.
+The bumper leaves 0.8 s before the first warning instead of together with it, which costs a little safety: matches without a knockout before the
+first event went from 63 to 58 % (Normal) and from 80 to 68 % (Hard). "NO MORE BUMPERS!" takes 38 % of the screen width instead of 63 %. Three or
+more texts at once: 5 % of a match instead of 11 %; four at once no longer happened in 8 matches.
+
+"Grab the edge", 56 bot-driven matches on Normal: of 185 hints 46 % were physically possible when shown and 28 % after a human reaction; now 152 hints
+and 86 % for both. The rest are people who steer away, get hit, or meet a change of gravity after the hint.
 
 Final knockout, 90 bot matches: the point of no return was spotted in 68, never by mistake; the other 22 ended on the clock and
 have no slow motion. On average it comes about a second before the knockout counts. With two left the fighters are about

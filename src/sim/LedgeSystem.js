@@ -40,6 +40,37 @@ export class LedgeSystem {
     this.sim.emit('reach', { id: c.id });
   }
 
+  /**
+   * Would it work? Looks ahead along the fall, with the player steering home, and
+   * tells whether something pressed in `wait` seconds still helps:
+   *   reach  the stretched arm      dash  a dash towards the roof      flap  one more flap
+   * An estimate for hints; the rules themselves never ask.
+   */
+  helps(what, c, wait = 0) {
+    const L = CONFIG.mishap.ledge, C = CONFIG.character, D = CONFIG.dash, F = CONFIG.mishap.flap, g = this.sim.gravity.vector, o = this.over(c), dt = 1 / 60;
+    const loose = c.tumble > 0 || c.heldBy, acc = loose ? 0 : C.groundAccel * C.airControl, pull = g.x * o.nx + g.z * o.nz;
+    if (o.along > -0.2 || c.stun > 0.3 + wait) return false;
+    let d = o.d, y = c.pos.y, vy = c.vel.y, v = c.vel.x * o.nx + c.vel.z * o.nz, side = Math.abs(c.vel.x * o.nz) + Math.abs(c.vel.z * o.nx), fallen = c.fallEmitted, done = -1;
+    const end = wait + (what === 'reach' ? L.reachTime - 0.03 : 0.9);
+    for (let t = 0; t < end; t += dt) {
+      if (done < 0 && t >= wait) {
+        done = t;
+        if (what === 'reach' && (d < 0.1 || y > 1.6)) return false; // too early to count
+        if (what === 'dash') { v = v * D.momentum - D.speed; vy = Math.max(vy, D.airLift); }
+        if (what === 'flap') { v -= F.inward; vy += Math.max(0, F.lift - Math.max(0, vy)); }
+      }
+      const now = done >= 0, fast = Math.hypot(v, side), low = y <= L.top && vy <= 0.5 && d >= 0.1;
+      if (now && what === 'reach' && low && y >= L.reachBottom && d <= L.reachFar && fast <= L.reachSpeed) return true;
+      if (now && what !== 'reach' && ((d < -0.1 && y > 0.72) || (low && !fallen && y >= L.bottom && d <= L.reach && fast <= (c.tumble > 0 ? L.tumbleSpeed : L.speed)))) return true;
+      if (y < L.reachBottom || (d < -0.1 && y < 0.8 && vy <= 0 && !now)) return false; // gone, or back on the roof without any help
+      if (y < -0.7) fallen = true;
+      if (d < 0.4 && d > -0.3 && y < 0.72 && v < 0) v = 0; // the wall
+      vy += g.y * dt; v += pull * dt; if (!(what === 'dash' && now && t - done < D.duration)) v -= Math.max(-acc * dt, Math.min(acc * dt, v + C.maxSpeed));
+      y += vy * dt; d += v * dt;
+    }
+    return false;
+  }
+
   /** Passing the edge slowly enough, or reaching for it at the right moment? Then the fingers close. */
   _catch(c) {
     const L = CONFIG.mishap.ledge, far = c.reachT > 0;
@@ -57,7 +88,7 @@ export class LedgeSystem {
     c.body.setGravityScale(0, true);
     c.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     c.stats.hangs++;
-    this.sim.emit('hang', { id: c.id, x: c.pos.x - o.nx * o.d, z: c.pos.z - o.nz * o.d, late });
+    this.sim.emit('hang', { id: c.id, x: c.pos.x - o.nx * o.d, z: c.pos.z - o.nz * o.d, late, arm: far });
     return true;
   }
 

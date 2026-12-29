@@ -1,12 +1,13 @@
+import { CONFIG } from '../config.js';
 import { edgeDistance } from '../sim/arenaLayout.js';
 
 /**
- * What can be taught, most urgent first. `learn`: how often the player has to
- * do it before the game stops bringing it up, for good.
+ * What can be taught, most urgent first. `learn`: how often it has to work out for
+ * the player before the game stops bringing it up, for good. Trying is not enough.
  * MOUSE1 and MOUSE2, {1} and {2} in a text, become J and K for people who play without a mouse.
  */
 export const HINTS = {
-  struggle: { key: 'ANY KEY', text: 'mash to wriggle free', learn: 6, urgent: true },
+  struggle: { key: '', text: 'MASH <kbd>{1}</kbd> / <kbd>{2}</kbd> TO ESCAPE!', learn: 6, urgent: true },
   throw:    { key: 'E', text: 'throw! <b>WASD</b> aims', learn: 2, urgent: true },
   reach:    { key: 'E', text: 'grab the edge!', learn: 2, urgent: true },
   save:     { key: 'SHIFT', text: 'dash back!', learn: 2, urgent: true },
@@ -23,6 +24,8 @@ export const HINTS = {
 };
 const ORDER = Object.keys(HINTS);
 const LONGEST = 4, SHORTEST = 1.3, PAUSE = 0.8, PER_MATCH = 2; // seconds, seconds, seconds, times
+/** Seconds a person needs to read two words and press a key. A hint that would come later than that stays away. */
+const REACTION = 0.24;
 
 /**
  * Watches one player and decides which single hint, if any, helps right now.
@@ -40,7 +43,7 @@ export class Tutor {
   serialize() { return ORDER.filter((k) => this.count[k]).map((k) => `${k}:${this.count[k]}`).join(','); }
   knows(k) { return this.count[k] >= HINTS[k].learn; }
 
-  begin() { this.t = 0; this.hits = 0; this.moved = 0; this.current = null; this.age = 0; this.wait = 0; this.given = {}; this.guarded = 0; this.flew = false; }
+  begin() { this.t = 0; this.hits = 0; this.moved = 0; this.current = null; this.age = 0; this.wait = 0; this.given = {}; this.guarded = 0; this.flew = false; this.trying = {}; }
 
   _did(...list) { for (const k of list) if (!this.knows(k)) { this.count[k]++; this.dirty = true; } }
 
@@ -54,36 +57,40 @@ export class Tutor {
       case 'attack': if (e.phase === 'active' && e.kind !== 'grab') this._did('punch', ...(e.kind === 'heavy' ? ['heavy'] : [])); break;
       case 'grab': this._did('guard'); break;
       case 'rescue': this._did('edge'); break;
-      case 'reach': this._did('reach'); break;
-      case 'land': if (this.flew) { this.flew = false; this._did('fly'); } break;
+      case 'hang': if (e.arm) this._did('reach'); this._madeIt(); break;
+      case 'land': if (this.flew) { this.flew = false; this._did('fly'); } this._madeIt(); break;
+      case 'ko': this.trying = {}; break;
       case 'throw': this._did('throw'); break;
       case 'struggle': this._did('struggle'); break;
-      case 'flap': this._did('flap'); break;
-      case 'dash': this._did('dash', ...(edgeDistance(e.x, e.z, match.sim.roof) < 0 ? ['save'] : [])); break;
+      case 'flap': this.trying.flap = this.t; break;
+      case 'dash': this._did('dash'); if (edgeDistance(e.x, e.z, match.sim.roof) < 0) this.trying.save = this.t; break;
       case 'braced': this._did('brace'); break;
       case 'block': this._did('block', ...(['side', 'hole'].includes(match.sim.gravity.kind) ? ['brace'] : [])); break;
     }
   }
 
-  /** Is this the moment for hint k? */
+  /** Back on something solid: whatever was tried in the air has worked. */
+  _madeIt() { for (const k in this.trying) if (this.t - this.trying[k] < 2.5) this._did(k); this.trying = {}; }
+
+  /** Is this the moment for hint k? Only if doing it now would really help. */
   _fits(k, match) {
     const me = match.human, sim = match.sim, g = sim.gravity;
     const near = (r, f) => sim.characters.some((o) => o !== me && o.active && Math.hypot(o.pos.x - me.pos.x, o.pos.z - me.pos.z) < r && f(o));
-    const above = me.pos.y > -0.6 && !me.grounded && edgeDistance(me.pos.x, me.pos.z, sim.roof) < -0.1 && !me.helpless && me.vel.y < 2;
+    const falling = !me.grounded && edgeDistance(me.pos.x, me.pos.z, sim.roof) < -0.1 && !me.helpless && me.vel.y < 2 && !g.rising, wait = this.current === k ? 0 : REACTION, helps = (what) => sim.ledge.helps(what, me, wait);
     switch (k) {
       case 'struggle': return !!me.heldBy;
       case 'throw': return !!me.holding;
-      case 'save': return above && me.dashCd <= 0;
-      case 'flap': return above && me.dashCd > 0 && me.flaps < 3;
+      case 'save': return falling && me.dashCd <= 0 && me.stamina >= CONFIG.stamina.dashCost && helps('dash');
+      case 'flap': return falling && !me.fallEmitted && me.flaps < CONFIG.mishap.flap.max && helps('flap');
       case 'brace': return me.grounded && !me.blocking && (g.kind === 'side' ? g.phase === 'active' : g.kind === 'hole' ? g.phase === 'active' && g.pullAt(me.pos) > 0.6 : g.kind === 'pulse' && g.phase === 'warn' && g.t < 1.1);
-      case 'reach': return !me.grounded && !me.reached && me.ledgeCd <= 0 && !me.heldBy && me.stun <= 0.3 && me.vel.y < -2 && me.pos.y < 0.5 && me.pos.y > -2.4 && edgeDistance(me.pos.x, me.pos.z, sim.roof) < -0.1;
+      case 'reach': return !me.grounded && !me.reached && me.ledgeCd <= 0 && !me.heldBy && me.pos.y < 1.6 && !g.rising && helps('reach');
       case 'fly': return g.rising || (!me.grounded && me.pos.y > 4);
-      case 'edge': return me.free && near(2.4, (o) => o.hanging);
+      case 'edge': return me.free && !!sim.combat.belowMe(me);
       case 'guard': return me.free && this.guarded > 0.35;
       case 'block': return me.free && this.hits >= 3 && near(3.5, () => true);
       case 'heavy': return me.free && this.count.punch >= 3 && near(2.6, (o) => o.balance < 45 && o.pos.y > 0);
       case 'punch': return me.free && this.t > 1.5 && near(2.4, (o) => o.pos.y > 0);
-      case 'dash': return me.free && this.t > 14 && this.moved > 1 && !near(2.5, () => true);
+      case 'dash': return me.free && me.dashCd <= 0 && me.stamina >= CONFIG.stamina.dashCost && this.t > 14 && this.moved > 1 && !near(2.5, () => true);
       case 'move': return this.t > 2.5 && this.moved < 0.3;
       default: return false;
     }

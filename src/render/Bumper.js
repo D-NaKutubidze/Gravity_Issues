@@ -5,7 +5,7 @@ import { PALETTE as P } from './palette.js';
 
 const N = 168, M = 10, FLY = 1.5, STEP = 1 / 90; // pieces along and around, seconds until all the air is out
 
-/** The inflatable ring around the roof: wobbles where somebody hits it, and leaves like any balloon would. */
+/** The inflatable ring around the roof: wobbles where somebody hits it, and flops over the edge once the air is out. */
 export class Bumper {
   constructor(material) {
     this.group = new THREE.Group(); this.r = CONFIG.bumper.radius;
@@ -30,7 +30,7 @@ export class Bumper {
     this.air = 0; this.airV = 0; this.gone = -1; this.on = false; this.t = 0;
   }
 
-  reset() { this.on = false; this.air = this.airV = 0; this.gone = -1; this.group.visible = false; this.push.fill(0); this.vel.fill(0); this.group.position.set(0, 0, 0); this.group.rotation.set(0, 0, 0); }
+  reset() { this.on = false; this.air = this.airV = 0; this.gone = -1; this.group.visible = false; this.push.fill(0); this.vel.fill(0); this.group.position.set(0, 0, 0); this.group.rotation.set(0, 0, 0); this.group.scale.set(1, 1, 1); }
 
   /** Somebody bounced here. */
   hit(x, z, power) {
@@ -52,9 +52,10 @@ export class Bumper {
   _step(dt) {
     this.t += dt;
     if (this.on) { this.airV += ((1 - this.air) * 130 - this.airV * 11) * dt; this.air += this.airV * dt; }
-    else { // out goes the air, up goes the ring
+    else { // out goes the air, over the edge goes the ring. Never up: it would pass right in front of the camera
       this.gone += dt; const k = this.gone / FLY; if (k >= 1) { this.reset(); return; }
-      this.air = Math.max(0.04, (1 - k) ** 0.8); const G = this.group; G.position.y += (3 + k * 14 + Math.sin(this.t * 19) * 5) * dt; G.position.x += Math.sin(this.t * 11) * 4 * dt; G.position.z += Math.cos(this.t * 8.3) * 3 * dt; G.rotation.y += this.spin * dt; G.rotation.z = Math.sin(this.t * 13) * 0.05 * k; G.rotation.x = Math.cos(this.t * 10) * 0.06 * k;
+      this.air = Math.max(0.12, (1 - Math.min(1, k * 2.2)) ** 0.7); const G = this.group, out = Math.min(1, k * 2.6), fall = Math.max(0, k - 0.3);
+      G.scale.set(1 + out * 0.16, 1, 1 + out * 0.2); G.position.y = -fall * fall * 40 + Math.sin(this.t * 23) * 0.1 * (1 - k); G.rotation.y = this.spin * 0.05 * out;
       for (let i = 0; i < N; i++) this.vel[i] += Math.sin(i * 0.9 + this.t * 60) * 60 * dt * (0.4 + k);
     }
     const { push: u, vel: v } = this;

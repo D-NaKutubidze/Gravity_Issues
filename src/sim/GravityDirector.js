@@ -39,18 +39,23 @@ export class GravityDirector {
   /** Up is down right now. */
   get rising() { return this.kind === 'flip' && this.multiplier < 0; }
 
+  /** Fisher-Yates. Sorting with a random comparison looks similar and is not: it favours some orders a lot. */
+  _shuffled(a) {
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.sim.rng.next() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+
+  /** One warning at a time: wait until the roof has had its say. */
+  get _clear() { const r = this.sim.roof; return r.phase !== 'warn' && !(r.phase === 'wait' && r.rest < CONFIG.crumble.breather); }
+
   _draw() {
     const opener = CONFIG.gravity.firstKind;
     if (this.lastKind === null && opener) { // the rest of the first round follows in random order
-      this.bag = GRAVITY_KINDS.filter((k) => k !== opener).sort(() => this.sim.rng.next() - 0.5);
+      this.bag = this._shuffled(GRAVITY_KINDS.filter((k) => k !== opener));
       return opener;
     }
     if (!this.bag.length) {
-      this.bag = [...GRAVITY_KINDS];
-      for (let i = this.bag.length - 1; i > 0; i--) {
-        const j = Math.floor(this.sim.rng.next() * (i + 1));
-        [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]];
-      }
+      this.bag = this._shuffled([...GRAVITY_KINDS]);
       if (this.bag[this.bag.length - 1] === this.lastKind) this.bag.unshift(this.bag.pop());
     }
     return this.bag.pop();
@@ -79,7 +84,9 @@ export class GravityDirector {
     const g = CONFIG.gravity;
     this.clock += dt;
     if (this.phase === 'idle') {
-      if (this.scheduling && this.clock >= this.nextAt - this.warningTime) this.announce(this._draw());
+      const due = this.nextAt - this.warningTime;
+      if (this.scheduling && this.lastKind === null && this.clock >= due - CONFIG.bumper.early) this.sim.bumper.pop(); // first things first
+      if (this.scheduling && this.clock >= due && this._clear) this.announce(this._draw());
     } else {
       this.t -= dt;
       if (this.t <= 0) {

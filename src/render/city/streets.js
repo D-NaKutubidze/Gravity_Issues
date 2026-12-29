@@ -84,7 +84,7 @@ export function buildStreets() {
         float t = max(tv, th); vec3 leaf = mix(s2l(vec3(.16,.44,.42)), s2l(vec3(.44,.74,.46)), smoothstep(.2, .9, vnoise(p * 1.9 + 3.))); leaf = mix(leaf, s2l(vec3(.98,.52,.74)), step(.6, h21(floor(p / 12. + .5)))); c = mix(c, leaf * .8, t * mix(.5, 1., near));
         vec4 t1 = traffic(-p.y, v.x, v.y, v.z, fw.yx), t2 = traffic(p.x, h.x, h.y, h.z + 50., fw);
         c = mix(c, t1.rgb, t1.a * inV); c = mix(c, t2.rgb, t2.a * inH * (1. - t1.a * bothRoads));
-        gl_FragColor = vec4(air(c, vW, cameraPosition), 1.);
+        gl_FragColor = vec4(scenery(air(c, vW, cameraPosition), distance(vW, cameraPosition)), 1.);
         #include <colorspace_fragment>
       }`,
   }));

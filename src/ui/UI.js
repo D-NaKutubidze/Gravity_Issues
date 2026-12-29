@@ -70,7 +70,7 @@ export class UI {
         <div class="center"><div class="shout"></div></div>
         <div class="moment" role="status"><img alt="" class="a"><div><b></b><span></span></div><img alt="" class="b"><i></i></div>
         <div class="intro"><b>KNOCK ’EM OFF THE ROOF!</b><p>Last toy standing wins</p></div>
-        <div class="hang" hidden><b></b><div><i></i></div></div>
+        <div class="hang" hidden><small></small><b></b><div><i></i></div></div>
         <div class="you"><div class="stam"><i></i><span>STAMINA</span></div><div class="dash"><i></i><span>DASH</span></div></div>
         <p class="keys"><span><kbd>WASD</kbd>move</span><span><kbd>SPACE</kbd>jump</span><span><kbd>LMB</kbd>/<kbd>J</kbd>punch</span><span><kbd>RMB</kbd>/<kbd>K</kbd>heavy</span><span><kbd>E</kbd>grab, throw</span><span><kbd>SHIFT</kbd>dash</span><span><kbd>Q</kbd>block</span></p>
         <p class="hint" role="status"><kbd></kbd><span></span></p>
@@ -238,6 +238,9 @@ export class UI {
 
   _once(k, v, f) { if (this.last[k] !== v) { this.last[k] = v; f(v); } }
 
+  /** Something more important is being said. One thing at a time: ordinary hints and small talk wait. */
+  _busy(sim) { return !!this.moments.now || (this.shouts.now?.prio ?? 0) >= PRIO.WARNING || sim.gravity.phase === 'warn' || sim.roof.phase === 'warn'; }
+
   /** Names of the two punches on whatever the player uses. */
   _keys() { return this.g.input.mouseMode ? ['LMB', 'RMB'] : ['J', 'K']; }
 
@@ -256,7 +259,7 @@ export class UI {
     this._once('intro', sim.phase === 'countdown' && sim.countdown > CONFIG.match.countdown + 0.1, (v) => E.intro.classList.toggle('off', !v));
     // Bottom line: the full list of controls in the very first match, after that one hint at a time and only when it helps.
     const S = this.g.settings, lesson = S.matches === 0 && sim.phase !== 'over' && sim.timeLeft > CONTROLS_UNTIL;
-    const hint = S.hints ? this.tutor.step(dt, match, lesson) : null;
+    const hint = S.hints ? this.tutor.step(dt, match, lesson || this._busy(sim)) : null;
     if (this.tutor.dirty) { this.tutor.dirty = false; S.set('learned', this.tutor.serialize()); }
     this._once('hint', hint, (h) => {
       E.hint.classList.toggle('on', !!h); if (!h) return;
@@ -273,7 +276,7 @@ export class UI {
     });
     const me = match.human;
     this._once('hw', !me.active ? null : me.rescue >= 0 ? 'pull' : !me.hanging ? null : me.savior >= 0 ? 'helped' : me.hands < 2 ? 'one' : 'two', (w) => {
-      const [k1] = this._keys(); E.hang.hidden = !w; if (w) E.hang.firstElementChild.innerHTML = { pull: '<kbd>E</kbd> LET GO', helped: `<kbd>SPACE</kbd> CLIMB <kbd>${k1}</kbd> PULL!`, one: '<kbd>SPACE</kbd> CLIMB!', two: '<kbd>SPACE</kbd> CLIMB!' }[w]; E.hang.classList.toggle('one', w === 'one');
+      const [k1] = this._keys(); E.hang.hidden = !w; if (w) E.hang.querySelector('small').textContent = { pull: 'HEAVE!', helped: 'SOMEBODY’S HELPING!', one: 'ONE HAND!', two: 'HOLD ON!' }[w]; if (w) E.hang.querySelector('b').innerHTML = { pull: '<kbd>E</kbd> LET GO', helped: `<kbd>SPACE</kbd> CLIMB <kbd>${k1}</kbd> PULL!`, one: '<kbd>SPACE</kbd> CLIMB!', two: '<kbd>SPACE</kbd> CLIMB!' }[w]; E.hang.classList.toggle('one', w === 'one');
     });
     if (me.hanging || me.rescue >= 0) this._once('gr', me.rescue >= 0 ? Math.round((1 - Math.min(1, me.strain)) * 50) * 2 : me.savior >= 0 || me.climb > 0 ? 100 : Math.round(me.grip / (me.gripMax || 1) * 50) * 2, (v) => { E.hang.lastElementChild.firstElementChild.style.transform = `scaleX(${v / 100})`; E.hang.classList.toggle('low', v < 36); });
     // Full bars say nothing, so they step aside until something is spent.
@@ -281,6 +284,8 @@ export class UI {
     this._once('you', me.active && this.busyT > 0, (v) => E.you.classList.toggle('off', !v));
     this._once('st', Math.round(me.stamina), (v) => { E.stam.firstElementChild.style.transform = `scaleX(${v / 100})`; E.stam.classList.toggle('low', v < CONFIG.stamina.dashCost); });
     this._once('da', Math.round((1 - me.dashCd / CONFIG.dash.cooldown) * 20), (v) => { E.dash.firstElementChild.style.transform = `scaleX(${v / 20})`; E.dash.classList.toggle('ready', v >= 20); });
+    this.moments.hold = sim.gravity.phase === 'warn' || sim.roof.phase === 'warn'; // danger first, stories after
+    this._once('quiet', this._busy(sim), (v) => E.feed.classList.toggle('quiet', v));
     this._speak(dt);
 
     const g = sim.gravity;
@@ -302,10 +307,12 @@ export class UI {
   gravityActive(kind) { this.el.grav.className = 'grav live'; this.el.tint.style.opacity = kind === 'pulse' ? 0 : 1; if (kind === 'pulse') $('strong', this.el.grav).textContent = '!'; }
   gravityEnd() { this.grav = null; this.el.grav.hidden = true; this.el.tint.style.opacity = 0; }
 
-  /** @param o.low at the bottom, out of the way of whoever is on stage; o.prio see Shouts */
-  announce(text, time, tone = 'yellow', { big = false, low = false, prio = PRIO.CHATTER } = {}) {
+  /** @param o.low at the bottom, out of the way of whoever is on stage; o.note news, small and above the fight; o.prio see Shouts */
+  announce(text, time, tone = 'yellow', { big = false, low = false, note = false, prio = PRIO.CHATTER } = {}) {
+    const sim = this.g.match?.sim;
     if (prio <= PRIO.KO && this.moments.now) return; // the bigger word is already up there
-    this.shouts.say({ text, time, prio, cls: `shout on ${tone}${big ? ' big' : ''}${low ? ' low' : ''}` }); this._speak(0);
+    if (prio === PRIO.CHATTER && sim && this._busy(sim)) return;
+    this.shouts.say({ text, time, prio, cls: `shout on ${tone}${big ? ' big' : ''}${low ? ' low' : ''}${note ? ' note' : prio === PRIO.CHATTER ? ' chat' : ''}` }); this._speak(0);
   }
 
   /** Something the match remembers. Big when it is about the player, a line in the feed when it is not. */
@@ -320,7 +327,7 @@ export class UI {
   /** Put on screen whatever the two queues have on top. */
   _speak(dt) {
     const s = this.shouts.step(dt), m = this.moments.step(dt), S = this.el.shout, E = this.el.moment;
-    if (s !== this.shown) { this.shown = s; S.className = 'shout'; if (s) { if (this.moments.now) s.cls = `${s.cls.replace(' below', '')} below`; S.textContent = s.text; S.style.setProperty('--fit', Math.min(1, 17 / s.text.length)); void S.offsetWidth; S.className = s.cls; } }
+    if (s !== this.shown) { this.shown = s; S.classList.remove('on'); /* fades out the way it was */ if (s) { if (this.moments.now) s.cls = `${s.cls.replace(' below', '')} below`; S.textContent = s.text; S.style.setProperty('--fit', Math.min(1, 17 / s.text.length)); void S.offsetWidth; S.className = s.cls; } }
     if (m === this.told) return;
     this.told = m; E.className = 'moment'; S.classList.toggle('below', !!m); if (!m) return;
     E.style.setProperty('--c', m.color); $('b', E).textContent = m.name; $('span', E).innerHTML = m.story; $('.a', E).src = m.a; $('.b', E).hidden = !m.b; if (m.b) $('.b', E).src = m.b; $('i', E).textContent = m.chain > 1 ? `×${m.chain}` : '';
@@ -335,7 +342,7 @@ export class UI {
   }
   _note(html) {
     const li = document.createElement('li'); li.innerHTML = html;
-    this.el.feed.prepend(li); while (this.el.feed.children.length > 4) this.el.feed.lastChild.remove(); setTimeout(() => li.remove(), 4200);
+    this.el.feed.prepend(li); while (this.el.feed.children.length > 3) this.el.feed.lastChild.remove(); setTimeout(() => li.remove(), 4200);
   }
   spectate(on) { this.el.spec.hidden = !on; }
 
