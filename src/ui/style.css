@@ -151,6 +151,10 @@ small { font-size: .72em; background: var(--yellow); color: var(--ink); padding:
 .stam, .dash { position: relative; height: calc(var(--u) * 2); background: #43345a; border: calc(var(--u) * .3) solid var(--ink); overflow: hidden; } .stam { width: calc(var(--u) * 22); } .dash { width: calc(var(--u) * 6.5); }
 .stam i, .dash i { position: absolute; inset: 0; background: var(--cyan); transform-origin: 0 0; } .stam.low i { background: var(--pink); } .dash i { background: #8b6fb5; } .dash.ready i { background: var(--yellow); }
 .stam span, .dash span { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 900; font-size: calc(var(--u) * 1.05); color: var(--ink); }
+.you { transition: opacity .35s; } .you.off { opacity: 0; transition-duration: .8s; }
+.hint { position: absolute; left: 50%; bottom: calc(var(--u) * 5); transform: translateX(-50%) skewX(-10deg); display: flex; align-items: center; gap: .6em; white-space: nowrap; font-size: calc(var(--u) * 1.7); font-weight: 700; background: rgba(16, 11, 22, .88); padding: .3em .9em .3em .5em; opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+.hint.on { opacity: 1; visibility: visible; animation: hint .28s cubic-bezier(.3, 2, .5, 1); } .hint.hot { outline: calc(var(--u) * .26) solid var(--yellow); font-size: calc(var(--u) * 2); } .hint kbd { font-weight: 900; }
+@keyframes hint { from { transform: translateX(-50%) skewX(-10deg) translateY(60%) scale(.8); } }
 .keys { position: absolute; left: 0; right: 0; bottom: calc(var(--u) * 4.9); display: flex; justify-content: center; flex-wrap: wrap; gap: .3em 0; font-size: calc(var(--u) * 1.2); transition: opacity .6s; } .keys span { background: rgba(16, 11, 22, .82); padding: .25em .8em; } .keys.off { opacity: 0; }
 .spec { position: absolute; left: 50%; bottom: calc(var(--u) * 6); transform: translateX(-50%); display: flex; align-items: center; gap: calc(var(--u) * 1.6); } .spec p { background: var(--ink); padding: .4em 1.2em; transform: skewX(-12deg); }
 
@@ -182,4 +186,4 @@ input[type=range] { accent-color: var(--yellow); width: calc(var(--u) * 18); hei
   #hud .top { flex-wrap: wrap; } .clock { order: -1; } .cards { order: 2; } .clock { margin: 0 30%; } .grav { top: calc(var(--u) * 19); } .feed { top: calc(var(--u) * 26); } .two { grid-template-columns: 1fr; } .card { width: calc(var(--u) * 14); }
   :root { --u: clamp(8px, min(2vw, 1.5vh), 16px); }
 }
-@media (prefers-reduced-motion: reduce) { .logo, .clock.hot, .grav.warn { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .logo, .clock.hot, .grav.warn, .hint.on { animation: none !important; } }

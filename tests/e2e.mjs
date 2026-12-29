@@ -1,6 +1,6 @@
 /**
  * Browser tests. Needs Playwright + Chromium and a running dev server (npm run dev).
- *   node tests/e2e.mjs [url] [flow|input|soak|audio|perf|online|onlineEnd ...]
+ *   node tests/e2e.mjs [url] [flow|hud|input|soak|audio|perf|online|onlineEnd ...]
  * The two online suites also need the game server (npm run server).
  * The tests step the match themselves, so results do not depend on GPU speed.
  */
@@ -57,6 +57,22 @@ const T = {
     await p.evaluate(() => __game.toMenu()); await p.locator('#menu .logo').waitFor({ state: 'visible' }); ok(true, 'back to menu');
     await p.reload(); await p.waitForFunction(() => window.__game?.state === 'menu', null, { timeout: 60000 }); ok(await p.evaluate(() => { const s = __game.settings; return s.character === 'zip' && s.muted && !s.shake && s.master === 0.5; }), 'settings survive a reload');
     await p.done('flow');
+  },
+
+  /** The screen stays quiet: controls once, hints when needed, full bars out of the way. */
+  async hud() {
+    const p = await page(), on = (s) => p.evaluate((q) => { const e = document.querySelector(q); return !e.hidden && !e.classList.contains('off') && (!e.classList.contains('hint') || e.classList.contains('on')); }, s);
+    const start = () => p.evaluate(() => { const g = __game; g.startMatch(); g.match.host.bots.fill(null); g.match.sim.gravity.scheduling = false; g.match.sim.countdown = 0.01; adv(0.1); });
+    await start(); ok(await on('.keys'), 'first match: the controls are listed'); ok(!(await on('.you')), 'full stamina and dash bars are hidden');
+    await p.evaluate(() => { __game.match.sim.gravity.announce('low'); adv(0.2); }); ok(!(await on('.keys')) && await on('.grav'), 'they make room for the gravity warning');
+    await p.evaluate(() => { const c = me(); c.stamina = 60; c.staminaT = 0; adv(0.1); }); ok(await on('.you'), 'bars appear once something is spent'); await p.evaluate(() => adv(6)); ok(!(await on('.you')), 'and leave when full again');
+    await p.evaluate(() => { for (const c of __game.match.sim.characters) if (c.id) { c.lives = 1; c.spawn(15, -3, 0, 0); } adv(2); }); ok(await p.evaluate(() => __game.match.sim.phase === 'over' && __game.settings.matches === 1), 'the match counts');
+    await start(); await p.evaluate(() => adv(0.5)); ok(!(await on('.keys')), 'second match: no list of controls');
+    await p.evaluate(() => { const s = __game.match.sim.characters; s[0].spawn(0, 0.82, 0, 0); s[1].spawn(1.6, 0.82, 0, -1.57); adv(2); }); ok(await on('.hint') && (await p.textContent('.hint')).includes('punch'), 'a hint when it helps', await p.textContent('.hint'));
+    await p.evaluate(() => { __game.paused = false; }); for (let i = 0; i < 3; i++) { await p.keyboard.press('j'); await p.waitForTimeout(700); } await p.waitForFunction(() => __game.ui.tutor.knows('punch') && !document.querySelector('.hint').classList.contains('on'), null, { timeout: 12000 }); ok((await p.evaluate(() => JSON.parse(localStorage.getItem('gravity-issues-v1')).learned)).includes('punch:3'), 'three punches later it is gone and remembered');
+    await p.keyboard.press('Escape'); await p.click('.sheet.pause [data-act=how]'); ok(await vis(p, '.sheet.how'), 'controls can be looked up from the pause menu'); await p.click('[data-act=close]'); ok(await vis(p, '.sheet.pause') && await p.evaluate(() => __game.paused), 'and lead back to it, still paused');
+    await p.uncheck('[data-set=hints]'); await p.click('[data-act=resume]'); await p.evaluate(() => { const g = __game; g.paused = true; g.ui.tutor.count.move = 0; adv(5); }); ok(!(await on('.hint')), 'hints can be switched off');
+    await p.done('hud');
   },
 
   async input() {

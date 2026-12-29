@@ -19,6 +19,7 @@ export class EventDirector {
     const { stage, audio, ui, match } = this.g, { fx, rig } = stage;
     const views = match.views, C = match.actors, me = match.me;
     const rid = (id) => C[id].rosterId;
+    ui.tutor.event(e, match);
     const px = e.id !== undefined ? C[e.id].pos.x : e.x ?? 0;
     switch (e.type) {
       case 'attack':

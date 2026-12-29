@@ -6,7 +6,7 @@ import { Stage } from '../render/Stage.js';
 import { createRoom, NetClient, ONLINE } from '../net/NetClient.js';
 import { cleanCode, cleanName } from '../net/protocol.js';
 import { initPhysics } from '../sim/Simulation.js';
-import { UI } from '../ui/UI.js';
+import { CONTROLS_UNTIL, UI } from '../ui/UI.js';
 import { DebugPanel } from '../debug/DebugPanel.js';
 import { EventDirector } from './EventDirector.js';
 import { InputManager } from './InputManager.js';
@@ -113,7 +113,7 @@ export class Game {
   // ----------------------------------------------------------------- flow ---
   _leave() {
     this.scene?.exit(); this.scene = null;
-    if (this.match) { this.match.dispose(); this.match = null; }
+    if (this.match) { this._countMatch(); this.match.dispose(); this.match = null; }
     this.input.enabled = false; this.input.clear(); this.paused = this.menuOpen = false; this.ui.link(null);
     this.stage.rig.fall = null; this.stage.fx.clear(); this.stage.arena.resetProps(); this.stage.arena.showProps(true);
     for (const v of this.views.values()) { v.emote = null; v.lookAt = null; v.root.visible = false; }
@@ -160,7 +160,14 @@ export class Game {
 
   onHumanOut() { this.focus = -1; this.input.enabled = false; setTimeout(() => { if (this.state === 'match' && this.match && !this.match.human.alive && this.endT === null) this.ui.spectate(true); }, 1300); }
 
+  /** The list of controls is for the first match only. A few seconds of trying things do not count as one. */
+  _countMatch() {
+    const m = this.match; if (!m || m.counted || (m.sim.phase !== 'over' && m.sim.timeLeft > CONTROLS_UNTIL)) return;
+    m.counted = true; this.settings.set('matches', Math.min(9999, this.settings.matches + 1));
+  }
+
   onMatchEnd(winner) {
+    this._countMatch();
     this.endT = 0; this.input.enabled = false; this.ui.spectate(false); this.ui.gravityEnd();
     if (this.menuOpen) { this.menuOpen = false; this.ui.pause(false); }
     this.ui.announce(winner === this.match.me ? 'YOU WIN!' : `${this.match.players[winner].name.toUpperCase()} WINS!`, 3, 'yellow', true);

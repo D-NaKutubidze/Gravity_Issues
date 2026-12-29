@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { CONFIG, ROSTER } from '../config.js';
 import { GRAVITY_INFO } from '../core/EventDirector.js';
 import { ONLINE } from '../net/NetClient.js';
+import { HINTS, Tutor } from './Tutor.js';
 import { cleanCode, cleanName, CODE_LENGTH, MAX_NAME } from '../net/protocol.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -24,6 +25,9 @@ const WHY = {
   origin: 'This website isn’t allowed to use the game server.',
 };
 const icon = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="square">${ICON[k]}</svg>`;
+
+/** Seconds left on the clock when the first match stops showing the controls. */
+export const CONTROLS_UNTIL = 72;
 
 /** All DOM. Reads the simulation, never writes to it. */
 export class UI {
@@ -66,6 +70,7 @@ export class UI {
         <div class="hang" hidden><b><kbd>SPACE</kbd> CLIMB!</b><div><i></i></div></div>
         <div class="you"><div class="stam"><i></i><span>STAMINA</span></div><div class="dash"><i></i><span>DASH</span></div></div>
         <p class="keys"><span><kbd>WASD</kbd>move</span><span><kbd>SPACE</kbd>jump</span><span><kbd>LMB</kbd>/<kbd>J</kbd>punch</span><span><kbd>RMB</kbd>/<kbd>K</kbd>heavy</span><span><kbd>E</kbd>grab, throw</span><span><kbd>SHIFT</kbd>dash</span><span><kbd>Q</kbd>block</span></p>
+        <p class="hint" role="status"><kbd></kbd><span></span></p>
         <div class="spec" hidden><p></p>${btn('rematch', 'RESTART', '')}${btn('menu', 'MENU', 'dark')}</div>
         <p class="ping" hidden></p>
         <div class="tint"></div>
@@ -81,13 +86,14 @@ export class UI {
     this.root.addEventListener('pointerover', (e) => { const b = e.target.closest('button'); if (b && !b.contains(e.relatedTarget)) game.audio.play('hover'); });
     this.root.addEventListener('input', (e) => {
       const k = e.target.dataset.set; if (!k) return;
-      game.settings.set(k, e.target.type === 'checkbox' ? e.target.checked : e.target.value / 100); if (k !== 'shake') { game.settings.set('muted', false); this._mute(); }
+      game.settings.set(k, e.target.type === 'checkbox' ? e.target.checked : e.target.value / 100); if (k !== 'shake' && k !== 'hints') { game.settings.set('muted', false); this._mute(); }
       game.applySettings();
     });
     this.root.addEventListener('input', (e) => { if (e.target.id === 'code') e.target.value = cleanCode(e.target.value); });
     this.root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && $('#online').classList.contains('on')) this._join(e.target.id === 'nick' && !$('#code').value); });
     this.root.addEventListener('change', (e) => { if (e.target.type === 'range') game.audio.play('light'); });
-    this.el = { clock: $('.clock b'), clockBox: $('.clock'), grav: $('.grav'), feed: $('.feed'), shout: $('.shout'), stam: $('.stam'), dash: $('.dash'), hang: $('.hang'), keys: $('.keys'), intro: $('.intro'), tint: $('.tint'), spec: $('.spec'), modal: $('#modal'), link: $('.link'), ping: $('.ping'), tags: $('.tags') };
+    this.el = { clock: $('.clock b'), clockBox: $('.clock'), grav: $('.grav'), feed: $('.feed'), shout: $('.shout'), stam: $('.stam'), dash: $('.dash'), hang: $('.hang'), keys: $('.keys'), hint: $('.hint'), you: $('.you'), intro: $('.intro'), tint: $('.tint'), spec: $('.spec'), modal: $('#modal'), link: $('.link'), ping: $('.ping'), tags: $('.tags') };
+    this.tutor = new Tutor(game.settings.learned); this.busyT = 0;
     this.shoutT = 0; this.modalKind = null; this.proj = new Vector3(); this.tagEls = [];
     this._mute(); this.syncSelect();
   }
@@ -191,19 +197,22 @@ export class UI {
     const s = this.g.settings; this.modalKind = kind;
     const seg = (k, vals) => `<span class="seg" data-seg="${k}">${vals.map((d) => `<button data-val="${d}">${d}</button>`).join('')}</span>`;
     const settings = `<div class="set"><label>Master volume<input type="range" min="0" max="100" value="${s.master * 100}" data-set="master"></label><label>Sound effects<input type="range" min="0" max="100" value="${s.sfx * 100}" data-set="sfx"></label>
-      <div>Graphics ${seg('quality', ['low', 'medium', 'high'])}</div><div>Bot difficulty ${seg('difficulty', ['easy', 'normal', 'hard'])}</div><label>Camera shake<input type="checkbox" ${s.shake ? 'checked' : ''} data-set="shake"></label></div>`;
+      <div>Graphics ${seg('quality', ['low', 'medium', 'high'])}</div><div>Bot difficulty ${seg('difficulty', ['easy', 'normal', 'hard'])}</div><label>Camera shake<input type="checkbox" ${s.shake ? 'checked' : ''} data-set="shake"></label><label>Hints in a match<input type="checkbox" ${s.hints ? 'checked' : ''} data-set="hints"></label></div>`;
     const html = {
       how: `<h2>HOW TO PLAY</h2><p class="lead">Knock everyone off the roof. Hits drain <b>balance</b>: the lower it gets, the further you fly.</p>
         <div class="two"><dl><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd><dt><kbd>SPACE</kbd></dt><dd>Jump</dd><dt><kbd>LMB</kbd> <kbd>J</kbd></dt><dd>Punch. Three in a row launches</dd><dt><kbd>RMB</kbd> <kbd>K</kbd></dt><dd>Heavy punch. Slow, rude</dd><dt><kbd>E</kbd></dt><dd>Grab, then <kbd>E</kbd> again to throw. Beats blocking</dd><dt><kbd>SHIFT</kbd></dt><dd>Dash. Hold to sprint, but sprinting feet trip over cones, kerbs and people</dd><dt><kbd>Q</kbd></dt><dd>Block. Do it late to stun the attacker</dd><dt>Hanging?</dt><dd><kbd>SPACE</kbd> climbs back up. If somebody else hangs there, punch the edge</dd></dl>
         <ul class="gl">${Object.entries(GRAVITY_INFO).map(([k, i]) => `<li style="--c:${i.color}"><span class="ic">${icon(k)}</span><div><b>${i.name}</b><p>${i.hint}</p></div></li>`).join('')}</ul></div>${btn('close', 'GOT IT')}`,
       settings: `<h2>SETTINGS</h2>${settings}${btn('close', 'DONE')}`,
-      pause: `<h2>PAUSED</h2>${settings}<div class="row">${btn('resume', 'RESUME', 'big')}${btn('rematch', 'RESTART', 'dark')}${btn('menu', 'QUIT', 'dark')}</div>`,
-      net: `<h2>STILL RUNNING</h2><p class="lead">Your friends can’t be paused. Hurry back.</p>${settings.replace(/<div>Bot difficulty.*?<\/span><\/div>/s, '')}<div class="row">${btn('resume', 'BACK TO IT', 'big')}${btn('menu', 'LEAVE ROOM', 'dark')}</div>`,
+      pause: `<h2>PAUSED</h2>${settings}<div class="row">${btn('resume', 'RESUME', 'big')}${btn('how', 'CONTROLS', 'dark')}${btn('rematch', 'RESTART', 'dark')}${btn('menu', 'QUIT', 'dark')}</div>`,
+      net: `<h2>STILL RUNNING</h2><p class="lead">Your friends can’t be paused. Hurry back.</p>${settings.replace(/<div>Bot difficulty.*?<\/span><\/div>/s, '')}<div class="row">${btn('resume', 'BACK TO IT', 'big')}${btn('how', 'CONTROLS', 'dark')}${btn('menu', 'LEAVE ROOM', 'dark')}</div>`,
     }[kind];
     this.el.modal.innerHTML = `<div class="sheet ${kind}">${html}</div>`; this.el.modal.hidden = false; this._segs();
   }
   /** Returns true when a dismissible modal was open. */
-  closeModal() { const was = this.modalKind; const held = was === 'pause' || was === 'net'; if (held && this.g.menuOpen) return false; this.modalKind = null; this.el && (this.el.modal.hidden = true); return !!was && !held; }
+  closeModal() {
+    const was = this.modalKind, held = was === 'pause' || was === 'net'; if (held && this.g.menuOpen) return false;
+    if (was === 'how' && this.g.menuOpen) { this.pause(true); return true; } // opened from the pause menu, back to it
+    this.modalKind = null; this.el && (this.el.modal.hidden = true); return !!was && !held; }
   pause(on) { if (on) this._modal(this.g.match.online ? 'net' : 'pause'); else { this.modalKind = null; this.el.modal.hidden = true; } }
 
   // ------------------------------------------------------------------ hud ---
@@ -219,7 +228,8 @@ export class UI {
     $('p', this.el.spec).textContent = match.online ? 'You’re out. Cheer for somebody.' : 'You’re out. Enjoy the view, or go again.';
     $('[data-act=rematch]', this.el.spec).hidden = match.online; $('[data-act=menu] span', this.el.spec).textContent = match.online ? 'LEAVE ROOM' : 'MENU';
     this.el.grav.hidden = true; this.el.spec.hidden = true; this.el.tint.style.opacity = 0;
-    this.el.keys.classList.remove('off'); this.el.intro.classList.remove('off'); this.last = {}; this.grav = null;
+    this.el.keys.classList.add('off'); this.el.hint.classList.remove('on'); this.el.you.classList.add('off'); this.el.intro.classList.remove('off'); this.last = {}; this.grav = null;
+    this.tutor.begin(); this.busyT = 0;
   }
 
   _once(k, v, f) { if (this.last[k] !== v) { this.last[k] = v; f(v); } }
@@ -237,7 +247,17 @@ export class UI {
     }
     this._once('t', sim.suddenDeath ? 'SD' : Math.ceil(sim.timeLeft), (t) => { E.clock.textContent = t === 'SD' ? '∞' : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; E.clockBox.classList.toggle('hot', t === 'SD' || t <= 10); });
     this._once('intro', sim.phase === 'countdown' && sim.countdown > CONFIG.match.countdown + 0.1, (v) => E.intro.classList.toggle('off', !v));
-    this._once('keys', sim.phase !== 'over' && sim.timeLeft > 72, (v) => E.keys.classList.toggle('off', !v));
+    // Bottom line: the full list of controls in the very first match, after that one hint at a time and only when it helps.
+    const S = this.g.settings, lesson = S.matches === 0 && sim.phase !== 'over' && sim.timeLeft > CONTROLS_UNTIL;
+    const hint = S.hints ? this.tutor.step(dt, match, lesson) : null;
+    if (this.tutor.dirty) { this.tutor.dirty = false; S.set('learned', this.tutor.serialize()); }
+    this._once('hint', hint, (h) => {
+      E.hint.classList.toggle('on', !!h); if (!h) return;
+      const k = HINTS[h].key, mouse = this.g.input.mouseMode;
+      E.hint.firstElementChild.textContent = k === 'MOUSE1' ? (mouse ? 'LMB' : 'J') : k === 'MOUSE2' ? (mouse ? 'RMB' : 'K') : k; E.hint.lastElementChild.innerHTML = HINTS[h].text;
+      E.hint.classList.toggle('hot', !!HINTS[h].urgent); E.hint.style.animation = 'none'; void E.hint.offsetWidth; E.hint.style.animation = '';
+    });
+    this._once('keys', lesson && !hint && sim.gravity.phase !== 'warn', (v) => E.keys.classList.toggle('off', !v));
     sim.characters.forEach((c, i) => {
       const k = this.cards[i], v = c.active ? Math.round(c.balance) : 0;
       if (k.v !== v) { k.v = v; k.bal.style.transform = `scaleX(${v / 100})`; k.bal.className = v < 30 ? 'low' : v < 60 ? 'mid' : ''; }
@@ -247,6 +267,9 @@ export class UI {
     const me = match.human;
     this._once('hg', me.active && me.hanging, (v) => { E.hang.hidden = !v; });
     if (me.hanging) this._once('gr', me.climb > 0 ? 100 : Math.round(me.grip / (me.gripMax || 1) * 50) * 2, (v) => { E.hang.lastElementChild.firstElementChild.style.transform = `scaleX(${v / 100})`; E.hang.classList.toggle('low', v < 36); });
+    // Full bars say nothing, so they step aside until something is spent.
+    this.busyT = me.active && (me.stamina < 99 || me.dashCd > 0) ? 1 : this.busyT - dt;
+    this._once('you', me.active && this.busyT > 0, (v) => E.you.classList.toggle('off', !v));
     this._once('st', Math.round(me.stamina), (v) => { E.stam.firstElementChild.style.transform = `scaleX(${v / 100})`; E.stam.classList.toggle('low', v < CONFIG.stamina.dashCost); });
     this._once('da', Math.round((1 - me.dashCd / CONFIG.dash.cooldown) * 20), (v) => { E.dash.firstElementChild.style.transform = `scaleX(${v / 20})`; E.dash.classList.toggle('ready', v >= 20); });
     if (this.shoutT > 0) { this.shoutT -= dt; if (this.shoutT <= 0) E.shout.className = 'shout'; }

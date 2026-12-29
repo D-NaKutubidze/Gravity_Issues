@@ -16,6 +16,8 @@ Environment: Node 22 and headless Chromium with **software** WebGL (no GPU), Lin
 | Falling, credit, respawn, protection, win conditions, tie-breaks, sudden death | `npm test` | Pass |
 | Determinism | `npm test` | Pass |
 | Menus, settings, persistence, character select, pause, focus loss, resize, results, rematch | `e2e flow` | 33 of 33 |
+| Hint logic: right moment, one at a time, silent once learned, not nagging | `npm test` | Pass |
+| HUD: controls in the first match only, hints, hiding bars, looking up controls while paused | `e2e hud` | 13 of 13 |
 | Real keyboard and mouse events for every action, F3 panel | `e2e input` | 23 of 23 |
 | Network formats, snapshot accuracy, malformed messages | `npm test` | Pass |
 | Whole online matches over a simulated connection (30, 80 and 160 ms ping with jitter): same ending for everybody, no late input, no lost or invented knockouts | `npm test` | Pass |

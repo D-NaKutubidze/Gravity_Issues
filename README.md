@@ -57,7 +57,7 @@ the Worker variable `ALLOWED_ORIGINS`.
 ## Tests
 
 ```bash
-npm test                          # 20 gameplay and 11 online tests, headless, about 30 s
+npm test                          # 20 gameplay, 11 online and 4 hint tests, headless, about 30 s
 npm run sim:matches -- 40 hard    # bot-only soak test with balance statistics
 ```
 
@@ -65,7 +65,7 @@ Browser tests (`tests/e2e.mjs`) need Playwright with Chromium (`npm i -D playwri
 and a running dev server. The `online` suites also need `npm run server`:
 
 ```bash
-node tests/e2e.mjs http://localhost:5173/ flow input soak audio perf online onlineEnd
+node tests/e2e.mjs http://localhost:5173/ flow hud input soak audio perf online onlineEnd
 ```
 
 `/tests/lineup.html` and `/tests/arena.html?t=640&seed=3&g=side` are visual harnesses on the dev server.
@@ -93,7 +93,7 @@ node tests/e2e.mjs http://localhost:5173/ flow input soak audio perf online onli
 | `src/render/city/` | The city: shared atmosphere, building kit and facade shader, street grid, traffic, everything that moves |
 | `src/audio/AudioSystem.js` | Synthesised sound effects, music bus |
 | `src/core/` | State machine, scenes, input, event-to-effects mapping, settings |
-| `src/ui/` | Menus and HUD (DOM + CSS) |
+| `src/ui/` | Menus and HUD (DOM + CSS); `Tutor.js` picks the one hint that helps right now |
 | `src/debug/DebugPanel.js` | F3 developer panel |
 
 `src/sim` has no DOM, rendering or audio code. The same files run in the browser, in Node (tests) and in the Worker

@@ -16,6 +16,7 @@
 | Pause | ESC | Also pauses when the window loses focus. Online it opens the menu, but the match goes on |
 | Skip intro | SPACE or ENTER | Offline only |
 | Restart | R | In `npm run dev`, with the F3 panel open, or once you are out. Offline only |
+| Look up controls | ESC, then CONTROLS | The list on screen appears in the very first match only. Later, single hints show up when they help, until you have done it a few times. Settings: Hints in a match |
 | Developer panel | F3 | Online it shows ping and prediction instead of the balancing sliders |
 
 Mouse: attacks go towards the cursor's point on the roof, with light target assistance.
