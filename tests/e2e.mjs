@@ -1,0 +1,131 @@
+/**
+ * Browser tests. Needs Playwright + Chromium and a running dev server (npm run dev).
+ *   node tests/e2e.mjs [url] [flow|input|soak|audio|perf ...]
+ * The tests step the match themselves, so results do not depend on GPU speed.
+ */
+import { createRequire } from 'node:module';
+const require = createRequire(process.env.PLAYWRIGHT_FROM ?? import.meta.url);
+const { chromium } = require('playwright');
+const url = process.argv[2] ?? 'http://localhost:5173/', only = process.argv.slice(3);
+let failed = 0;
+const ok = (c, name, extra = '') => { if (!c) failed++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name} ${c ? '' : extra}`); };
+
+async function page() {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--js-flags=--expose-gc', '--enable-precise-memory-info'] });
+  const p = await b.newPage({ viewport: { width: 640, height: 360 } }); p.errs = [];
+  p.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/ReadPixels/.test(m.text())) p.errs.push(m.text().slice(0, 300)); });
+  p.on('pageerror', (e) => p.errs.push(String(e.stack).slice(0, 500)));
+  await p.goto(url); await p.waitForFunction(() => window.__game?.state === 'menu', null, { timeout: 60000 });
+  await p.evaluate(() => {
+    const g = __game;
+    window.adv = (s) => { for (let i = 0; i < Math.round(s * 60) && g.match; i++) { g.match.update(1 / 60); if (g.match) { g.ui.updateHud(g.match.sim, 1 / 60); g.stage.rig.update(1 / 60, g.match.sim.characters, g.focus); g.stage.fx.update(1 / 60, g.match.sim.gravity); } } };
+    window.fight = (bots = true) => { g.startMatch(); if (!bots) { g.match.host.bots.fill(null); g.match.sim.gravity.scheduling = false; } g.match.sim.countdown = 0.01; adv(0.1); };
+    window.me = () => g.match.sim.characters[0];
+  });
+  p.done = async (n) => { ok(p.errs.length === 0, `${n}: no console errors`, p.errs.join('\n')); await b.close(); };
+  return p;
+}
+const vis = (p, s) => p.locator(s).isVisible();
+
+const T = {
+  async flow() {
+    const p = await page();
+    ok(await vis(p, '#menu .logo') && await vis(p, '[data-act=play]'), 'main menu shown');
+    await p.click('#menu [data-act=how]'); ok(await vis(p, '.sheet.how'), 'how to play opens'); await p.click('[data-act=close]'); ok(!(await vis(p, '#modal')), 'and closes');
+    await p.click('#menu [data-act=settings]'); await p.click('[data-seg=quality] [data-val=low]'); ok(await p.evaluate(() => __game.stage.quality === 'low' && !__game.stage.key.castShadow), 'graphics: low');
+    await p.click('[data-seg=quality] [data-val=medium]'); ok(await p.evaluate(() => __game.stage.key.shadow.mapSize.x === 1024), 'graphics: medium'); await p.click('[data-seg=quality] [data-val=high]');
+    await p.uncheck('[data-set=shake]'); ok(await p.evaluate(() => { __game.stage.rig.shake(1); return __game.stage.rig.trauma === 0; }), 'camera shake off');
+    await p.locator('[data-set=sfx]').fill('30'); ok(await p.evaluate(() => Math.abs(__game.audio.sfx - 0.3) < 0.01), 'sfx volume'); await p.locator('[data-set=master]').fill('50'); await p.keyboard.press('Escape');
+    await p.click('#menu [data-act=mute]'); ok(await p.evaluate(() => __game.audio.muted), 'sound toggle');
+    await p.click('[data-act=play]'); ok(await vis(p, '#select .cast'), 'character select');
+    for (const id of ['zip', 'bubble', 'bruiser', 'bonk', 'zip']) { await p.click(`[data-pick=${id}]`); ok(await p.evaluate((i) => __game.settings.character === i && __game.scene.sel === i, id), `pick ${id}`); }
+    await p.click('[data-act=fight]'); ok(await p.evaluate(() => __game.state === 'match' && me().rosterId === 'zip' && new Set(__game.match.sim.characters.map((c) => c.rosterId)).size === 4), 'match starts with the chosen toy');
+    await p.keyboard.press('Space'); ok(await p.evaluate(() => __game.match.sim.countdown <= 3), 'intro can be skipped');
+    await p.evaluate(() => { __game.match.sim.countdown = 0.01; adv(1); });
+    await p.keyboard.press('Escape'); const t = await p.evaluate(() => __game.match.sim.tick); await p.waitForTimeout(400);
+    ok(await vis(p, '.sheet.pause') && (await p.evaluate(() => __game.match.sim.tick)) === t, 'pause freezes the match'); await p.click('[data-act=resume]'); await p.waitForTimeout(500); ok((await p.evaluate(() => __game.match.sim.tick)) > t, 'resume');
+    await p.evaluate(() => dispatchEvent(new Event('blur'))); ok(await p.evaluate(() => __game.paused), 'auto-pause on focus loss'); await p.click('[data-act=resume]');
+    for (const [w, h] of [[1100, 500], [400, 700], [640, 360]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(250); ok(await p.evaluate(() => Math.abs(__game.stage.camera.aspect - innerWidth / innerHeight) < 0.01 && Math.abs(__game.canvas.clientWidth - innerWidth) < 2), `resize ${w}x${h}`); }
+    await p.evaluate(() => { const c = me(); c.lives = 1; c.spawn(14, 0, 0, 0); adv(2.2); }); await p.waitForFunction(() => !document.querySelector('.spec').hidden, null, { timeout: 9000 }); ok(true, 'spectate / restart offered after elimination');
+    await p.evaluate(() => { const s = __game.match.sim; for (const c of s.characters) if (c.alive && c.id !== 2) { c.lives = 1; c.spawn(14, 0, 0, 0); } adv(2); }); ok(await p.evaluate(() => __game.match.sim.winner.id === 2), 'last toy standing wins');
+    await p.waitForFunction(() => __game.state === 'results', null, { timeout: 40000 }); ok((await p.locator('#results tbody tr').count()) === 4, 'results table'); await p.click('#results [data-act=rematch]'); ok(await p.evaluate(() => __game.state === 'match'), 'rematch');
+    await p.evaluate(() => __game.toMenu()); await p.locator('#menu .logo').waitFor({ state: 'visible' }); ok(true, 'back to menu');
+    await p.reload(); await p.waitForFunction(() => window.__game?.state === 'menu', null, { timeout: 60000 }); ok(await p.evaluate(() => { const s = __game.settings; return s.character === 'zip' && s.muted && !s.shake && s.master === 0.5; }), 'settings survive a reload');
+    await p.done('flow');
+  },
+
+  async input() {
+    const p = await page();
+    for (const [k, ax, sg] of [['w', 'z', -1], ['s', 'z', 1], ['a', 'x', -1], ['d', 'x', 1], ['ArrowUp', 'z', -1], ['ArrowRight', 'x', 1]]) {
+      await p.evaluate(() => { fight(false); me().spawn(0, 0.82, 0, 0); }); await p.keyboard.down(k); await p.evaluate(() => adv(0.5)); await p.keyboard.up(k);
+      const v = await p.evaluate(() => ({ x: me().pos.x, z: me().pos.z })); ok(v[ax] * sg > 1 && Math.abs(v[ax === 'x' ? 'z' : 'x']) < 0.4, `move ${k}`, JSON.stringify(v));
+    }
+    const act = async (f, test, name) => { await p.evaluate(() => { fight(false); __game.log = []; const h = __game.director.handle.bind(__game.director); __game.director.handle = (e) => { __game.log.push({ ...e }); h(e); }; me().spawn(0, 0.82, 0, 0); __game.match.sim.characters[1].spawn(0, 0.82, 1.2, 0); adv(0.2); }); await f(); await p.evaluate(() => adv(0.8)); const r = await p.evaluate(test); ok(r, name, JSON.stringify(r)); await p.evaluate(() => { delete __game.director.handle; }); };
+    await act(() => p.keyboard.press('j'), () => __game.log.some((e) => e.type === 'hit' && e.kind === 'light' && e.id === 1), 'J light punch hits');
+    await act(() => p.keyboard.press('k'), () => __game.log.some((e) => e.type === 'hit' && e.kind === 'heavy'), 'K heavy punch hits');
+    await act(() => p.keyboard.press(' '), () => __game.log.some((e) => e.type === 'jump'), 'SPACE jumps');
+    await act(() => p.keyboard.press('Shift'), () => __game.log.some((e) => e.type === 'dash'), 'SHIFT dashes');
+    await act(() => p.keyboard.down('q'), () => me().blocking, 'Q blocks'); await p.keyboard.up('q');
+    await act(async () => { await p.keyboard.press('e'); await p.evaluate(() => adv(0.4)); await p.keyboard.press('e'); }, () => __game.log.some((e) => e.type === 'grab') && __game.log.some((e) => e.type === 'throw'), 'E grabs, E throws');
+    for (const [b, kind, tx, tz] of [['left', 'light', 4, 0], ['right', 'heavy', -4, 0], ['left', 'light', 0, -3]]) {
+      await act(async () => {
+        const s = await p.evaluate(([x, z]) => { const g = __game; g.match.sim.characters[1].spawn(-6, 0.82, 5, 0); g.stage.rig.update(0.5, g.match.sim.characters, 0); g.stage.camera.updateMatrixWorld(); const v = g.stage.camera.position.clone().set(x, 0.7, z).project(g.stage.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, [tx, tz]);
+        await p.mouse.move(s[0] - 20, s[1]); await p.mouse.move(s[0], s[1]); await p.mouse.down({ button: b }); await p.mouse.up({ button: b });
+      }, `__game.log.some((e) => e.type === 'attack' && e.kind === '${kind}') && Math.sin(me().facing) * ${Math.sign(tx)} + Math.cos(me().facing) * ${Math.sign(tz)} > 0.93`, `mouse ${b}: ${kind} towards the cursor (${tx},${tz})`);
+    }
+    await p.keyboard.press('F3'); ok(await vis(p, '#debug'), 'F3 opens the dev panel'); await p.evaluate(() => { adv(0.1); __game.debug.collide = true; }); await p.waitForTimeout(600);
+    ok(/draw calls \d+/.test(await p.locator('#debug pre').textContent()) && /active bodies/.test(await p.locator('#debug pre').textContent()), 'live stats');
+    for (const k of ['low', 'heavy', 'side', 'pulse']) { await p.locator('#debug .g button', { hasText: k }).click(); ok(await p.evaluate((x) => __game.match.sim.gravity.kind === x && !document.querySelector('.grav').hidden, k), `trigger ${k}`); }
+    await p.keyboard.press('F3'); ok(!(await vis(p, '#debug')), 'F3 hides it');
+    await p.done('input');
+  },
+
+  async soak() {
+    const p = await page();
+    const r = await p.evaluate(async () => {
+      const g = __game, out = []; g.stage.adapt = () => {}; const toRes = g._toResults.bind(g);
+      for (let n = 0; n < 8; n++) {
+        fight(true); g.match.host.bots[0] = null; let ko = 0, guard = 0; const res = {};
+        // the human slot plays a crude but real game through the external command path
+        g.input.sample = (pos) => { const s = g.match.sim, m = s.characters[0]; let t = null, bd = 99; for (const c of s.characters) if (c !== m && c.active) { const d = Math.hypot(c.pos.x - pos.x, c.pos.z - pos.z); if (d < bd) { bd = d; t = c; } } const l = Math.hypot(pos.x / 9, pos.z / 7); if (!t || l > 0.75) return { mx: -pos.x / 9, mz: -pos.z / 7, aim: null, buttons: 0 }; return { mx: (t.pos.x - pos.x) / bd, mz: (t.pos.z - pos.z) / bd, aim: null, buttons: bd < 1.6 && s.tick % 40 === 0 ? 4 : bd < 1.5 && s.tick % 14 === 0 ? 2 : 0 }; };
+        while (g.match && g.match.sim.phase !== 'over' && guard++ < 900) { adv(0.25); if (guard % 40 === 0) await new Promise((q) => setTimeout(q, 0)); }
+        const s = g.match.sim; res.len = Math.round(s.suddenDeath ? 90 + s.suddenT : 90 - s.timeLeft); res.over = s.phase === 'over'; res.win = s.winner?.rosterId; res.me = s.ranking().findIndex((c) => c.id === 0) + 1; res.events = s.gravity.history.map((h) => h.kind).join(',');
+        toRes(); await new Promise((q) => setTimeout(q, 150)); globalThis.gc?.();
+        res.geo = g.stage.renderer.info.memory.geometries; res.tex = g.stage.renderer.info.memory.textures; res.heap = Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1e5) / 10; res.kids = g.stage.scene.children.length; out.push(res);
+      }
+      return out;
+    });
+    for (const x of r) console.log('      ', JSON.stringify(x));
+    ok(r.every((x) => x.over), '8 consecutive full matches finish'); const a = r[1], z = r[7];
+    ok(z.geo <= a.geo + 2 && z.tex <= a.tex + 1 && z.kids === a.kids, 'GPU objects stay constant across rematches'); ok(z.heap < a.heap + 15, 'JS heap stays flat', `${a.heap} -> ${z.heap} MB`);
+    await p.done('soak');
+  },
+
+  async audio() {
+    const p = await page(); await p.click('#menu [data-act=how]'); await p.waitForTimeout(200);
+    const r = await p.evaluate(async () => {
+      const a = __game.audio, live = a.ctx, state = live.state, res = {}; a.master = 1; a.sfx = 1;
+      const names = ['whoosh', 'heavyWindup', 'heavySwing', 'light', 'heavy', 'ouch', 'block', 'perfect', 'guardBreak', 'jump', 'land', 'dash', 'grab', 'struggle', 'throw', 'fall', 'ko', 'warn', 'gravLow', 'gravHeavy', 'gravSide', 'gravPulse', 'gravEnd', 'count', 'go', 'tick', 'respawn', 'victory', 'defeat', 'hover', 'click', 'prop'];
+      for (const n of names) { // render each sound through the real graph, faster than real time
+        const c = new OfflineAudioContext(2, 48000 * 2.4, 48000); Object.defineProperty(c, 'state', { value: 'running' });
+        a.ctx = c; a.noise = a._makeNoise(c); a._graph(c); a.play(n, { x: 2, id: 'bonk', power: 9 });
+        const d = (await c.startRendering()).getChannelData(0); let m = 0, e = 0;
+        for (let i = 0; i < d.length; i += 2400) { let s = 0; for (let k = i; k < i + 2400; k++) { m = Math.max(m, Math.abs(d[k])); s += d[k] * d[k]; } e = Math.max(e, Math.sqrt(s / 2400)); }
+        res[n] = [m, e];
+      }
+      return { state, res };
+    });
+    ok(r.state === 'running', 'audio context runs after a click'); const quiet = Object.entries(r.res).filter(([, v]) => v[0] < 0.01).map(([k]) => k); ok(!quiet.length, 'every sound is audible', quiet.join());
+    ok(Object.values(r.res).every((v) => v[0] < 1.05), 'nothing clips', JSON.stringify(Object.entries(r.res).filter(([, v]) => v[0] >= 1.05))); ok(r.res.heavy[1] > r.res.light[1] * 1.3, 'heavy punch is louder than light', `${r.res.heavy[1]} vs ${r.res.light[1]}`);
+    await p.done('audio');
+  },
+
+  async perf() {
+    const p = await page();
+    const r = await p.evaluate(async () => { const g = __game; fight(true); g.stage.adapt = () => {}; const s = []; let calls = 0, tris = 0; const real = g.stage.renderer.info.render; for (let i = 0; i < 900; i++) { const t = performance.now(); adv(1 / 60); s.push(performance.now() - t); if (i % 150 === 0) { await new Promise((q) => setTimeout(q, 250)); calls = Math.max(calls, real.calls); tris = Math.max(tris, real.triangles); } } s.sort((a, b) => a - b); return { median: s[450], p99: s[890], calls, tris }; });
+    console.log(`       CPU per frame (sim + AI + animation + HUD): median ${r.median.toFixed(2)} ms, p99 ${r.p99.toFixed(2)} ms; ${r.calls} draw calls, ${(r.tris / 1000).toFixed(0)}k triangles`);
+    ok(r.median < 4, 'CPU budget'); ok(r.calls < 260, 'draw calls'); await p.done('perf');
+  },
+};
+await Promise.all((only.length ? only : Object.keys(T)).map((k) => T[k]().catch((e) => { failed++; console.log('FAIL ', k, String(e.stack).slice(0, 600)); })));
+console.log(failed ? `${failed} FAILED` : 'ALL PASSED'); process.exit(failed ? 1 : 0);

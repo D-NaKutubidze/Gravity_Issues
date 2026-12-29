@@ -1,0 +1,284 @@
+import * as THREE from 'three';
+import { ROSTER } from '../config.js';
+import { at, ball, box, hull, merge, paint, Profile } from './geometry.js';
+import { comicMaterial, INK, INK_THIN } from './materials.js';
+import { CELL, createMouthAtlas, createSpiral } from './faceAtlas.js';
+import { PALETTE as P } from './palette.js';
+
+/** Silhouettes and trim. Purely cosmetic. [radius, height] from bottom to top. */
+const LOOKS = {
+  bonk: {
+    profile: [[0, -0.5], [0.2, -0.485], [0.35, -0.4], [0.435, -0.22], [0.485, 0], [0.5, 0.2], [0.455, 0.44], [0.325, 0.64], [0.16, 0.735], [0, 0.755]],
+    waist: -0.13, stripes: [P.black, P.ivory], band: P.ivory, shoe: P.purple, shoeScale: 1.1, brow: [0.15, 0.036], eye: 0.13, pupil: 0.037, browY: 1.38, eyePhi: 0.31, eyeY: 0.42,
+  },
+  bruiser: {
+    profile: [[0, -0.5], [0.2, -0.485], [0.33, -0.4], [0.41, -0.22], [0.49, 0], [0.555, 0.22], [0.52, 0.46], [0.37, 0.64], [0.18, 0.72], [0, 0.735]],
+    waist: -0.13, stripes: [P.black, P.ivory], band: P.ivory, shoe: '#FFE600', shoeScale: 1.05, brow: [0.23, 0.075], eye: 0.112, pupil: 0.04, browY: 1.3, eyePhi: 0.27, eyeY: 0.37,
+  },
+  bubble: {
+    profile: [[0, -0.5], [0.24, -0.485], [0.41, -0.39], [0.505, -0.2], [0.535, 0.02], [0.515, 0.24], [0.45, 0.45], [0.31, 0.62], [0.15, 0.7], [0, 0.72]],
+    waist: -0.16, stripes: [P.deepPurple, P.deepPurple, P.white], band: P.white, shoe: '#FFFFFF', shoeScale: 1.0, brow: [0.11, 0.032], eye: 0.128, pupil: 0.05, browY: 1.2, eyePhi: 0.33, eyeY: 0.29,
+  },
+  zip: {
+    profile: [[0, -0.5], [0.18, -0.485], [0.31, -0.4], [0.395, -0.22], [0.435, 0], [0.45, 0.22], [0.42, 0.48], [0.31, 0.7], [0.15, 0.8], [0, 0.82]],
+    waist: -0.15, stripes: [P.black, P.black, P.yellow], band: P.yellow, shoe: P.deepPurple, shoeScale: 0.86, brow: [0.13, 0.036], eye: 0.12, pupil: 0.044, browY: 1.2, eyePhi: 0.3, eyeY: 0.33,
+  },
+};
+
+let shared = null;
+function sharedAssets() {
+  if (shared) return shared;
+  const eye = new THREE.SphereGeometry(1, 24, 18);
+  const lid = new THREE.SphereGeometry(1.09, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  shared = {
+    eye, lid,
+    pupil: new THREE.SphereGeometry(1, 14, 10),
+    mouthAtlas: createMouthAtlas(),
+    spiral: new THREE.MeshBasicMaterial({ map: createSpiral(), transparent: true, depthWrite: false }),
+    plane: new THREE.PlaneGeometry(1, 1),
+    white: comicMaterial({ color: '#ffffff', halftone: 0, gloss: 0.7, rim: 0 }),
+    black: comicMaterial({ color: P.black, halftone: 0, gloss: 0.35, rim: 0 }),
+  };
+  return shared;
+}
+
+function gloveGeometry(color, side) {
+  const cuff = new THREE.CylinderGeometry(0.128, 0.118, 0.13, 20, 1).rotateX(Math.PI / 2);
+  const roll = new THREE.TorusGeometry(0.122, 0.034, 10, 22);
+  const cuffCol = color === '#FFFFFF' ? '#C9A6FF' : P.ivory;
+  return merge([
+    paint(at(cuff, 0, 0, 0.03), cuffCol), paint(at(roll.clone(), 0, 0, -0.03), cuffCol), paint(at(roll, 0, 0, 0.085), cuffCol),
+    paint(at(ball(0.222, 1.02, 0.94, 1.08, 26), 0, 0.01, 0.285), color),
+    paint(at(ball(0.17, 1.12, 0.8, 0.85, 20), 0, -0.055, 0.375), color), // curled fingers
+    paint(at(ball(0.1, 0.9, 0.9, 1.45, 16).rotateY(side * 0.35), -side * 0.175, 0.075, 0.27), color), // thumb
+  ]);
+}
+
+function shoeGeometry(color, k) {
+  // Foot outline for the chunky ivory sole
+  const s = new THREE.Shape();
+  s.moveTo(0, -0.21); s.bezierCurveTo(0.13, -0.21, 0.135, -0.08, 0.115, 0.02); s.bezierCurveTo(0.12, 0.1, 0.175, 0.15, 0.165, 0.25);
+  s.bezierCurveTo(0.15, 0.37, 0.06, 0.38, 0, 0.38); s.bezierCurveTo(-0.06, 0.38, -0.15, 0.37, -0.165, 0.25);
+  s.bezierCurveTo(-0.175, 0.15, -0.12, 0.1, -0.115, 0.02); s.bezierCurveTo(-0.135, -0.08, -0.13, -0.21, 0, -0.21);
+  const sole = new THREE.ExtrudeGeometry(s, { depth: 0.035, bevelEnabled: true, bevelThickness: 0.022, bevelSize: 0.022, bevelSegments: 3, curveSegments: 10 });
+  sole.rotateX(Math.PI / 2).translate(0, -0.115, 0); // spans y -0.172 .. -0.093
+  // Upper: a sphere pulled into a sneaker
+  const up = new THREE.SphereGeometry(1, 26, 18);
+  const p = up.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const t = (z + 1) / 2;
+    const w = 0.128 + 0.05 * Math.sin(Math.min(1, t * 1.05) * Math.PI * 0.75);
+    const h = 0.19 - 0.075 * t * t;
+    p.setXYZ(i, x * w, Math.max(-0.12, y * h - 0.02 - 0.012 * t), 0.085 + z * 0.285);
+  }
+  up.computeVertexNormals();
+  const parts = [
+    paint(sole, P.ivory), paint(up, color),
+    paint(at(ball(0.135, 1.12, 0.62, 0.7, 18), 0, -0.075, 0.27), P.ivory),                                // toe cap
+    paint(at(new THREE.TorusGeometry(0.105, 0.038, 10, 20).rotateX(Math.PI / 2 - 0.12), 0, 0.085, -0.03), P.ivory), // collar
+  ];
+  for (let i = 0; i < 3; i++) parts.push(paint(at(box(0.15 - i * 0.012, 0.022, 0.032, 0.01).rotateX(0.5), 0, 0.115 - i * 0.032, 0.105 + i * 0.05), P.ivory)); // laces
+  // Grooves on the underside: the sole is a star of this game, you see it a lot.
+  for (let i = 0; i < 7; i++) {
+    const z = -0.15 + i * 0.076, w = z < 0.04 ? 0.18 : 0.25;
+    parts.push(paint(at(box(w * (i === 0 || i === 6 ? 0.78 : 1), 0.014, 0.03, 0.006, 1), 0, -0.176, z), '#B79FA8'));
+  }
+  return merge(parts).scale(k, k, k);
+}
+
+function trim(id, prof, L, skin) {
+  const parts = [];
+  const put = (g, phi, y, off, roll = 0, color = P.ivory) => {
+    const p = prof.point(phi, y, off), n = prof.normal(phi, y);
+    const m = new THREE.Matrix4().lookAt(n, new THREE.Vector3(), new THREE.Vector3(0, 1, 0));
+    g.rotateZ(roll).applyMatrix4(m).translate(p.x, p.y, p.z);
+    parts.push(paint(g, color));
+  };
+  const ringAt = (y, off, tube, color, tilt = 0) => {
+    const [r] = prof.sample(y);
+    parts.push(paint(at(new THREE.TorusGeometry(r + off, tube, 10, 44).rotateX(Math.PI / 2 + tilt), 0, y, 0), color));
+  };
+  if (id === 'bonk') {
+    put(box(0.2, 0.068, 0.035, 0.03), 0.8, 0.1, 0.012, 0.65);
+    put(box(0.2, 0.068, 0.04, 0.03), 0.8, 0.1, 0.014, 0.65 + Math.PI / 2);
+  }
+  if (id === 'bruiser') { // cauliflower ears + a scar plaster on the crown
+    for (const s of [-1, 1]) put(ball(0.085, 0.75, 1.1, 0.7, 14), s * 1.5, 0.36, 0.02, 0, skin);
+    put(box(0.17, 0.06, 0.035, 0.025), -0.75, 0.52, 0.01, -0.5);
+  }
+  if (id === 'bubble') {
+    ringAt(0.555, -0.008, 0.045, P.white);
+    ringAt(0.558, 0.002, 0.03, P.yellow);
+    for (const s of [-1, 1]) put(ball(0.085, 1.15, 0.8, 0.45, 16), s * 0.72, 0.17, -0.004, 0, '#FF86BC');
+    // Knot of the sweatband
+    const q = prof.point(Math.PI - 0.5, 0.55, 0.05);
+    parts.push(paint(at(ball(0.06, 1, 1, 1, 12), q.x, q.y, q.z), P.white));
+    parts.push(paint(at(box(0.07, 0.2, 0.03, 0.014).rotateZ(-0.35).rotateX(-0.35), q.x + 0.03, q.y - 0.1, q.z - 0.045), P.white));
+    parts.push(paint(at(box(0.06, 0.17, 0.03, 0.014).rotateZ(0.45).rotateX(-0.4), q.x - 0.04, q.y - 0.08, q.z - 0.05), P.white));
+  }
+  if (id === 'zip') { // goggles pushed up on the forehead
+    ringAt(0.63, 0.0, 0.036, P.black, -0.1);
+    for (const s of [-1, 1]) {
+      put(new THREE.TorusGeometry(0.108, 0.034, 10, 24), s * 0.33, 0.64, 0.045, 0, P.yellow);
+      put(ball(0.1, 1, 1, 0.42, 18), s * 0.33, 0.64, 0.03, 0, P.orange);
+    }
+    put(box(0.09, 0.045, 0.05, 0.02), 0, 0.64, 0.045, 0, P.yellow);
+    // little cowlick for the silhouette
+    parts.push(paint(at(ball(0.085, 0.62, 0.62, 1.7, 14).rotateX(0.75), 0, 0.86, -0.1), skin));
+  }
+  return parts;
+}
+
+/** Everything that is identical for all instances of one roster entry. */
+const cache = new Map();
+function bodyAssets(id) {
+  if (cache.has(id)) return cache.get(id);
+  const L = LOOKS[id], R = ROSTER.find((r) => r.id === id);
+  const prof = new Profile(L.profile);
+  const stripe = (s) => L.stripes[Math.floor(s / 4) % L.stripes.length];
+  const [wr] = prof.sample(L.waist);
+  const body = merge([
+    prof.mesh({ rings: 30, cosine: true, colorAt: () => R.color }),
+    prof.mesh({ y0: prof.y0, y1: L.waist, offset: 0.02, rings: 10, cosine: true, colorAt: stripe }),
+    paint(at(new THREE.TorusGeometry(wr + 0.018, 0.052, 10, 48).rotateX(Math.PI / 2).scale(1, 1.15, 1), 0, L.waist, 0), L.band),
+    ...trim(id, prof, L, R.color),
+  ]);
+  const a = {
+    L, R, prof, body, bodyHull: hull(body),
+    gloves: [-1, 1].map((s) => gloveGeometry(R.glove, s)),
+    shoe: shoeGeometry(L.shoe, L.shoeScale),
+    brow: box(L.brow[0], L.brow[1], 0.05, 0.022),
+    mouth: prof.mesh({
+      phi0: -CELL.w / 200 / 0.49, phi1: CELL.w / 200 / 0.49, y0: 0.1 - CELL.h / 200, y1: 0.1 + CELL.h / 200, offset: 0.012, rings: 12, segs: 16, uv: true,
+    }),
+  };
+  a.gloveHulls = a.gloves.map(hull);
+  a.shoeHull = hull(a.shoe);
+  cache.set(id, a);
+  return a;
+}
+
+/** A tapered tube along a quadratic bezier whose vertices are rewritten each frame. */
+export class Limb {
+  constructor(material, color, r0, r1, cuffs) {
+    this.rings = 8; this.segs = 12; this.r0 = r0; this.r1 = r1;
+    const n = (this.rings + 1) * (this.segs + 1);
+    const g = this.geo = new THREE.BufferGeometry();
+    this.p = new Float32Array(n * 3); this.n = new Float32Array(n * 3);
+    const c = new Float32Array(n * 3), idx = [], k = new THREE.Color();
+    for (let i = 0; i <= this.rings; i++) for (let s = 0; s <= this.segs; s++) {
+      k.set(cuffs && i <= 4 ? cuffs[Math.floor(s / 2) % cuffs.length] : color);
+      c.set([k.r, k.g, k.b], (i * (this.segs + 1) + s) * 3);
+      if (i < this.rings && s < this.segs) {
+        const a = i * (this.segs + 1) + s, b = a + this.segs + 1;
+        idx.push(a, a + 1, b, b, a + 1, b + 1);
+      }
+    }
+    g.setIndex(idx);
+    g.setAttribute('position', new THREE.BufferAttribute(this.p, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.n, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    this.mesh = new THREE.Mesh(g, material);
+    this.ink = new THREE.Mesh(g, INK);
+    this.mesh.castShadow = true;
+    this.mesh.frustumCulled = this.ink.frustumCulled = false;
+    this.mesh.add(this.ink);
+    this.end = new THREE.Vector3();
+  }
+
+  /** a: root, b: control, c: tip. Returns the tip direction in `this.end`. */
+  set(a, b, c) {
+    const { rings, segs, p, n } = this;
+    let px = 0, py = 0, pz = 1;
+    for (let i = 0, o = 0; i <= rings; i++) {
+      const t = i / rings, u = 1 - t;
+      const x = u * u * a.x + 2 * u * t * b.x + t * t * c.x;
+      const y = u * u * a.y + 2 * u * t * b.y + t * t * c.y;
+      const z = u * u * a.z + 2 * u * t * b.z + t * t * c.z;
+      let tx = u * (b.x - a.x) + t * (c.x - b.x), ty = u * (b.y - a.y) + t * (c.y - b.y), tz = u * (b.z - a.z) + t * (c.z - b.z);
+      const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+      // Parallel-transported side vector
+      let d = px * tx + py * ty + pz * tz;
+      if (Math.abs(d) > 0.98 && i === 0) { px = 1; py = 0; pz = 0; d = tx; }
+      px -= d * tx; py -= d * ty; pz -= d * tz;
+      const pl = Math.hypot(px, py, pz) || 1; px /= pl; py /= pl; pz /= pl;
+      const qx = ty * pz - tz * py, qy = tz * px - tx * pz, qz = tx * py - ty * px;
+      const r = this.r0 + (this.r1 - this.r0) * Math.min(1, t * 1.6);
+      for (let s = 0; s <= segs; s++, o += 3) {
+        const an = (s / segs) * Math.PI * 2, cs = Math.cos(an), sn = Math.sin(an);
+        const nx = px * cs + qx * sn, ny = py * cs + qy * sn, nz = pz * cs + qz * sn;
+        n[o] = nx; n[o + 1] = ny; n[o + 2] = nz;
+        p[o] = x + nx * r; p[o + 1] = y + ny * r; p[o + 2] = z + nz * r;
+      }
+      if (i === rings) this.end.set(tx, ty, tz);
+    }
+    this.geo.attributes.position.needsUpdate = true;
+    this.geo.attributes.normal.needsUpdate = true;
+  }
+
+  dispose() { this.geo.dispose(); }
+}
+
+/** Assembles the scene graph of one character. Animation lives in CharacterView. */
+export function buildCharacter(id) {
+  const S = sharedAssets(), A = bodyAssets(id);
+  const { L, R, prof } = A;
+  const mat = comicMaterial({ vertexColors: true, halftone: 0.22, rim: 0.42 });
+  const inked = (geo, inkGeo, ink = INK) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = true; m.receiveShadow = true;
+    m.add(new THREE.Mesh(inkGeo, ink));
+    return m;
+  };
+  const root = new THREE.Group();
+  const torso = new THREE.Group();
+  root.add(torso);
+  torso.add(inked(A.body, A.bodyHull));
+
+  const lidMat = comicMaterial({ color: R.color, halftone: 0.1, gloss: 0.4, rim: 0, side: THREE.DoubleSide });
+  const browMat = S.black;
+  const eyes = [-1, 1].map((s) => {
+    const g = new THREE.Group();
+    const phi = s * L.eyePhi;
+    prof.point(phi, L.eyeY, 0.012, g.position);
+    const n = prof.normal(phi, L.eyeY);
+    n.y *= 0.35; n.x *= 0.7; n.normalize();
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+    const ballG = new THREE.Group();
+    ballG.scale.set(L.eye, L.eye * 1.1, L.eye * 0.62);
+    const white = new THREE.Mesh(S.eye, S.white);
+    white.add(new THREE.Mesh(S.eye, INK_THIN));
+    const lid = new THREE.Mesh(S.lid, lidMat);
+    ballG.add(white, lid);
+    const pupil = new THREE.Mesh(S.pupil, S.black);
+    pupil.scale.set(L.pupil, L.pupil, 0.012);
+    const spiral = new THREE.Mesh(S.plane, S.spiral);
+    spiral.scale.setScalar(L.eye * 1.55); spiral.position.z = L.eye * 0.68; spiral.visible = false;
+    const brow = new THREE.Mesh(A.brow, browMat);
+    g.add(ballG, pupil, spiral, brow);
+    torso.add(g);
+    return { side: s, group: g, ball: ballG, lid, pupil, spiral, brow, r: L.eye };
+  });
+
+  const atlas = S.mouthAtlas.clone();
+  const mouth = new THREE.Mesh(A.mouth, new THREE.MeshBasicMaterial({ map: atlas, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  torso.add(mouth);
+
+  const arms = [-1, 1].map((s) => {
+    const limb = new Limb(mat, R.color, 0.125, 0.092);
+    const glove = inked(A.gloves[(s + 1) / 2], A.gloveHulls[(s + 1) / 2]);
+    root.add(limb.mesh, glove);
+    return { side: s, limb, glove, anchor: prof.point(s * 1.38, 0.13, -0.09) };
+  });
+  const legs = [-1, 1].map((s) => {
+    const limb = new Limb(mat, R.color, 0.15, 0.1, L.stripes);
+    const shoe = inked(A.shoe, A.shoeHull);
+    root.add(limb.mesh, shoe);
+    return { side: s, limb, shoe, anchor: new THREE.Vector3(s * 0.19, -0.36, 0) };
+  });
+  return {
+    root, torso, eyes, mouth, atlas, arms, legs, mat, look: L, roster: R,
+    dispose() { for (const l of [...arms, ...legs]) l.limb.dispose(); atlas.dispose(); mat.dispose(); lidMat.dispose(); mouth.material.dispose(); },
+  };
+}

@@ -1,0 +1,88 @@
+import * as THREE from 'three';
+
+/** Uniforms shared by every material in the game (one write per frame). */
+export const SHARED = {
+  uTime: { value: 0 },
+  uPx: { value: 1 },          // device pixel ratio, keeps halftone dots a constant size
+  uShade: { value: new THREE.Color(0.62, 0.44, 0.78) }, // multiplicative shadow colour
+  uLit: { value: new THREE.Color(1.04, 1.0, 0.95) },
+};
+
+const HEAD = /* glsl */`
+uniform float uTime, uPx, uFlash, uHalftone, uGloss, uRim;
+uniform vec3 uShade, uLit, uRimColor;
+float dots(vec2 p, float size){
+  p = mat2(.7071,-.7071,.7071,.7071) * p / size;
+  return length(fract(p) - .5);
+}
+`;
+
+/**
+ * Comic lighting: Phong gives us N, shadows and light colour; this block throws the
+ * physically-correct response away and re-lights with a soft terminator, tinted
+ * shadows, printed halftone dots, a studio softbox highlight and a rim light.
+ */
+const LIGHT = /* glsl */`
+{
+  vec3 base = diffuseColor.rgb;
+  float lit = dot(reflectedLight.directDiffuse, vec3(1.)) / max(dot(base, vec3(1.)), 1e-3);
+  float k = smoothstep(.04, .5, lit);
+  vec3 V = normalize(vViewPosition);
+  float d = dots(gl_FragCoord.xy, 5.5 * uPx);
+  float ink = (1. - smoothstep(-.05, .06, d - (1. - k) * .5)) * uHalftone * (1. - k * .7);
+  vec3 col = base * mix(uShade, uLit, k);
+  col = mix(col, col * uShade, ink);
+  vec3 R = reflect(-V, normal);
+  float h = dot(R, normalize(vec3(-.45, .74, .5)));
+  col += uGloss * (smoothstep(.925, .97, h) * .5 + smoothstep(.55, 1., h) * .12) * mix(.35, 1., k);
+  float fr = pow(1. - clamp(dot(normal, V), 0., 1.), 2.6);
+  col += uRimColor * fr * uRim * (.45 + .55 * smoothstep(-.3, .6, normal.x * .7 + normal.y * .5));
+  outgoingLight = mix(col, vec3(1., .98, .9), uFlash) + totalEmissiveRadiance;
+}
+#include <opaque_fragment>
+`;
+
+/** Every lit surface in the game goes through here. */
+export function comicMaterial({
+  halftone = 0.35, gloss = 1, rim = 0.55, rimColor = '#ff9ad0', vertexColors = false, color = '#ffffff', map = null, ...rest
+} = {}) {
+  const m = new THREE.MeshPhongMaterial({ color, vertexColors, map, shininess: 1, specular: 0x000000, ...rest });
+  const own = {
+    uFlash: { value: 0 }, uHalftone: { value: halftone }, uGloss: { value: gloss }, uRim: { value: rim },
+    uRimColor: { value: new THREE.Color(rimColor) },
+  };
+  m.userData.uniforms = own;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, SHARED, own);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\n${HEAD}`)
+      .replace('#include <opaque_fragment>', LIGHT);
+  };
+  m.customProgramCacheKey = () => 'comic';
+  return m;
+}
+
+/** Inverted-hull ink line. Width is roughly constant on screen. */
+export function outlineMaterial(width = 0.026, color = '#100B16') {
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    uniforms: { uW: { value: width }, uC: { value: new THREE.Color(color) } },
+    vertexShader: /* glsl */`
+      uniform float uW;
+      void main(){
+        vec3 p = position; vec3 n = normal;
+        #ifdef USE_INSTANCING
+          p = (instanceMatrix * vec4(p, 1.)).xyz; n = mat3(instanceMatrix) * n;
+        #endif
+        vec4 mv = modelViewMatrix * vec4(p, 1.);
+        mv.xyz += normalize(normalMatrix * n) * uW * clamp(-mv.z * .085, .55, 2.);
+        gl_Position = projectionMatrix * mv;
+        // Push the hull slightly away so it only shows at silhouettes, never through creases.
+        vec4 far = projectionMatrix * vec4(mv.xy, mv.z - .075, 1.);
+        gl_Position.z = far.z / far.w * gl_Position.w;
+      }`,
+    fragmentShader: 'uniform vec3 uC; void main(){ gl_FragColor = vec4(uC, 1.);\n#include <colorspace_fragment>\n}',
+  });
+}
+export const INK = outlineMaterial(0.028);
+export const INK_THIN = outlineMaterial(0.016);

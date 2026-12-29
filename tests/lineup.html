@@ -1,0 +1,13 @@
+<!doctype html><body style="margin:0;background:#b79ad0"><script type="module">
+import * as THREE from 'three';
+import { CharacterView, makePuppet } from '../src/render/CharacterView.js';
+import { ROSTER } from '../src/config.js';
+const r=new THREE.WebGLRenderer({antialias:true});r.setSize(innerWidth,innerHeight);r.toneMapping=THREE.NoToneMapping;document.body.append(r.domElement);
+const s=new THREE.Scene();s.background=new THREE.Color('#b79ad0');const c=new THREE.PerspectiveCamera(30,innerWidth/innerHeight,.1,100);c.position.set(0,1.2,9.6);c.lookAt(0,-.15,0);
+const d=new THREE.DirectionalLight(0xffffff,3.2);d.position.set(-3,6,5);s.add(d);
+const em=[['idle'],['idle'],['idle'],['idle']],vs=[];
+ROSTER.forEach((R,i)=>{for(let row=0;row<2;row++){const v=new CharacterView(R.id),p=makePuppet(-3.3+i*2.2,row?-1.2:1.05,0,row?0.6:0.0);
+ if(row){ if(i==0)v.emote='flying'; if(i==1){p.attack={type:'heavy',name:'heavy',phase:'active',t:.05,spec:{windup:.35,active:.12,recovery:.5}};p.state='active'} if(i==2)v.emote='victory'; if(i==3){p.vel.z=6;p.vel.x=3} }
+ s.add(v.root);vs.push([v,p])}});
+let t=0;for(let k=0;k<40;k++){t+=1/60;for(const[v,p]of vs)v.update(p,1,1/60,t,null)}r.render(s,c);
+</script>

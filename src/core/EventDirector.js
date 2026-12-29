@@ -1,0 +1,89 @@
+import { CONFIG } from '../config.js';
+import { FX } from '../render/Effects.js';
+
+export const GRAVITY_INFO = {
+  low:   { name: 'LOW GRAVITY', hint: 'Float like a butterfly. Land eventually.', color: '#00D9FF' },
+  heavy: { name: 'HEAVY GRAVITY', hint: 'Jumping is cancelled.', color: '#9000FF' },
+  side:  { name: 'SIDE GRAVITY', hint: 'Down is over there now. Hold Q to brace.', color: '#FF7847' },
+  pulse: { name: 'GRAVITY PULSE', hint: 'Get out of the circle, or block it.', color: '#FF358D' },
+};
+const YEET = ['yeeted', 'evicted', 'launched', 'unfriended', 'gently removed', 'out-physicsed', 'returned to sender'];
+const SELF = ['misjudged the roof', 'chose freedom', 'forgot about down', 'tested gravity. It works', 'left the chat'];
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+/** Translates simulation events into pictures, sound and words. */
+export class EventDirector {
+  constructor(game) { this.g = game; }
+
+  handle(e) {
+    const { stage, audio, ui, match } = this.g, { fx, rig } = stage;
+    const views = match.views, C = match.host.sim.characters, me = match.me;
+    const rid = (id) => C[id].rosterId;
+    const px = e.id !== undefined ? C[e.id].pos.x : e.x ?? 0;
+    switch (e.type) {
+      case 'attack':
+        if (e.phase === 'windup' && e.kind === 'heavy') audio.play('heavyWindup', { x: px });
+        if (e.phase === 'active') { audio.play(e.kind === 'heavy' ? 'heavySwing' : 'whoosh', { x: px }); if (e.kind === 'heavy') { const f = C[e.id].forward(), p = C[e.id].pos; for (let i = 0; i < 4; i++) fx.sprite(FX.STREAK, p.x + f.x * 0.7, p.y + 0.1 + (i - 1.5) * 0.14, p.z + f.z * 0.7, { size: 0.1, life: 0.14, dx: f.x * 1.2, dz: f.z * 1.2, vx: f.x * 7, vz: f.z * 7 }); } }
+        break;
+      case 'hit': {
+        const heavy = e.kind === 'heavy' || e.kind === 'finisher' || e.kind === 'body';
+        views[e.id].onHit(e.power, e.blocked);
+        if (e.kind !== 'pulse') {
+          fx.impact(e);
+          const ms = e.blocked ? 30 : e.kind === 'heavy' ? 60 + Math.min(25, e.power * 1.5) : heavy ? 55 : 36;
+          views[e.id].hitStop(ms); if (e.by !== null) views[e.by].hitStop(ms);
+        }
+        const mine = e.id === me || e.by === me ? 1 : 0.45;
+        if (heavy) rig.shake((e.blocked ? 0.16 : 0.3 + Math.min(0.2, e.power * 0.012)) * mine, e.dx, e.dz); else if (mine === 1) rig.shake(0.13, e.dx, e.dz);
+        if (e.blocked) { audio.play('block', { x: px }); if (e.perfect) audio.play('perfect', { x: px }); } else { audio.play(heavy ? 'heavy' : 'light', { x: px }); if (heavy || Math.random() < 0.5) audio.play('ouch', { x: px, id: rid(e.id) }); }
+        if (e.by !== null && heavy && !e.blocked) views[e.by].happyT = 0.9;
+        ui.bump(e.id);
+        break;
+      }
+      case 'guardBreak': fx.word(FX.NOPE, C[e.id].pos.x, C[e.id].pos.y + 1.3, C[e.id].pos.z); audio.play('guardBreak', { x: px }); break;
+      case 'braced': fx.word(FX.BLOCK, C[e.id].pos.x, C[e.id].pos.y + 1.2, C[e.id].pos.z, 1); audio.play('perfect', { x: px }); break;
+      case 'propHit': fx.sprite(FX.BURST2, e.x, e.y, e.z, { size: 0.8, life: 0.16, pop: 1 }); audio.play('prop', { x: e.x }); break;
+      case 'jump': views[e.id].onJump(); fx.dust(e.x, 0, e.z, 4, 0.7); audio.play('jump', { x: px }); break;
+      case 'land':
+        views[e.id].onLand(e.speed);
+        if (e.speed > 3) { audio.play('land', { x: px, power: e.speed }); fx.dust(e.x, 0, e.z, e.speed > 9 ? 9 : 5, Math.min(1.7, 0.6 + e.speed * 0.07)); }
+        if (e.speed > CONFIG.character.hardLandingSpeed) { rig.shake(0.24); fx.ring(e.x, 0.03, e.z, 1.7, 0.35, '#FFF5E5', 0.2); }
+        break;
+      case 'dash': fx.dust(e.x, Math.max(0, e.y - 0.8), e.z, 5, 0.8); for (let i = 0; i < 5; i++) fx.streak(e.x, e.y, e.z, e.dx * 11, 0, e.dz * 11, i % 2 ? '#FFF5E5' : '#100B16'); audio.play('dash', { x: px }); break;
+      case 'grab': fx.sprite(FX.BURST2, e.x, e.y + 0.3, e.z, { size: 0.9, life: 0.18, pop: 1 }); audio.play('grab', { x: px, id: rid(e.target) }); break;
+      case 'struggle': if (Math.random() < 0.5) audio.play('struggle', { x: px, id: rid(e.id) }); break;
+      case 'throw': fx.word(FX.YEET, e.x, e.y + 1.2, e.z, 1.7); fx.dust(C[e.id].pos.x, 0, C[e.id].pos.z, 6); audio.play('throw', { x: px }); audio.play('ouch', { id: rid(e.target), x: px }); rig.shake(0.24, e.dx, e.dz); views[e.id].happyT = 1.2; views[e.target].onHit(5, true); break;
+      case 'fall': audio.play('fall', { x: px, id: rid(e.id) }); break;
+      case 'ko': {
+        const v = C[e.id], by = e.by !== null ? C[e.by] : null, side = Math.max(-9, Math.min(9, e.x));
+        fx.ring(side, 0.05, Math.max(-7, Math.min(7, e.z)), 2.4, 0.5, this.g.color(v.rosterId), 0.3);
+        fx.sparkle(e.x, Math.max(-3, e.z > 6 ? -1.4 : -0.4), e.z, this.g.color(v.rosterId), 16);
+        audio.play('ko', { x: e.x }); rig.shake(e.id === me || e.by === me ? 0.4 : 0.22);
+        if (by) views[by.id].happyT = 1.6;
+        ui.feed(by ? by.rosterId : null, v.rosterId, by ? pick(YEET) : e.gravity ? 'had gravity issues' : pick(SELF), e.out);
+        if (e.id === me) ui.announce(e.out ? 'YOU’RE OUT!' : e.lives === 1 ? 'LAST LIFE!' : 'BONKED!', e.out ? 1.6 : 1.2, 'pink');
+        else if (e.by === me) ui.announce(pick(['K.O.!', 'SEE YA!', 'BYE-BYE!', 'PHYSICS!']), 0.95, 'yellow');
+        if (e.id === me && e.out) this.g.onHumanOut();
+        break;
+      }
+      case 'respawn': views[e.id].reset(); fx.ring(e.x, 0.04, e.z, 1.3, 0.5, '#FFF000', 0.25); audio.play('respawn', { x: e.x }); break;
+      case 'recover': views[e.id].sp.v[16] += 2.5; break;
+      case 'gravityWarn': ui.gravityWarn(e.kind, GRAVITY_INFO[e.kind], e.dir); this.warned = 0; audio.play('warn', { n: 0 }); break;
+      case 'gravityStart': {
+        const i = GRAVITY_INFO[e.kind];
+        audio.play({ low: 'gravLow', heavy: 'gravHeavy', side: 'gravSide', pulse: 'gravPulse' }[e.kind], { x: e.kind === 'pulse' ? e.point.x : 0, dx: e.dir.x });
+        if (e.kind === 'pulse') { fx.ring(e.point.x, 0.06, e.point.z, 10, 0.75, i.color, 0.35); fx.ring(e.point.x, 0.6, e.point.z, 7.5, 0.6, '#FFF5E5', 0.12); fx.dust(e.point.x, 0, e.point.z, 14, 2.2); fx.sprite(FX.BURST, e.point.x, 0.8, e.point.z, { size: 4, life: 0.3, pop: 1 }); rig.shake(0.55); }
+        if (e.kind === 'heavy') { rig.shake(0.35); for (const v of views) v.onLand(12); }
+        ui.gravityActive(e.kind, i, e.duration);
+        break;
+      }
+      case 'gravityEnd': ui.gravityEnd(); if (e.kind !== 'pulse') audio.play('gravEnd'); break;
+      case 'count': ui.announce(String(e.n), 0.8, 'yellow', true); audio.play('count'); break;
+      case 'fight': ui.announce('FIGHT!', 0.9, 'pink', true); audio.play('go'); break;
+      case 'timeTick': audio.play('tick'); break;
+      case 'suddenDeath': ui.announce('SUDDEN DEATH!', 1.8, 'pink', true); audio.play('gravHeavy'); break;
+      case 'tilt': ui.announce('THE ROOF IS TILTING!', 1.8, 'yellow'); audio.play('gravSide'); break;
+      case 'matchEnd': this.g.onMatchEnd(e.winner); break;
+    }
+  }
+}

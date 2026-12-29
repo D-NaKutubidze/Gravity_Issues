@@ -1,0 +1,62 @@
+/** Collision layout of the Sunset Rooftop. Shared by physics, AI and rendering. */
+export const ARENA = {
+  halfX: 9,
+  halfZ: 7,
+  fallY: -0.7,
+  killY: -9,
+
+  /** Static boxes: centre + half extents. */
+  solids: [
+    { id: 'hut', x: -7.35, y: 1.15, z: -5.75, hx: 1.35, hy: 1.15, hz: 1.0 },
+    { id: 'ac', x: 7.2, y: 0.55, z: -5.85, hx: 1.2, hy: 0.55, hz: 0.75 },
+    { id: 'vent', x: -8.35, y: 0.4, z: 5.9, hx: 0.42, hy: 0.4, hz: 0.42 },
+  ],
+
+  /** Low kerbs. Jumpable, and strong hits still send you over them. */
+  barriers: [
+    { x: 0, z: -6.86, hx: 2.6, hy: 0.24, hz: 0.14 },
+    { x: -8.86, z: 0.6, hx: 0.14, hy: 0.24, hz: 2.0 },
+    { x: 8.86, z: -1.4, hx: 0.14, hy: 0.24, hz: 1.9 },
+    { x: 4.6, z: 6.86, hx: 2.2, hy: 0.2, hz: 0.14 },
+  ],
+
+  props: [
+    { type: 'cone', x: -5.6, z: 5.4 }, { type: 'cone', x: -4.9, z: 5.9 }, { type: 'cone', x: 7.8, z: 2.6 },
+    { type: 'crate', x: 5.2, z: -5.7 }, { type: 'crate', x: 5.95, z: -5.0 }, { type: 'crate', x: -7.6, z: -3.6 },
+    { type: 'barrel', x: 7.9, z: 5.6 }, { type: 'barrel', x: -4.9, z: -5.9 }, { type: 'barrel', x: 7.2, z: 5.9 },
+  ],
+
+  starts: [
+    { x: -4, z: 2.6 }, { x: 4, z: 2.6 }, { x: 4, z: -2.6 }, { x: -4, z: -2.6 },
+  ],
+  respawns: [
+    { x: 0, z: 0 }, { x: -4, z: 2.5 }, { x: 4, z: 2.5 }, { x: 4, z: -2.5 }, { x: -4, z: -2.5 }, { x: 0, z: 3.2 }, { x: 0, z: -3.2 },
+  ],
+};
+
+export const PROP_SPECS = {
+  cone:   { mass: 3,  radius: 0.27, half: 0.33 },
+  crate:  { mass: 9,  half: 0.34 },
+  barrel: { mass: 7,  radius: 0.3, half: 0.42 },
+};
+
+/** Signed distance to the nearest roof edge (negative = outside). */
+export function edgeDistance(x, z) {
+  return Math.min(ARENA.halfX - Math.abs(x), ARENA.halfZ - Math.abs(z));
+}
+
+/** Nearest edge as an outward unit direction, its distance and whether a kerb covers it. */
+export function nearestEdge(x, z) {
+  const c = [
+    { d: ARENA.halfX - x, nx: 1, nz: 0 }, { d: ARENA.halfX + x, nx: -1, nz: 0 },
+    { d: ARENA.halfZ - z, nx: 0, nz: 1 }, { d: ARENA.halfZ + z, nx: 0, nz: -1 },
+  ];
+  let best = null;
+  for (const e of c) {
+    const ex = e.nx ? e.nx * ARENA.halfX : x, ez = e.nz ? e.nz * ARENA.halfZ : z;
+    e.kerb = ARENA.barriers.some((b) => Math.abs(ex - b.x) <= b.hx + 0.4 && Math.abs(ez - b.z) <= b.hz + 0.4);
+    e.score = e.d + (e.kerb ? 1.6 : 0);
+    if (!best || e.score < best.score) best = e;
+  }
+  return best;
+}

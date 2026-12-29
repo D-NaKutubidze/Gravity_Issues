@@ -1,0 +1,14 @@
+<!doctype html><style>@font-face{font-family:Kanit;font-style:italic;font-weight:900;src:url(/node_modules/@fontsource/kanit/files/kanit-latin-900-italic.woff2)}</style><body style="margin:0"><canvas id=c style="width:100vw;height:100vh;display:block"></canvas><script type="module">
+import { Stage } from '../src/render/Stage.js';
+import { CharacterView } from '../src/render/CharacterView.js';
+import { ROSTER, CONFIG } from '../src/config.js';
+import { initPhysics } from '../src/sim/Simulation.js';import { MatchHost } from '../src/sim/MatchHost.js';
+await document.fonts.load('italic 900 40px Kanit');await initPhysics();
+const st=new Stage(document.getElementById('c')),q=new URLSearchParams(location.search);
+const h=new MatchHost(ROSTER.map(r=>({rosterId:r.id,ai:r.ai})),+(q.get('seed')||3));const vs=ROSTER.map(r=>new CharacterView(r.id));vs.forEach(v=>st.scene.add(v.root));
+if(q.get('g')){while(h.sim.phase!='fight')h.step([]);h.sim.gravity.announce(q.get('g'),1.5)}
+const T=+(q.get('t')||500);let t=0;
+for(let i=0;i<T;i++){h.step([]);t+=1/60;for(const e of h.sim.events){if(e.type=='hit'){st.fx.impact(e);vs[e.id].onHit(e.power,e.blocked)}}h.sim.events.length=0;
+ if(i>T-90){vs.forEach((v,k)=>{v.root.visible=h.sim.characters[k].active;v.update(h.sim.characters[k],1,1/60,t,h.sim.characters)});st.rig.update(1/60,h.sim.characters,0);st.fx.update(1/60,h.sim.gravity)}}
+st.arena.updateProps(h.sim.props,1);st.fx.updateMarkers(h.sim.characters,vs,0,t);st.render(1/60,h.sim.gravity);console.warn('calls',st.renderer.info.render.calls,'tris',st.renderer.info.render.triangles)
+</script>
