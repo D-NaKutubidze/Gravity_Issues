@@ -4,12 +4,15 @@ import { ArenaView } from './ArenaView.js';
 import { CityView } from './CityView.js';
 import { Effects } from './Effects.js';
 import { CameraRig } from './CameraRig.js';
+import { Pace } from './Pace.js';
 
 export const QUALITY = {
   low:    { px: 1.0, shadow: 0, aa: true },
   medium: { px: 1.5, shadow: 1536, aa: true },
   high:   { px: 2.0, shadow: 3072, aa: true },
 };
+
+const ORDER = ['low', 'medium', 'high'];
 
 /** Owns the renderer, the persistent scene and adaptive resolution. */
 export class Stage {
@@ -30,16 +33,25 @@ export class Stage {
     this.arena = new ArenaView(); this.city = new CityView(); this.fx = new Effects();
     this.arena.crumble.onDust = (x, y, z, s) => this.fx.dust(x, y, z, 1, s);
     this.scene.add(this.city.group, this.arena.group, this.fx.group);
-    this.scaleK = 1; this.slowT = 0; this.fastT = 0; this.avg = 1 / 60;
+    this.pace = new Pace();
     this.setQuality('high');
     this.resize();
   }
 
-  setQuality(name) {
-    const q = this.q = QUALITY[name] ?? QUALITY.high; this.quality = name;
-    this.scaleK = 1; this.city.setQuality(name);
+  /** What the player chose. Starts with full detail, whatever happened before. */
+  setQuality(name) { this.quality = QUALITY[name] ? name : 'high'; this.pace.reset(); this._detail(); }
+
+  /** Resolution relative to the chosen quality, and whether light mode is on. */
+  get scaleK() { return this.pace.scale; }
+  get lite() { return this.pace.lite; }
+  /** The quality on screen: the chosen one, or less if the computer cannot keep up. */
+  get detail() { return ORDER[Math.max(0, ORDER.indexOf(this.quality) - this.pace.lite)]; }
+
+  _detail() {
+    const name = this.detail, q = this.q = QUALITY[name];
+    this.city.setQuality(name);
     this.key.castShadow = q.shadow > 0;
-    if (q.shadow) { this.key.shadow.mapSize.set(q.shadow, q.shadow); this.key.shadow.map?.dispose(); this.key.shadow.map = null; }
+    if (q.shadow && this.key.shadow.mapSize.x !== q.shadow) { this.key.shadow.mapSize.set(q.shadow, q.shadow); this.key.shadow.map?.dispose(); this.key.shadow.map = null; }
     this.resize();
   }
 
@@ -51,13 +63,11 @@ export class Stage {
     SHARED.uPx.value = px;
   }
 
-  /** Trade resolution for frame rate when the GPU cannot keep up, and give it back later. */
+  /** Trade detail for frame rate when the computer cannot keep up, and give it back later. Returns true when light mode has just begun. */
   adapt(dt) {
-    if (dt > 0.25) return;
-    this.avg += (dt - this.avg) * 0.05;
-    if (this.avg > 1 / 48) { this.slowT += dt; this.fastT = 0; } else if (this.avg < 1 / 57) { this.fastT += dt; this.slowT = 0; } else { this.slowT = this.fastT = 0; }
-    if (this.slowT > 1.2 && this.scaleK > 0.5) { this.scaleK = Math.max(0.5, this.scaleK - 0.12); this.slowT = 0; this.resize(); }
-    if (this.fastT > 9 && this.scaleK < 1) { this.scaleK = Math.min(1, this.scaleK + 0.08); this.fastT = 0; this.resize(); }
+    const was = this.pace.lite; if (!this.pace.step(dt, ORDER.indexOf(this.quality))) return false;
+    if (this.pace.lite === was) this.resize(); else this._detail();
+    return was === 0 && this.pace.lite > 0;
   }
 
   render(dt, gravity) {

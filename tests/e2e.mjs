@@ -32,6 +32,7 @@ const T = {
   async flow() {
     const p = await page();
     ok(await vis(p, '#menu .logo') && await vis(p, '[data-act=play]'), 'main menu shown');
+    ok(/^\d+\.\d+\.\d+ ([0-9a-f]{7}\+?|local)$/.test(await p.textContent('#menu .dev small')), 'version and commit in the corner', await p.textContent('#menu .dev small'));
     { const r = await p.evaluate(() => { const b = __game.stage.arena.poster, seen = new Set(), u = b.u, light = () => u.uLight.value; b.update(3, true); const menu = light(); for (let i = 0; i < 90; i++) { b.update(0.5, true); seen.add(u.uA.value); if (u.uB.value !== (u.uA.value + 1) % 5 || u.uK.value < 0 || u.uK.value > 1) return null; } b.update(3, false); const fight = light(); b.update(3, true); return { ads: seen.size, menu, fight }; });
       ok(r?.ads === 5 && r.menu < r.fight * 0.8 && r.fight <= 0.81, 'billboard: five ads take turns, darker behind the menu', JSON.stringify(r)); }
     await p.click('#menu [data-act=how]'); ok(await vis(p, '.sheet.how'), 'how to play opens'); await p.click('[data-act=close]'); ok(!(await vis(p, '#modal')), 'and closes');
@@ -80,6 +81,10 @@ const T = {
         return cut > 0 || over || names || lives !== 12 || share > 0.3 ? JSON.stringify({ cut: Math.round(cut), over, names, lives, share }) : '';
       });
       await w.evaluate(() => { __game.paused = false; __game._toResults(); }); await tour('results', '#results', () => { const r = document.querySelector('#results .right').getBoundingClientRect(); return r.right > innerWidth + 1 || r.bottom > innerHeight + 1 ? `ends at ${Math.round(r.right)}, ${Math.round(r.bottom)}` : ''; });
+      await w.evaluate(() => { const g = __game, P = (name, char, ready) => ({ name, char, on: true, ready }), pl = ['Maximilian12', 'Nino', 'BUBBLE', 'ZIP'].map((name, i) => ({ name, color: ['#FFF000', '#8A12F5', '#FF358D', '#00D9FF'][i] })); g.net = { lobby: { you: 0, host: 0, phase: 'lobby', code: 'ABCDE', difficulty: 'hard', startIn: 2900, players: [P('Maximilian12', 'bonk', true), P('Nino', 'zip', true), P('Beka', 'bubble', true), null] }, leave() {}, say() {} };
+        g.ui.results(['bonk', 'bruiser', 'bubble', 'zip'].map((id, i) => ({ id, name: pl[i].name, me: i === 0, lives: i ? 0 : 1, kos: 3 - i, falls: 2 + i, damage: 120 - i * 20, throws: 0, trips: 0, hangs: 0, saves: 0 })), { story: ['REVENGE', 'KARMA', 'DENIED', 'BETRAYAL'].map((kind, i) => ({ kind, id: i, other: (i + 1) % 4, t: 20 + i * 9, chain: 1, how: 'kick' })), players: pl, me: 0 }); });
+      await w.waitForTimeout(900); await tour('online results with four stories', '#results', () => { const q = [...document.querySelectorAll('#results .row .btn, #results h2, #results table')].filter((e) => e.offsetWidth).map((e) => e.getBoundingClientRect()), r = Math.max(...q.map((b) => b.right)) - innerWidth, b = Math.max(...q.map((x) => x.bottom)) - innerHeight, t = -Math.min(...q.map((x) => x.top)); return r > 1 || b > 1 || t > 1 ? `beyond the window: right ${Math.round(r)}, bottom ${Math.round(b)}, top ${Math.round(t)}` : ''; });
+      await w.evaluate(() => { __game.net = null; });
       await w.done('window sizes');
     }
     { // too far out for the arm alone: first the way back, then the key
@@ -174,15 +179,26 @@ const T = {
     await act(() => p.keyboard.press('Shift'), () => __game.log.some((e) => e.type === 'dash'), 'SHIFT dashes');
     await act(() => p.keyboard.down('q'), () => me().blocking, 'Q blocks'); await p.keyboard.up('q');
     await act(async () => { await p.keyboard.press('e'); await p.evaluate(() => adv(0.4)); await p.keyboard.press('e'); }, () => __game.log.some((e) => e.type === 'grab') && __game.log.some((e) => e.type === 'throw'), 'E grabs, E throws');
-    for (const [b, kind, tx, tz] of [['left', 'light', 4, 0], ['right', 'heavy', -4, 0], ['left', 'light', 0, -3]]) {
-      await act(async () => {
-        const s = await p.evaluate(([x, z]) => { const g = __game; g.match.sim.characters[1].spawn(-6, 0.82, 5, 0); g.stage.rig.update(0.5, g.match.sim.characters, 0); g.stage.camera.updateMatrixWorld(); const v = g.stage.camera.position.clone().set(x, 0.7, z).project(g.stage.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, [tx, tz]);
-        await p.mouse.move(s[0] - 20, s[1]); await p.mouse.move(s[0], s[1]); await p.mouse.down({ button: b }); await p.mouse.up({ button: b });
-      }, `__game.log.some((e) => e.type === 'attack' && e.kind === '${kind}') && Math.sin(me().facing) * ${Math.sign(tx)} + Math.cos(me().facing) * ${Math.sign(tz)} > 0.93`, `mouse ${b}: ${kind} towards the cursor (${tx},${tz})`);
+    // The mouse, twice. First with a camera that has come to rest: the test holds the clock, so nothing moves between looking and clicking.
+    const off = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    for (const [b, kind, tx, tz] of [['left', 'light', 4, 0], ['right', 'heavy', -4, 0], ['left', 'light', 0, -3], ['right', 'heavy', 1, 3]]) {
+      const at = await p.evaluate(([x, z]) => { fight(false); const g = __game, C = g.match.sim.characters, cam = g.stage.camera; g.paused = true; me().spawn(0, 0.82, 0, 0); C.slice(1).forEach((c, i) => c.spawn(-6 + i, 0.82, 5, 0)); window.swings = []; const h = g.director.handle.bind(g.director); g.director.handle = (e) => { if (e.type === 'attack' && e.id === 0 && e.phase === 'active') swings.push({ kind: e.kind, yaw: me().attack.yaw }); h(e); };
+        let was, n = 0; do { was = cam.position.clone(); g.stage.rig.setShot(null); for (let i = 0; i < 10; i++) g.stage.rig.update(1 / 60, C, 0); } while (cam.position.distanceTo(was) > 1e-4 && ++n < 300); cam.updateMatrixWorld();
+        const v = cam.position.clone().set(x, 0.7, z).project(cam); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, still: n < 300 }; }, [tx, tz]);
+      await p.mouse.move(at.x - 20, at.y); await p.mouse.move(at.x, at.y); await p.mouse.down({ button: b }); await p.mouse.up({ button: b });
+      const r = await p.evaluate(() => { const g = __game; for (let i = 0; i < 40 && !swings.length; i++) g.match.update(1 / 60); delete g.director.handle; g.paused = false; return swings[0]; });
+      ok(at.still && r?.kind === kind && off(r.yaw, Math.atan2(tx, tz)) < 0.12, `mouse ${b}, camera at rest: ${kind} towards the cursor (${tx},${tz})`, JSON.stringify([at, r, Math.atan2(tx, tz)]));
     }
+    // Then like a player: the whole intro, the real clock, a camera that is still on its way. The punch has to go where the cursor is at that moment.
+    await p.evaluate(() => { const g = __game; g.stage.setQuality('low'); g.stage.adapt = () => false; g.startMatch(); g.match.host.bots.fill(null); g.match.sim.gravity.scheduling = false; window.swings = []; const h = g.director.handle.bind(g.director), I = g.input;
+      const sample = I.sample.bind(I); I.sample = (q) => { const c = sample(q); I.last = c.aim; return c; }; // what the game itself understood under the cursor, taken fresh for every tick
+      g.director.handle = (e) => { if (e.type === 'attack' && e.id === 0 && e.phase === 'active') { I.ray.setFromCamera(I.mouse, g.stage.camera); I.ray.ray.intersectPlane(I.plane, I.hit); swings.push({ yaw: me().attack.yaw, cursor: Math.atan2(I.hit.x - me().pos.x, I.hit.z - me().pos.z), t: 90 - g.match.sim.timeLeft }); } h(e); }; });
+    await p.mouse.move(500, 200); await p.waitForFunction(() => __game.match.sim.phase === 'fight', null, { timeout: 30000 });
+    for (const [n, [x, y]] of [[560, 150], [80, 180], [330, 60], [300, 330]].entries()) { await p.mouse.move(x - 8, y); await p.mouse.move(x, y); await p.waitForTimeout(60); await p.mouse.down(); await p.mouse.up(); await p.waitForFunction((k) => swings.length > k, n, { timeout: 8000 }); await p.waitForTimeout([0, 350, 700, 0][n]); }
+    const live = await p.evaluate(() => swings); ok(live.length === 4 && live.every((w) => off(w.yaw, w.cursor) < 0.2), 'mouse after a full intro: four punches, each towards the cursor', JSON.stringify(live)); await p.evaluate(() => { delete __game.director.handle; delete __game.input.sample; });
     await p.keyboard.press('F3'); ok(await vis(p, '#debug'), 'F3 opens the dev panel'); await p.evaluate(() => { adv(0.1); __game.debug.collide = true; }); await p.waitForTimeout(600);
-    ok(/draw calls \d+/.test(await p.locator('#debug pre').textContent()) && /active bodies/.test(await p.locator('#debug pre').textContent()), 'live stats');
-    for (const k of ['low', 'heavy', 'side', 'pulse', 'flip', 'hole']) { await p.locator('#debug .g button', { hasText: k }).click(); ok(await p.evaluate((x) => __game.match.sim.gravity.kind === x && !document.querySelector('.grav').hidden, k), `trigger ${k}`); }
+    ok(/draw calls \d+/.test(await p.locator('#debug pre').first().textContent()) && /active bodies/.test(await p.locator('#debug pre').first().textContent()), 'live stats');
+    for (const k of ['low', 'heavy', 'side', 'pulse', 'flip', 'hole']) { await p.locator('#debug .g button', { hasText: k }).click(); ok(await p.waitForFunction((x) => __game.match.sim.gravity.kind === x && !document.querySelector('.grav').hidden, k, { timeout: 5000 }).then(() => true, () => false), `trigger ${k}`); } // the banner follows with the next picture
     await p.keyboard.press('F3'); ok(!(await vis(p, '#debug')), 'F3 hides it');
     await p.done('input');
   },
@@ -201,6 +217,8 @@ const T = {
     ok((await b.inputValue('#code')) === code, 'invite link fills in the code'); await b.fill('#nick', 'Beka'); await b.press('#nick', 'Enter'); await until(b, () => __game.state === 'lobby');
     await until(a, () => document.querySelectorAll('.room li:not(.free)').length === 2); ok((await a.locator('.room li img[src=x]').count()) === 0, 'names are text, never markup');
     ok(!(await vis(b, '#lobby [data-act=fight]')) && (await b.textContent('#lobby .wait')).includes('Waiting'), 'guest waits for the host');
+    await b.click('#lobby [data-act=ready]'); await until(a, () => document.querySelectorAll('.room li small.ok').length === 1); await until(b, () => document.querySelector('#lobby [data-act=ready]').textContent === 'READY 1/2'); ok(!(await vis(a, '#lobby [data-act=ready]')), 'a guest can say READY, the host sees it and still has START');
+    await b.click('#lobby [data-act=ready]'); await until(b, () => document.querySelector('#lobby [data-act=ready]').textContent === 'REMATCH');
     const mine = await a.evaluate(() => __game.settings.character); ok(await b.isDisabled(`#lobby [data-pick=${mine}]`), 'taken character is locked');
     await b.click('#lobby [data-pick=zip]'); await until(a, () => document.querySelector('#lobby [data-pick=zip]').disabled); ok(true, 'picks show up on the other side');
     await a.click('#lobby [data-level=easy]'); await until(b, () => document.querySelector('#lobby [data-level=easy]').classList.contains('on')); ok(await b.isDisabled('#lobby [data-level=hard]'), 'host sets the bots');
@@ -233,6 +251,18 @@ const T = {
     await p.waitForFunction(() => __game.net.lobby.phase === 'lobby', null, { timeout: 15000 }); await p.click('#results [data-act=select]'); ok(await p.evaluate(() => __game.state === 'lobby'), 'back to the room');
     await p.click('#lobby [data-act=fight]'); await p.waitForFunction(() => __game.match?.online && __game.match.sim.tick > 30, null, { timeout: 15000 }); ok(true, 'and into a second match');
     await p.done('online end');
+  },
+
+  /** Out early, says yes to another one while the bots are still fighting, and is in the next match without pressing anything else. */
+  async onlineAgain() {
+    const p = await page(); await p.evaluate(() => __game.stage.setQuality('low'));
+    await p.click('[data-act=online]'); await p.fill('#nick', 'Again'); await p.click('[data-act=create]'); await p.waitForFunction(() => __game.state === 'lobby', null, { timeout: 15000 }); await p.click('#lobby [data-level=hard]'); await p.click('#lobby [data-act=fight]'); await p.waitForFunction(() => __game.match?.sim.phase === 'fight', null, { timeout: 20000 });
+    await p.evaluate(() => { window.firstSeed = __game.match.seed; __game.input.sample = (q) => { const l = Math.hypot(q.x, q.z) || 1; return { mx: q.x / l, mz: q.z / l, aim: null, buttons: 0 }; }; });
+    await p.waitForFunction(() => !document.querySelector('.spec').hidden || __game.state === 'results', null, { timeout: 100000 }); const early = await p.evaluate(() => __game.state === 'match');
+    if (early) { ok(/\d:\d\d left on the clock|Sudden death/.test(await p.textContent('.spec p')), 'out: the time that is left', await p.textContent('.spec p')); await p.click('.spec [data-act=ready]'); await p.waitForFunction(() => document.querySelector('.spec [data-act=ready]').textContent === 'READY' && __game.net.lobby.players[__game.net.lobby.you].ready, null, { timeout: 5000 }); ok(true, 'READY while the others are still fighting'); }
+    else { await p.click('#results [data-act=ready]'); ok(true, 'match was over first; READY in the results'); }
+    await p.waitForFunction(() => __game.match?.online && __game.match.seed !== firstSeed && __game.match.sim.tick > 30, null, { timeout: 120000 }); ok(await p.evaluate(() => !document.querySelector('.link').textContent.includes('CUT') && document.querySelector('.spec').hidden), 'the next match starts by itself');
+    await p.done('online again');
   },
 
   async soak() {
@@ -288,6 +318,19 @@ const T = {
   },
 
   async perf() {
+    { // the real frame loop with an invented clock
+      const q = await page(); const r = await q.evaluate(() => {
+        const g = __game, F = g._frame.bind(g), R = g.stage.renderer; g._frame = () => {}; const draw = R.render; R.render = () => {}; const out = { ticks: {} }; let T = performance.now(); g.last = T;
+        const go = (fps, secs) => { for (let i = 0; i < Math.round(secs * fps); i++) { T += 1000 / fps; F(T); } };
+        const start = () => { fight(false); g.match.sim.timeLeft = 85; for (const [i, c] of g.match.sim.characters.entries()) c.spawn(i * 2 - 3, 0.82, 0, 0); go(60, 3); };
+        for (const fps of [144, 60, 30, 24, 15, 10, 8, 5]) { g.stage.setQuality('high'); start(); const a = g.match.sim.tick; go(fps, 30); out.ticks[fps] = g.match.sim.tick - a; }
+        g.stage.setQuality('high'); start(); const full = [g.stage.scaleK, g.stage.detail, g.stage.key.castShadow]; go(3, 10); out.full = full; out.light = [g.stage.scaleK, g.stage.detail, g.stage.key.castShadow, g.stage.quality, g.settings.quality]; out.note = document.querySelector('.link').textContent;
+        document.querySelector('.link').hidden = true; start(); T += 600000; F(T); go(60, 2); g.stage.setQuality('high'); start(); T += 600000; F(T); go(60, 3); out.tab = [g.stage.scaleK, g.stage.detail]; g.toMenu(); out.runs = g.runs; R.render = draw; g._frame = F; return out; });
+      ok([144, 60, 30, 24, 15, 10, 8].every((f) => Math.abs(r.ticks[f] - 1800) <= 2) && r.ticks[5] < 1800, '30 seconds are 30 seconds of match, from 144 down to 8 pictures a second', JSON.stringify(r.ticks));
+      ok(r.full.join() === '1,high,true' && r.light.join() === '0.5,low,false,high,high' && /LIGHT GRAPHICS/.test(r.note), 'three pictures a second: light mode, and the chosen setting stays', JSON.stringify(r)); ok(r.tab.join() === '1,high', 'ten minutes in another tab change nothing');
+      ok(r.runs.length === 3 && r.runs.every((x) => x.version && x.fps > 0 && 'timesInBackground' in x), 'F3 keeps the measurements of the last three matches', JSON.stringify(r.runs[2]));
+      await q.click('#menu [data-act=settings]'); await q.evaluate(() => { __game.stage.pace.lite = 2; __game.stage._detail(); }); await q.click('[data-seg=quality] [data-val=high]'); ok(await q.evaluate(() => __game.stage.detail === 'high' && __game.stage.key.castShadow), 'choosing the quality again gives full detail one more chance'); await q.done('slow computer');
+    }
     const p = await page();
     const r = await p.evaluate(async () => { const g = __game; fight(true); g.stage.adapt = () => {}; const s = []; let calls = 0, tris = 0; const real = g.stage.renderer.info.render; for (let i = 0; i < 900; i++) { const t = performance.now(); adv(1 / 60); s.push(performance.now() - t); if (i % 150 === 0) { await new Promise((q) => setTimeout(q, 250)); calls = Math.max(calls, real.calls); tris = Math.max(tris, real.triangles); } } s.sort((a, b) => a - b); return { median: s[450], p99: s[890], calls, tris }; });
     console.log(`       CPU per frame (sim + AI + animation + HUD): median ${r.median.toFixed(2)} ms, p99 ${r.p99.toFixed(2)} ms; ${r.calls} draw calls, ${(r.tris / 1000).toFixed(0)}k triangles`);

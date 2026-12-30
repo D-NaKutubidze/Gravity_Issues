@@ -1,3 +1,4 @@
+import { BUILD } from '../build.js';
 import { Vector3 } from 'three';
 import { CONFIG, ROSTER } from '../config.js';
 import { GRAVITY_INFO } from '../core/EventDirector.js';
@@ -40,7 +41,7 @@ export class UI {
         <div class="left">${LOGO}<p class="tag">It’s nothing personal. It’s physics.</p>
           <div class="row go">${btn('play', 'PLAY', 'big')}${ONLINE ? btn('online', 'WITH FRIENDS', 'big alt') : ''}</div>
           <div class="row">${btn('how', 'HOW TO PLAY', 'dark')}${btn('settings', 'SETTINGS', 'dark')}${btn('mute', '', 'dark mute')}</div></div>
-        <p class="touch">This prototype needs a keyboard</p><p class="dev">A <b>SquadPlayz</b> game</p>
+        <p class="touch">This prototype needs a keyboard</p><p class="dev">A <b>SquadPlayz</b> game<small>${BUILD}</small></p>
       </section>
       <section id="select" class="screen">
         <h2>PICK A TOY</h2>
@@ -60,7 +61,7 @@ export class UI {
       <section id="lobby" class="screen">
         <div class="room"><p>Room code</p><h2></h2>${btn('invite', 'COPY INVITE LINK')}<ul></ul></div>
         <div class="cast">${ROSTER.map((r) => `<button data-pick="${r.id}" style="--c:${r.color}"><img alt="" src="${game.portraits[r.id]}"><b>${r.name}</b></button>`).join('')}</div>
-        <div class="row">${btn('menu', 'LEAVE', 'dark')}<div class="diff">Bots <span class="seg">${['easy', 'normal', 'hard'].map((d) => `<button data-act="level" data-level="${d}">${d}</button>`).join('')}</span></div>${btn('fight', 'START!', 'big')}<p class="wait"></p></div>
+        <div class="row">${btn('menu', 'LEAVE', 'dark')}<div class="diff">Bots <span class="seg">${['easy', 'normal', 'hard'].map((d) => `<button data-act="level" data-level="${d}">${d}</button>`).join('')}</span></div>${btn('fight', 'START!', 'big')}${btn('ready', '', 'big')}<p class="wait"></p></div>
       </section>
       <section id="hud" class="screen">
         <div class="tags"></div>
@@ -75,14 +76,14 @@ export class UI {
         <p class="keys"><span><kbd>WASD</kbd>move</span><span><kbd>SPACE</kbd>jump</span><span><kbd>LMB</kbd>/<kbd>J</kbd>punch</span><span><kbd>RMB</kbd>/<kbd>K</kbd>heavy</span><span><kbd>E</kbd>grab, throw</span><span><kbd>SHIFT</kbd>dash</span><span><kbd>Q</kbd>block</span></p>
         <p class="hint" role="status"><kbd></kbd><span></span></p>
         <svg class="way" viewBox="-50 -50 100 100" aria-hidden="true" hidden><path d="M0-44 40 0H17V42H-17V0H-40Z"/></svg>
-        <div class="spec" hidden><p></p>${btn('rematch', 'RESTART', '')}${btn('menu', 'MENU', 'dark')}</div>
+        <div class="spec" hidden><p></p>${btn('rematch', 'RESTART', '')}${btn('ready', '', '')}${btn('menu', 'MENU', 'dark')}</div>
         <p class="ping" hidden></p>
         <div class="tint"></div>
       </section>
       <section id="results" class="screen">
         <div class="right"><h2></h2><table><thead><tr><th></th><th>Toy</th><th>KOs</th><th>Falls</th><th>Lives</th><th>Damage</th></tr></thead><tbody></tbody></table>
         <ol class="story"></ol>
-        <div class="row">${btn('rematch', 'REMATCH', 'big')}${btn('select', 'CHANGE TOY', 'dark')}${btn('menu', 'MENU', 'dark')}<p class="wait"></p></div></div>
+        <div class="row">${btn('rematch', 'REMATCH', 'big')}${btn('ready', '', 'big')}${btn('select', 'CHANGE TOY', 'dark')}${btn('menu', 'MENU', 'dark')}<p class="wait"></p></div></div>
       </section>
       <p class="link" role="status" hidden></p>
       <div id="modal" hidden></div>`;
@@ -115,11 +116,12 @@ export class UI {
     const g = this.g, { act, pick, val } = b.dataset;
     b.blur();
     if (pick) { g.pick(pick); return; }
-    if (val) { const k = b.parentElement.dataset.seg; g.settings.set(k, val); g.applySettings(); g.audio.play('click'); this._segs(); return; }
+    if (val) { const k = b.parentElement.dataset.seg; g.settings.set(k, val); g.applySettings(); if (k === 'quality') g.stage.setQuality(val); /* chosen again on purpose: full detail once more */ g.audio.play('click'); this._segs(); return; }
     g.audio.play('click');
     switch (act) {
       case 'play': case 'select': g.toSelect(); break;
       case 'fight': case 'rematch': g.startMatch(); break;
+      case 'ready': g.ready(); break;
       case 'menu': g.toMenu(); break;
       case 'online': g.toOnline(); break;
       case 'create': this._join(true); break;
@@ -162,7 +164,7 @@ export class UI {
     const host = m.you === m.host, L = $('#lobby'), playing = m.phase === 'match';
     $('.room h2').textContent = m.code;
     $('.room ul').innerHTML = m.players.map((p, i) => (p
-      ? `<li class="${i === m.you ? 'me' : ''}" style="--c:${byId[p.char].color}"><img alt="" src="${this.portraits[p.char]}"><b>${esc(p.name)}</b>${i === m.host ? '<small>HOST</small>' : ''}${i === m.you ? '<small>YOU</small>' : ''}</li>`
+      ? `<li class="${i === m.you ? 'me' : ''}" style="--c:${byId[p.char].color}"><img alt="" src="${this.portraits[p.char]}"><b>${esc(p.name)}</b>${i === m.host ? '<small>HOST</small>' : ''}${i === m.you ? '<small>YOU</small>' : ''}${p.ready ? '<small class="ok">READY</small>' : ''}</li>`
       : '<li class="free"><b>Open seat</b><span>a bot fills in</span></li>')).join('');
     for (const b of L.querySelectorAll('[data-pick]')) {
       const by = m.players.findIndex((p) => p?.char === b.dataset.pick);
@@ -170,12 +172,24 @@ export class UI {
     }
     for (const b of L.querySelectorAll('[data-level]')) { b.classList.toggle('on', b.dataset.level === m.difficulty); b.disabled = !host || playing; }
     const boss = m.host === null ? '' : m.players[m.host].name;
-    const wait = playing ? 'A match is running. You’re in the next one.' : `Waiting for ${boss} to start…`;
-    for (const s of ['#lobby', '#results']) {
-      const go = $(`${s} .btn.big`), w = $(`${s} .wait`);
-      go.hidden = s === '#lobby' ? !host || playing : !host; w.hidden = !go.hidden; w.textContent = s === '#results' && playing ? `Waiting for ${boss} to start…` : wait;
-    }
+    const go = L.querySelector('[data-act=fight]'), w = L.querySelector('.wait');
+    go.hidden = !host || playing; w.hidden = !go.hidden; w.textContent = playing ? 'A match is running. You’re in the next one.' : `Waiting for ${boss} to start…`;
+    this._again(m);
   }
+
+  /** Who wants another match: the same button and the same count while watching, in the results and in the room. */
+  _again(m) {
+    const here = m.players.filter((p) => p?.on), n = here.filter((p) => p.ready).length, mine = !!m.players[m.you]?.ready, alone = here.length < 2, host = m.you === m.host, playing = m.phase === 'match';
+    clearInterval(this.againT); let left = m.startIn === null || m.startIn === undefined ? null : Math.ceil(m.startIn / 1000);
+    const say = () => {
+      const text = left !== null ? `STARTS IN ${Math.max(1, left)}` : `${mine ? 'READY' : 'REMATCH'}${alone || !n ? '' : ` ${n}/${here.length}`}`;
+      for (const b of this.root.querySelectorAll('[data-act=ready]')) { b.firstElementChild.textContent = text; b.classList.toggle('yes', mine); b.setAttribute('aria-pressed', mine); }
+    };
+    say(); if (left !== null) this.againT = setInterval(() => { left--; say(); if (left <= 0) clearInterval(this.againT); }, 1000);
+    $('#lobby [data-act=ready]').hidden = host || playing;
+    $('#results .wait').hidden = !(mine && playing); $('#results .wait').textContent = 'The room opens in a moment…';
+  }
+
   /** One-line connection notice on top of everything; null clears it. */
   link(text, seconds) {
     const e = this.el.link; clearTimeout(this.linkT);
@@ -230,8 +244,8 @@ export class UI {
     this.el.tags.innerHTML = players.map((p, i) => (match.online && p.human && i !== me ? `<b data-tag="${i}" style="--c:${p.color}">${esc(p.name)}</b>` : '')).join('');
     this.tagEls = [...this.el.tags.children].map((el) => ({ el, i: +el.dataset.tag }));
     this.el.ping.hidden = !match.online;
-    $('p', this.el.spec).textContent = match.online ? 'You’re out. Cheer for somebody.' : 'You’re out. Enjoy the view, or go again.';
-    $('[data-act=rematch]', this.el.spec).hidden = match.online; $('[data-act=menu] span', this.el.spec).textContent = match.online ? 'LEAVE ROOM' : 'MENU';
+    $('p', this.el.spec).textContent = match.online ? 'You’re out.' : 'You’re out. Enjoy the view, or go again.';
+    $('[data-act=rematch]', this.el.spec).hidden = match.online; $('[data-act=ready]', this.el.spec).hidden = !match.online; if (this.g.net?.lobby) this._again(this.g.net.lobby); $('[data-act=menu] span', this.el.spec).textContent = match.online ? 'LEAVE ROOM' : 'MENU';
     this.el.grav.hidden = true; this.el.spec.hidden = true; this.el.tint.style.opacity = 0;
     this.el.keys.classList.add('off'); this.el.hint.classList.remove('on'); this.el.you.classList.add('off'); this.el.intro.classList.remove('off'); this.last = {}; this.grav = null;
     this.tutor.begin(); this.busyT = 0;
@@ -260,6 +274,7 @@ export class UI {
       this._once('stall', match.p.stalled && !match.ended, (v) => this.link(v ? 'WAITING FOR THE SERVER…' : null));
     }
     this._once('t', sim.suddenDeath ? 'SD' : Math.ceil(sim.timeLeft), (t) => { E.clock.textContent = t === 'SD' ? '∞' : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; E.clockBox.classList.toggle('hot', t === 'SD' || t <= 10); });
+    if (match.online && !this.el.spec.hidden) this._once('left', sim.suddenDeath ? -1 : Math.ceil(sim.timeLeft), (t) => { $('p', this.el.spec).textContent = t < 0 ? 'You’re out. Sudden death: any moment now.' : `You’re out. ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} left on the clock.`; });
     this._once('intro', sim.phase === 'countdown' && sim.countdown > CONFIG.match.countdown + 0.1, (v) => E.intro.classList.toggle('off', !v));
     // Bottom line: the full list of controls in the very first match, after that one hint at a time and only when it helps.
     const S = this.g.settings, lesson = S.matches === 0 && sim.phase !== 'over' && sim.timeLeft > CONTROLS_UNTIL;
@@ -356,7 +371,7 @@ export class UI {
     const li = document.createElement('li'); li.innerHTML = html;
     this.el.feed.prepend(li); while (this.el.feed.children.length > 3) this.el.feed.lastChild.remove(); setTimeout(() => li.remove(), 4200);
   }
-  spectate(on) { this.el.spec.hidden = !on; }
+  spectate(on) { this.el.spec.hidden = !on; delete this.last.left; }
 
   /** Everybody gets a title. Nobody asked for theirs. */
   _titles(rows) {
@@ -382,8 +397,8 @@ export class UI {
   results(rows, { story = [], players = [], me = -1 } = {}) {
     const titles = this._titles(rows);
     const w = rows[0], net = this.g.net; $('#results h2').textContent = w.me ? 'YOU WIN!' : `${w.name.toUpperCase()} WINS!`;
-    $('#results [data-act=select] span').textContent = net ? 'BACK TO THE ROOM' : 'CHANGE TOY'; $('#results [data-act=menu] span').textContent = net ? 'LEAVE ROOM' : 'MENU';
-    $('#results .btn.big').hidden = false; $('#results .wait').hidden = true;
+    $('#results [data-act=select] span').textContent = net ? 'TO THE ROOM' : 'CHANGE TOY'; $('#results [data-act=menu] span').textContent = net ? 'LEAVE' : 'MENU';
+    $('#results [data-act=rematch]').hidden = !!net; $('#results [data-act=ready]').hidden = !net; $('#results .wait').hidden = true;
     if (net?.lobby) this.lobby(net.lobby);
     $('#results tbody').innerHTML = rows.map((r, i) => `<tr class="${r.me ? 'me' : ''}" style="--c:${byId[r.id].color};--d:${0.15 + i * 0.1}s"><td>${i + 1}</td><td><img alt="" src="${this.portraits[r.id]}"><b>${esc(r.name)}</b>${r.me ? '<small>YOU</small>' : ''}<em>${titles[i]}</em></td><td>${r.kos}</td><td>${r.falls}</td><td>${r.lives}</td><td>${r.damage}</td></tr>`).join('');
     const name = (i) => `<u style="--c:${players[i].color}">${esc(players[i].name)}</u>`, clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;

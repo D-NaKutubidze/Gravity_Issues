@@ -58,7 +58,13 @@ for (const [name, net, limit] of [['good connection', { delay: 15, jitter: 5, se
       assert.deepEqual(c.shown.filter((e) => e.type === 'matchEnd').map((e) => e.id ?? e.winner), lab.truth.filter((e) => e.type === 'matchEnd').map((e) => e.id ?? e.winner), 'one ending, same for everybody');
       const count = (l, t) => l.filter((e) => e.type === t).length;
       for (const t of ['ko', 'gravityWarn', 'gravityStart', 'gravityEnd']) assert.equal(count(c.shown, t), count(lab.truth, t), t);
-      const hits = count(lab.truth, 'hit'), shown = count(c.shown, 'hit'); assert.ok(Math.abs(shown - hits) <= Math.max(3, hits * 0.15), `hits: ${hits} real, ${shown} shown`);
+      // Own punches by target and swing: every real one is on screen once, wrong guesses are counted apart.
+      const me = c.start.you, mine = (l) => l.filter((e) => e.type === 'hit' && e.by === me && Number.isFinite(e.swing)), same = (x, y) => x.id === y.id && Math.abs(x.swing - y.swing) <= 6, real = mine(lab.truth), shown = mine(c.shown), S = c.net.stats;
+      for (const [i, x] of shown.entries()) assert.ok(!shown.some((y, k) => k > i && same(x, y)), `swing ${x.swing} hit ${x.id} twice on screen`);
+      for (const x of real) assert.ok(shown.some((y) => same(x, y)), `a real hit is missing: swing ${x.swing}`);
+      const fake = shown.filter((x) => !real.some((y) => same(x, y))).length; assert.equal(S.hits, real.length); assert.ok(Math.abs(S.falseHits - fake) <= 1, `counted ${S.falseHits}, really ${fake}`); assert.ok(fake <= Math.max(3, shown.length * 0.25), `${fake} of ${shown.length} never happened`);
+      const others = (l) => l.filter((e) => e.type === 'hit' && e.by !== me).length; assert.equal(others(c.shown), others(lab.truth), 'other people\u2019s hits come from the server only');
+      const swings = c.shown.filter((e) => e.type === 'attack' && e.id === me); assert.ok(!swings.some((x, i) => swings.some((y, k) => k > i && x.kind === y.kind && x.phase === y.phase && x.combo === y.combo && Math.abs(x.tick - y.tick) <= 3)), 'no swing heard twice');
     }
     lab.dispose();
   });
@@ -118,6 +124,34 @@ test('empty rooms stop computing', () => {
 test('after a match the server keeps a technical summary, without a word about who played', () => {
   const lab = new Lab({ delay: 40, seed: 5 }), log = []; lab.room.io.log = (r) => log.push(r); const a = lab.join({ name: 'Secretname' }), b = lab.join({ name: 'Otherperson' }); lab.run(400); lab.start(); lab.run(7500);
   const s = lab.room.match.sim; s.characters.forEach((c, i) => { c.lives = i ? 1 : 3; if (i) c.spawn(14, -4, i, 0); }); lab.run(1700); assert.equal(s.phase, 'over'); a.say({ t: 'report', rtt: 81.234, error: 0.05, fps: 58, slow: 3.1, scale: 1, name: 'x' }); b.say({ t: 'report', rtt: 'lots', fps: -4, error: Infinity, slow: {}, scale: 1e9 }); lab.run(4000);
-  assert.equal(log.length, 1); const r = log[0]; assert.equal(r.event, 'match'); assert.equal(r.people, 2); assert.equal(r.end, 'ko'); assert.ok(r.kos >= 3 && r.lead > 0 && r.stalls === 0); const good = r.clients.find((c) => c.rtt !== null), bad = r.clients.find((c) => c !== good); assert.deepEqual(good, { rtt: 81.23, error: 0.05, fps: 58, slow: 3.1, scale: 1 }); assert.ok(Object.values(bad).every((x) => x === null), 'nonsense is not kept');
+  assert.equal(log.length, 1); const r = log[0]; assert.equal(r.event, 'match'); assert.equal(r.people, 2); assert.equal(r.end, 'ko'); assert.ok(r.kos >= 3 && r.lead > 0 && r.stalls === 0); const good = r.clients.find((c) => c.rtt !== null), bad = r.clients.find((c) => c !== good); assert.deepEqual(good, { rtt: 81.23, error: 0.05, fps: 58, slow: 3.1, scale: 1, lite: null, away: null, hits: null, falseHits: null, lateHits: null }); assert.ok(Object.values(bad).every((x) => x === null), 'nonsense is not kept');
   const text = JSON.stringify(r); for (const secret of ['Secretname', 'Otherperson', 'ABCDE', a.lobby.token]) assert.ok(!text.includes(secret)); assert.ok(!lab.room.busy); lab.dispose();
+});
+
+test('slow, uneven computers: their commands still arrive before the server needs them', () => {
+  const lab = new Lab({ delay: 75, jitter: 15, seed: 4 }); for (const name of ['A', 'B']) { const c = lab.join({ name, fps: 13 }); c.onFrame = () => { c.frame = 77 * (0.5 + lab.rng.next()) * (lab.rng.next() < 0.06 ? 2 : 1); }; }
+  lab.run(900); lab.start(); lab.run(40000); const r = lab.room._summary('x'); assert.ok(lab.taken > 1500 && lab.starved / lab.taken < 0.01, `${lab.starved} of ${lab.taken} ticks without input`); assert.ok(r.lead > 4, `lead ${r.lead}`); lab.dispose();
+});
+
+/** Knock a character out of the match for good. */
+const out = (lab, i) => { const c = lab.room.match.sim.characters[i]; c.lives = 1; c.protectT = 0; c.spawn(14, -4, i, 0); };
+
+test('rematch: whoever is out can say yes already, and it starts when everybody has', () => {
+  const [lab, a, b, c] = room({ delay: 30, seed: 8 }, { name: 'A' }, { name: 'B' }, { name: 'C' }), log = []; lab.room.io.log = (r) => log.push(r); lab.run(7500); const m = lab.room.match, seats = [a, b, c].map((x) => x.start.you), seed = a.start.seed;
+  const ready = (x = a) => ['A', 'B', 'C'].map((n) => x.lobby.players.find((p) => p?.name === n).ready);
+  a.say({ t: 'ready', v: true }); lab.run(200); assert.deepEqual(ready(), [false, false, false], 'not while still fighting');
+  out(lab, seats[0]); lab.run(2200); assert.equal(m.sim.characters[seats[0]].alive, false); a.say({ t: 'ready', v: true }); lab.run(200); assert.deepEqual(ready(b), [true, false, false], 'the others can see it');
+  a.say({ t: 'ready', v: false }); lab.run(200); assert.deepEqual(ready(), [false, false, false], 'and change your mind'); a.say({ t: 'ready', v: true });
+  for (const i of [0, 1, 2, 3]) if (i !== seats[0] && i !== seats[1]) out(lab, i); lab.run(2200); assert.equal(m.sim.phase, 'over'); b.say({ t: 'ready', v: true }); lab.run(4500); assert.equal(lab.room.match, null); assert.equal(a.lobby.phase, 'lobby'); assert.equal(a.lobby.startIn, null, 'C has not answered'); lab.run(4000); assert.equal(lab.room.match, null);
+  c.say({ t: 'ready', v: true }); lab.run(300); assert.ok(a.lobby.startIn > 2500 && a.lobby.startIn <= 3000, 'a countdown everybody sees'); lab.run(1000); c.say({ t: 'ready', v: false }); lab.run(3500); assert.equal(lab.room.match, null, 'stopped again');
+  c.say({ t: 'ready', v: true }); lab.run(3400); assert.ok(lab.room.match && a.start.seed !== seed && lab.room.match.seats.filter(Boolean).length === 3); assert.deepEqual(ready(), [false, false, false], 'a new match, a new question');
+  // the second one: somebody goes home, a newcomer waits, nobody has to press start
+  lab.run(7500); out(lab, seats[1]); lab.run(2200); b.say({ t: 'leave' }); const d = lab.join({ name: 'D' }); lab.run(300); assert.equal(d.lobby.phase, 'match'); assert.equal(d.lobby.players[d.lobby.you].ready, true, 'came to play');
+  for (const i of [0, 1, 2, 3]) if (i !== seats[1] && i !== seats[0]) out(lab, i); lab.run(2200); a.say({ t: 'ready', v: true }); c.say({ t: 'ready', v: true }); lab.run(7500); assert.ok(lab.room.match && d.start);
+  assert.deepEqual(log.map((r) => [r.round, r.people, r.samePeople, r.startedByAll, r.readyEarly, r.leftPlaying, r.leftWatching, r.stayed]), [[1, 3, 0, false, 3, 0, 0, 3], [2, 3, 3, true, 2, 0, 1, 2]], 'enough to see how many stay for another one'); lab.dispose();
+});
+
+test('rematch: when the last one who hesitated leaves, the others go on; nobody left, nothing starts', () => {
+  const lab = new Lab({ delay: 20, seed: 9 }), a = lab.join({ name: 'A' }), b = lab.join({ name: 'B' }); lab.run(500); a.say({ t: 'ready', v: true }); lab.run(4000); assert.equal(lab.room.match, null); b.say({ t: 'leave' }); lab.run(1000); assert.ok(lab.room.match, 'alone and ready: at once');
+  const l2 = new Lab({ delay: 20, seed: 9 }), x = l2.join({ name: 'X' }); l2.run(500); x.say({ t: 'ready', v: true }); x.say({ t: 'leave' }); l2.run(4000); assert.equal(l2.room.busy, false); lab.dispose(); l2.dispose();
 });

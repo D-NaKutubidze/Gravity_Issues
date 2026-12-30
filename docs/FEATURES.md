@@ -22,7 +22,7 @@
 - [x] Black hole: opens near the middle and wanders off over one of the edges within 5.5 to 7 s, on a route the floor shows beforehand. It drags
   along whoever does not walk away, digging in helps, and it eats cones, crates and barrels for a while
 - [x] 90 s matches, all tie-breaks, sudden death on a tilting roof
-- [x] Crumbling roof: from 30 s before the end (or 40 s into the match once two are left) one side after another cracks for 2.4 s and falls, from
+- [x] Crumbling roof: from 32 s before the end (or 40 s into the match once two are left) one side after another cracks for 2.4 s and falls, from
   18 x 14 m to 12 x 8.4 m. Everything that stood there goes along, broken edges can be held like the old ones
 - [x] The match remembers: REVENGE!, DOUBLE KO!, BETRAYAL!, DENIED!, NOT TODAY! and KARMA! are detected from what happened between the same
   toys before, chained when they touch, and told again in the results

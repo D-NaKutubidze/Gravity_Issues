@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { initPhysics } from '../src/sim/Simulation.js';
 import { CODE_ALPHABET, CODE_LENGTH, isCode, PROTOCOL } from '../src/net/protocol.js';
 import { Room } from './Room.js';
+import { BUILD } from '../.worker/build.mjs'; // written by scripts/prepare-worker.mjs
 
 const IDLE_CHECK = 10 * 60 * 1000;
 const SILENT = 3 * 60 * 1000; // clients ping every 2 s, or once a minute from a background tab
@@ -18,7 +19,7 @@ function allowedOrigin(request, env) {
 }
 
 async function api(request, env, url) {
-  if (url.pathname === '/api/health') return json({ ok: true, v: PROTOCOL });
+  if (url.pathname === '/api/health') return json({ ok: true, v: PROTOCOL, build: BUILD });
 
   if (url.pathname === '/api/rooms' && request.method === 'POST') {
     if (env.CREATE_LIMIT) {
@@ -76,7 +77,7 @@ export class GameRoom extends DurableObject {
       close: (ws, code, why) => { try { ws.close(code, why); } catch { /* already closed */ } },
       save: (ws, p) => ws.serializeAttachment({ slot: p.slot, name: p.name, char: p.char, token: p.token, order: p.order }),
       log: (record) => console.log(JSON.stringify(record)),
-    }, { difficulty: meta.difficulty });
+    }, { difficulty: meta.difficulty, build: BUILD });
     for (const ws of this.ctx.getWebSockets()) { const saved = ws.deserializeAttachment(); if (saved) this.room.restore(ws, saved); }
     // Sockets that outlived a match which did not: tell them where they are.
     if (this.room.connected.length) this.room._announce();
@@ -115,7 +116,7 @@ export class GameRoom extends DurableObject {
 
   async webSocketMessage(ws, data) {
     if (!this.room) { ws.close(4000, 'no_room'); return; }
-    if (!this.room.busy && typeof data === 'string' && data.includes('"start"')) await initPhysics();
+    if (!this.room.busy && typeof data === 'string' && /"(start|ready)"/.test(data)) await initPhysics();
     const level = this.room.difficulty;
     this.room.message(ws, data, Date.now());
     if (this.room.difficulty !== level) this.ctx.storage.kv.put('room', { code: this.room.code, difficulty: this.room.difficulty });
@@ -123,18 +124,18 @@ export class GameRoom extends DurableObject {
   }
 
   async webSocketClose(ws, code) {
-    this.room?.close(ws, Date.now());
+    this.room?.close(ws, Date.now()); if (this.room) this._wake(); // the others may all have been ready
     // Finish the handshake, or the browser keeps waiting. 1005 and 1006 are not allowed on the wire.
     try { ws.close(code >= 1000 && code < 5000 && ![1005, 1006, 1015].includes(code) ? code : 1000); } catch { /* already closed */ }
   }
-  async webSocketError(ws) { this.room?.close(ws, Date.now()); }
+  async webSocketError(ws) { this.room?.close(ws, Date.now()); if (this.room) this._wake(); }
 
   _wake() { if (this.room.busy && !this.timer) this.timer = setInterval(() => this._tick(), 8); }
   _sleep() { clearInterval(this.timer); this.timer = null; }
   _tick() {
     try { this.room.update(Date.now()); } catch (err) {
-      console.error('match crashed', err);
-      this.room.match = null; this.room._announce();
+      console.error('match crashed', BUILD, err);
+      this.room.match = null; this.room.startAt = 0; this.room._announce();
     }
     if (!this.room.busy) this._sleep(); // lets the lobby hibernate again
   }

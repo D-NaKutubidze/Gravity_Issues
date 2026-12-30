@@ -6,7 +6,7 @@
 export const CONFIG = {
   physics: {
     dt: 1 / 60,
-    maxCatchUpSteps: 5,
+    maxCatchUpSteps: 8,
     gravity: -18,
   },
 

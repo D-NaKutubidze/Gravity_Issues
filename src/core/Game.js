@@ -4,6 +4,7 @@ import { AudioSystem } from '../audio/AudioSystem.js';
 import { CharacterView, makePuppet } from '../render/CharacterView.js';
 import { Stage } from '../render/Stage.js';
 import { createRoom, NetClient, ONLINE } from '../net/NetClient.js';
+import { BUILD } from '../build.js';
 import { cleanCode, cleanName } from '../net/protocol.js';
 import { initPhysics } from '../sim/Simulation.js';
 import { CONTROLS_UNTIL, UI } from '../ui/UI.js';
@@ -17,6 +18,7 @@ import { Match, NetMatch } from './Match.js';
 import { LobbyScene, MenuScene, ResultsScene, SelectScene } from './scenes.js';
 import { Settings } from './Settings.js';
 
+const LONGEST = 8 / 60; // seconds of match one picture may stand for: down to 7.5 pictures a second it runs at full speed
 const nextFrame = () => new Promise((r) => setTimeout(r, 0));
 
 /**
@@ -43,6 +45,7 @@ export class Game {
     for (const r of ROSTER) { const v = new CharacterView(r.id); v.root.visible = false; this.views.set(r.id, v); this.stage.scene.add(v.root); }
     progress(0.85, 'Taking mugshots');
     await nextFrame();
+    this.runs = [];
     this.portraits = this._portraits();
     this.input = new InputManager(this.canvas, this.stage.camera);
     this.director = new EventDirector(this); this.cinema = new Cinema(this);
@@ -93,7 +96,7 @@ export class Game {
     addEventListener('resize', () => { this.stage.resize(); this.scene?.aim?.(false); });
     const away = () => { if (!this.match?.online) this.pause(true); }; // nobody can stop a shared match
     addEventListener('blur', away);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) away(); else this.last = performance.now(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) away(); else { this.last = performance.now(); this.stage.pace.rest(1); if (this.match) this.match.frames.away++; } }); // time in the background says nothing about the computer
     const unlock = () => this.audio.unlock();
     addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
     addEventListener('keydown', (e) => {
@@ -116,12 +119,12 @@ export class Game {
   // ----------------------------------------------------------------- flow ---
   _leave() {
     this.scene?.exit(); this.scene = null;
-    if (this.match) { this._countMatch(); this.match.dispose(); this.match = null; }
+    if (this.match) { this._countMatch(); this._measure(); this.match.dispose(); this.match = null; }
     this.input.enabled = false; this.input.clear(); this.paused = this.menuOpen = false; this.ui.link(null);
     this.stage.rig.calm(); this.stage.fx.clear(); ROOF.reset(); this.stage.arena.resetProps(); this.stage.arena.showProps(true);
     for (const v of this.views.values()) { v.emote = null; v.lookAt = null; v.root.visible = false; }
   }
-  _setScene(s, cut) { this.scene = s; this.stage.arena.calm = true; s.enter(cut); }
+  _setScene(s, cut) { this.stage.pace.rest(1); this.scene = s; this.stage.arena.calm = true; s.enter(cut); }
 
   toMenu(cut = false) { this._quitNet(); this._leave(); this.state = 'menu'; this._setScene(new MenuScene(this), cut); this.ui.show('menu'); }
   toSelect() { if (this.net) { this.toLobby(); return; } this._leave(); this.state = 'select'; this._setScene(new SelectScene(this), false); this.ui.show('select'); }
@@ -135,8 +138,11 @@ export class Game {
     this._beginMatch(new Match(this, this.settings.character));
   }
 
+  /** Another one with the same people? The server starts as soon as everybody has said so. */
+  ready() { const l = this.net?.lobby, me = l?.players[l.you]; if (me) this.net.say({ t: 'ready', v: !me.ready }); }
+
   _beginMatch(match) {
-    this.state = 'match';
+    this.state = 'match'; this.stage.pace.rest(1.5);
     this.match = match; this.stage.arena.calm = false; this.cinema.reset(match); this.focus = match.me;
     this.input.enabled = true;
     const rig = this.stage.rig;
@@ -161,6 +167,13 @@ export class Game {
   }
 
   onHumanOut() { this.focus = -1; this.input.enabled = false; setTimeout(() => { if (this.state === 'match' && this.match && !this.match.human.alive && this.cinema.endT === null) this.ui.spectate(true); }, 1300); }
+
+  /** How the last three matches ran on this computer. For the F3 panel; nothing leaves the page. */
+  _measure() {
+    const m = this.match, f = m.frames, st = this.stage; if (f.t < 10) return;
+    this.runs.push({ version: BUILD, seconds: Math.round(f.t), fps: Math.round(f.n / f.t), slowFrames: `${(100 * f.slow / f.n).toFixed(1)} %`, framesOver250ms: f.long, chosen: st.quality, light: f.lite, resolution: +f.scale.toFixed(2), timesInBackground: f.away, matchLost: `${m.online ? 0 : f.lost.toFixed(1)} s`, window: `${innerWidth}x${innerHeight} @${devicePixelRatio}`, online: !!m.online });
+    if (this.runs.length > 3) this.runs.shift();
+  }
 
   /** The list of controls is for the first match only. A few seconds of trying things do not count as one. */
   _countMatch() {
@@ -225,13 +238,13 @@ export class Game {
   // ---------------------------------------------------------------- frame ---
   _frame(now) {
     const raw = (now - this.last) / 1000; this.last = now;
-    const dt = Math.min(Math.max(raw, 0), 0.1);
+    const dt = Math.min(Math.max(raw, 0), LONGEST);
     this.debug.frame(raw);
     if (this.paused) { this.stage.rig.update(0.0001, this.match.actors, this.focus); this.stage.render(0, null); return; }
-    this.stage.adapt(raw);
+    if (!document.hidden && this.stage.adapt(raw) && !this.net) this.ui.link('LIGHT GRAPHICS ON: THIS COMPUTER IS BUSY', 4);
     let grav = null, chars = null, pace = 1;
     if (this.match) {
-      const F = this.match.frames; if (raw < 0.5 && !document.hidden) { F.n++; F.t += raw; if (raw > 1 / 40) F.slow++; }
+      const F = this.match.frames; if (!document.hidden && raw < 5) { F.n++; F.t += raw; if (raw > 1 / 40) F.slow++; if (raw > 0.25) F.long++; F.lost += Math.max(0, raw - dt); F.lite = Math.max(F.lite, this.stage.lite); F.scale = Math.min(F.scale, this.stage.scaleK); }
       const m = this.match, rig = this.stage.rig;
       if (m.sim.phase !== 'countdown' || m.sim.countdown < 2) rig.setShot(null); // back to the fight, unless something bigger is going on
       pace = this.cinema.frame(dt); m.update(dt * pace); grav = m.sim.gravity; chars = m.actors;

@@ -1,0 +1,2 @@
+# in a source archive this file holds the commit it was made from
+scripts/revision.txt export-subst

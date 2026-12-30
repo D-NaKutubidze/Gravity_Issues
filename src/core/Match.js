@@ -50,7 +50,7 @@ class Plunge {
  */
 class MatchBase {
   constructor(game, sim, me) {
-    this.g = game; this.sim = sim; this.me = me; this.time = 0; this.events = []; this.steps = 0; this.trail = 0; this.crumbled = false; this.frames = { n: 0, t: 0, slow: 0 };
+    this.g = game; this.sim = sim; this.me = me; this.time = 0; this.events = []; this.steps = 0; this.trail = 0; this.crumbled = false; this.frames = { n: 0, t: 0, slow: 0, long: 0, lost: 0, away: 0, lite: 0, scale: 1 };
     /** Moments of this match, for the recap: {t, kind, id, other, how, chain}. */
     this.story = []; this.plunges = [null, null, null, null];
     this.actors = sim.characters; this.props = sim.props;
@@ -157,7 +157,7 @@ export class NetMatch extends MatchBase {
   /** Numbers that help to judge how it ran here. No names, nothing about the computer. */
   report(scale) {
     const s = this.p.stats, f = this.frames;
-    return { t: 'report', rtt: Math.round(this.net.rtt), error: Math.round(1000 * s.off / (s.corrections || 1)) / 1000, fps: Math.round(f.n / (f.t || 1)), slow: Math.round(1000 * f.slow / (f.n || 1)) / 10, scale: Math.round(scale * 100) / 100 };
+    return { t: 'report', rtt: Math.round(this.net.rtt), error: Math.round(1000 * s.off / (s.corrections || 1)) / 1000, fps: Math.round(f.n / (f.t || 1)), slow: Math.round(1000 * f.slow / (f.n || 1)) / 10, scale: Math.round(scale * 100) / 100, lite: f.lite, away: f.away, hits: s.hits, falseHits: s.falseHits, lateHits: s.lateHits };
   }
 
   receive(buf) { if (!this.ended) this.p.receive(buf, performance.now()); }

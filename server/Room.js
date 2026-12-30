@@ -11,6 +11,7 @@ const NEUTRAL_AFTER = 250;      // ms without input until the character stops re
 const BOT_AFTER = 3000;         // ms without input until a bot plays on
 const EMPTY_AFTER = 8000;       // ms without a single connected player until the match is dropped
 const OVER_TICKS = 200;         // how long the winner may celebrate before the lobby reopens
+const AGAIN_AFTER = 3000;       // ms between everybody being ready and the next match; somebody who is alone need not wait
 const MAX_MESSAGES = 120;       // per second and connection; a healthy client sends about 31
 const aiOf = new Map(ROSTER.map((r) => [r.id, r.ai]));
 
@@ -24,19 +25,22 @@ const claim = (x, max) => (Number.isFinite(x) && x >= 0 && x <= max ? Math.round
  * `update(now)` while `busy`, and provides `io`:
  *   io.send(conn, stringOrBuffer)   io.close(conn, code, reason)   io.save(conn, player)
  *   io.log(record)   one technical summary per match: numbers only, no names, no addresses
+ * `build` names the version in that summary.
  */
 export class Room {
-  constructor(code, io, { difficulty = 'normal', random = Math.random } = {}) {
-    this.code = code; this.io = io; this.random = random;
+  constructor(code, io, { difficulty = 'normal', random = Math.random, build = 'local' } = {}) {
+    this.code = code; this.io = io; this.random = random; this.build = build;
     this.difficulty = LEVELS.includes(difficulty) ? difficulty : 'normal';
     /** @type {(null|object)[]} */
     this.players = Array(SEATS).fill(null);
     this.order = 0;
     this.match = null;
     this.now = 0;
+    this.startAt = 0;            // the next match begins by itself then, 0 = it does not
+    this.rounds = 0; this.last = []; // matches played in this room, and who played the latest
   }
 
-  get busy() { return this.match !== null; }
+  get busy() { return this.match !== null || this.startAt > 0; }
   get connected() { return this.players.filter((p) => p?.conn); }
   /** The longest-present connected player runs the lobby. */
   get host() { return this.connected.sort((a, b) => a.order - b.order)[0] ?? null; }
@@ -58,7 +62,8 @@ export class Room {
     if (m.t === 'hello') { if (!p) this._hello(conn, m); return; }
     if (!p) return;
     if (m.t === 'leave') { this._leave(p); this.io.close(conn, 1000, 'bye'); return; }
-    if (m.t === 'report' && this.match?.seats.includes(p)) { p.report = { rtt: claim(m.rtt, 1e4), error: claim(m.error, 100), fps: claim(m.fps, 1000), slow: claim(m.slow, 100), scale: claim(m.scale, 4) }; return; }
+    if (m.t === 'report' && this.match?.seats.includes(p)) { p.report = { rtt: claim(m.rtt, 1e4), error: claim(m.error, 100), fps: claim(m.fps, 1000), slow: claim(m.slow, 100), scale: claim(m.scale, 4), lite: claim(m.lite, 2), away: claim(m.away, 1000), hits: claim(m.hits, 1e4), falseHits: claim(m.falseHits, 1e4), lateHits: claim(m.lateHits, 1e4) }; return; }
+    if (m.t === 'ready') { this._ready(p, m.v === true); return; }
     if (this.match) return; // the rest is lobby business
     if (m.t === 'pick' && aiOf.has(m.char) && !this.players.some((o) => o && o !== p && o.char === m.char)) { p.char = m.char; this._changed(p); }
     if (p !== this.host) return;
@@ -88,12 +93,13 @@ export class Room {
       slot, name: cleanName(m.name) || `PLAYER ${slot + 1}`, char: free.includes(m.char) ? m.char : free[0],
       token: crypto.randomUUID(), order: ++this.order,
     }, conn);
+    p.ready = !!this.match; // came to play, and has to wait anyway
     this.players[slot] = p;
-    this._changed(p);
+    this._again(); this._changed(p);
   }
 
   _player(saved, conn) {
-    return { ...saved, conn, heard: this.now, goneAt: 0, newest: 0, late: 0, last: NULL_COMMAND, ring: Array(RING).fill(null), windowAt: this.now, count: 0, bot: false };
+    return { ...saved, conn, heard: this.now, goneAt: 0, newest: 0, late: 0, last: NULL_COMMAND, ring: Array(RING).fill(null), windowAt: this.now, count: 0, bot: false, ready: false };
   }
 
   /** Rebuild the lobby after the process was suspended. `saved` is what io.save received. */
@@ -112,17 +118,34 @@ export class Room {
   _leave(p) {
     this.players[p.slot] = null;
     p.conn = null; p.goneAt = this.now; p.left = true;
-    this._announce();
+    const seat = this.match ? this.match.seats.indexOf(p) : -1;
+    if (seat >= 0 && this.match.sim.phase !== 'over') this.match.record[this.match.sim.characters[seat].alive ? 'leftPlaying' : 'leftWatching']++;
+    this._again(); this._announce();
   }
 
   // ---------------------------------------------------------------- lobby ---
+
+  /** "I want another one." Possible as soon as somebody has nothing left to do in the match that is running. */
+  _ready(p, on) {
+    const m = this.match, seat = m ? m.seats.indexOf(p) : -1;
+    if (seat >= 0 && m.sim.phase !== 'over' && m.sim.characters[seat].alive) return;
+    if (p.ready === on) return;
+    p.ready = on; if (m && on && seat >= 0) m.record.readyEarly++;
+    this._again(); this._announce();
+  }
+
+  /** Everybody who is still here is ready: go on without anybody having to press start. */
+  _again() {
+    const all = this.connected; if (this.match || !all.length || !all.every((p) => p.ready)) this.startAt = 0;
+    else this.startAt ||= this.now + (all.length > 1 ? AGAIN_AFTER : 300);
+  }
 
   _changed(p) { if (p) this.io.save(p.conn, p); this._announce(); }
 
   _announce(only) {
     const host = this.host, msg = {
-      t: 'lobby', code: this.code, phase: this.match ? 'match' : 'lobby', difficulty: this.difficulty, host: host ? host.slot : null,
-      players: this.players.map((p) => (p ? { name: p.name, char: p.char, on: !!p.conn } : null)),
+      t: 'lobby', code: this.code, phase: this.match ? 'match' : 'lobby', difficulty: this.difficulty, host: host ? host.slot : null, startIn: this.startAt ? Math.max(0, this.startAt - this.now) : null,
+      players: this.players.map((p) => (p ? { name: p.name, char: p.char, on: !!p.conn, ready: p.ready } : null)),
     };
     for (const p of only ? [only] : this.connected) this.io.send(p.conn, JSON.stringify({ ...msg, you: p.slot, token: p.token }));
   }
@@ -131,13 +154,14 @@ export class Room {
 
   start() {
     if (this.match || !this.connected.length) return;
-    const seats = this.players.map((p) => (p?.conn ? p : null));
+    const seats = this.players.map((p) => (p?.conn ? p : null)), auto = this.startAt > 0, again = seats.filter((p) => p && this.last.includes(p.token)).length;
+    this.startAt = 0; this.rounds++; this.last = seats.filter(Boolean).map((p) => p.token);
     const free = ROSTER.map((r) => r.id).filter((c) => !seats.some((p) => p?.char === c));
     const cast = seats.map((p) => p?.char ?? free.shift());
     const seed = Math.floor(this.random() * 2 ** 32);
     const host = new MatchHost(cast.map((rosterId, i) => (seats[i] ? { rosterId } : { rosterId, ai: aiOf.get(rosterId) })), seed, { difficulty: this.difficulty });
-    this.match = { host, sim: host.sim, seats, cast, names: seats.map((p) => p?.name ?? null), seed, t0: this.now, done: 0, over: 0, events: [], lastSeen: this.now, external: Array(SEATS).fill(null), record: { stalls: 0, worst: 0, kos: 0, firstKo: null, gravity: [], moments: {}, away: 0, late: 0, leads: 0, lead: 0, thin: 0 } };
-    seats.forEach((p) => { if (p) { p.heard = this.now + 1500; p.newest = 0; p.late = 0; p.last = NULL_COMMAND; p.ring.fill(null); p.bot = false; p.report = null; } });
+    this.match = { host, sim: host.sim, seats, cast, names: seats.map((p) => p?.name ?? null), seed, t0: this.now, done: 0, over: 0, events: [], lastSeen: this.now, external: Array(SEATS).fill(null), record: { stalls: 0, worst: 0, kos: 0, firstKo: null, gravity: [], moments: {}, away: 0, late: 0, leads: 0, lead: 0, thin: 0, again, auto, readyEarly: 0, leftPlaying: 0, leftWatching: 0 } };
+    seats.forEach((p) => { if (p) { p.heard = this.now + 1500; p.newest = 0; p.late = 0; p.last = NULL_COMMAND; p.ring.fill(null); p.bot = false; p.report = null; p.ready = false; } });
     this._announce();
     seats.forEach((p, i) => { if (p) this._sendStart(p, i); });
   }
@@ -185,7 +209,7 @@ export class Room {
   update(now) {
     this.now = now;
     const m = this.match;
-    if (!m) return;
+    if (!m) { if (this.startAt && now >= this.startAt) this.start(); return; }
     if (m.seats.some((p) => p?.conn)) m.lastSeen = now;
     if (now - m.lastSeen > EMPTY_AFTER) { this._finish('empty'); return; }
     let due = Math.floor((now - m.t0) / TICK_MS) - m.done;
@@ -221,8 +245,9 @@ export class Room {
   _summary(why) {
     const m = this.match, r = m.record, s = m.sim, people = m.seats.filter(Boolean), won = s.winner ? s.winner.id : -1;
     return {
-      event: 'match', end: why ?? (s.suddenDeath ? 'sudden' : s.timeLeft <= 0 ? 'time' : 'ko'), people: people.length, level: this.difficulty, seconds: Math.round(CLOCK - s.timeLeft + s.suddenT), winner: won < 0 ? null : m.seats[won] ? 'person' : 'bot',
+      event: 'match', build: this.build, round: this.rounds, samePeople: r.again, startedByAll: r.auto, end: why ?? (s.suddenDeath ? 'sudden' : s.timeLeft <= 0 ? 'time' : 'ko'), people: people.length, level: this.difficulty, seconds: Math.round(CLOCK - s.timeLeft + s.suddenT), winner: won < 0 ? null : m.seats[won] ? 'person' : 'bot',
       kos: r.kos, firstKo: r.firstKo, gravity: r.gravity, strips: s.roof.n, moments: r.moments, stalls: r.stalls, worstStall: r.worst, lateCommands: r.late, awayTimes: r.away,
+      readyEarly: r.readyEarly, leftPlaying: r.leftPlaying, leftWatching: r.leftWatching, stayed: people.filter((p) => p.conn).length,
       lead: r.leads ? Math.round(r.lead / r.leads * 10) / 10 : null, thinLead: r.leads ? Math.round(1000 * r.thin / r.leads) / 1000 : null, clients: people.map((p) => p.report).filter(Boolean),
     };
   }
@@ -232,6 +257,6 @@ export class Room {
     this.match.host.dispose();
     this.match = null;
     this.players.forEach((p, i) => { if (p && !p.conn) this.players[i] = null; });
-    this._announce();
+    this._again(); this._announce();
   }
 }

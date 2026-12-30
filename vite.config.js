@@ -1,7 +1,9 @@
 import { defineConfig } from 'vite';
+import { buildInfo } from './scripts/build-info.mjs';
 
 export default defineConfig({
   base: './', // works from any sub-folder (portals, Cloudflare Pages, itch)
+  define: { __BUILD__: JSON.stringify(buildInfo()) },
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 6000,

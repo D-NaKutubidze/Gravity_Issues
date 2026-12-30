@@ -12,6 +12,8 @@ export class CombatSystem {
   constructor(sim) {
     this.sim = sim;
     this.found = [];
+    /** Set by a client that is ahead of the server: is this hit too uncertain to show before the server has confirmed it? */
+    this.doubt = null;
     this.shapes = {
       light: new RAPIER.Ball(CONFIG.combat.light.radius),
       finisher: new RAPIER.Ball(CONFIG.combat.finisher.radius),
@@ -132,6 +134,13 @@ export class CombatSystem {
     }
   }
 
+  /** Tick at which the swing (or dash) in progress began. With the attacker and the target it names one hit, on the server as on every screen. */
+  swingOf(c) {
+    const a = c.attack, ticks = (s) => Math.round(s / CONFIG.physics.dt);
+    if (!a) return this.sim.tick - ticks(CONFIG.dash.duration - c.dashT);
+    return this.sim.tick - (a.phase === 'windup' ? ticks(a.spec.windup - a.t) : Math.ceil(a.spec.windup / CONFIG.physics.dt - 1e-3) + ticks(a.spec.active - a.t));
+  }
+
   /** Real overlap test with the glove volume, moving outwards over the active window. */
   _sweep(c, a) {
     const s = a.spec;
@@ -146,7 +155,7 @@ export class CombatSystem {
     found.length = 0;
     this.sim.world.intersectionsWithShape(at, NO_ROT, shape, (col) => {
       const ent = this.sim.colliderMap.get(col.handle);
-      if (ent && ent !== c && !a.hits.has(ent)) found.push(ent);
+      if (ent && ent !== c && !a.hits.has(ent) && !(this.doubt && !ent.isProp && this.doubt(c, ent, at, s.radius))) found.push(ent);
       return true;
     }, undefined, HIT_GROUPS, undefined, c.body);
 
@@ -164,7 +173,7 @@ export class CombatSystem {
       this.applyHit(c, ent, {
         kind: a.name, dx: nx, dz: nz, speed: s.speed * CONFIG.combat.punchStrength, lift: s.lift,
         damage: s.damage, stagger: s.stagger, blockCost: s.blockCost,
-        momentum: Math.max(0, c.vel.x * nx + c.vel.z * nz),
+        momentum: Math.max(0, c.vel.x * nx + c.vel.z * nz), swing: this.swingOf(c),
         at: { x: at.x + fx * 0.25, y: at.y + 0.1, z: at.z + fz * 0.25 },
       });
     }
@@ -260,7 +269,7 @@ export class CombatSystem {
       }
     }
     this.sim.emit('hit', {
-      kind: h.kind, id: tgt.id, by: src ? src.id : null, blocked, perfect, power: speed, balance: tgt.balance,
+      kind: h.kind, id: tgt.id, by: src ? src.id : null, swing: h.swing ?? null, blocked, perfect, power: speed, balance: tgt.balance,
       dx: h.dx, dz: h.dz, x: h.at?.x ?? tgt.pos.x, y: h.at?.y ?? tgt.pos.y, z: h.at?.z ?? tgt.pos.z,
     });
     return true;
@@ -386,11 +395,11 @@ export class CombatSystem {
       if (o === c || !o.active || o.fallEmitted || c.dashHits.has(o) || o.heldBy) continue;
       const dx = o.pos.x - c.pos.x, dz = o.pos.z - c.pos.z;
       if (Math.hypot(dx, dz) > c.radiusSum + 0.16 || Math.abs(o.pos.y - c.pos.y) > 1.2) continue;
-      if (dx * c.dashDir.x + dz * c.dashDir.z <= 0) continue;
+      if (dx * c.dashDir.x + dz * c.dashDir.z <= 0 || this.doubt?.(c, o, c.pos, CONFIG.character.radius + 0.16)) continue;
       c.dashHits.add(o);
       this.applyHit(c, o, {
         kind: 'dash', dx: c.dashDir.x, dz: c.dashDir.z, speed: D.shoveSpeed, lift: 1.2, damage: D.shoveDamage,
-        stagger: 0.2, blockCost: 14, at: { x: (c.pos.x + o.pos.x) / 2, y: o.pos.y, z: (c.pos.z + o.pos.z) / 2 },
+        stagger: 0.2, blockCost: 14, swing: this.swingOf(c), at: { x: (c.pos.x + o.pos.x) / 2, y: o.pos.y, z: (c.pos.z + o.pos.z) / 2 },
       });
     }
   }
