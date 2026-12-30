@@ -1,9 +1,11 @@
 # QA report
 
 Environment: Node 22 and headless Chromium with **software** WebGL (no GPU), Linux. The game server ran locally in
-`workerd`, the runtime Cloudflare uses. The game is deployed, and page, room creation and an offline match were checked there, but **no online
-match has been played over the real internet yet**: the logs of the first days show no connection to a room. Once there is one, the server
-writes a technical summary of it, see `_summary` in `server/Room.js`.
+`workerd`, the runtime Cloudflare uses. The game is deployed.
+Page, room creation and offline matches were checked there. The log of the real server has two online matches that were played to the
+end on 30 December 2026: four seats, 50 s (automated clients of an outside tester), and two seats, 52 s, both without stalls. Friends in
+different places have not been measured yet, see `_summary` in
+`server/Room.js`.
 
 ## Tested
 
@@ -24,20 +26,26 @@ writes a technical summary of it, see `_summary` in `server/Room.js`.
 | The same with real keys and the real screen: prompts, banners, falling slabs, recap, a whole roof for the rematch | `e2e drama` | 19 of 19 |
 | Falling, credit, respawn, protection, win conditions, tie-breaks, sudden death | `npm test` | Pass |
 | Determinism | `npm test` | Pass |
-| Menus, settings, persistence, character select, pause, focus loss, resize, results, rematch, billboard | `e2e flow` | 34 of 34 |
+| Menus, settings, persistence, character select, pause, focus loss, resize, results, rematch, billboard | `e2e flow` | 35 of 35 |
 | Hint logic: right moment, one at a time, silent once learned, not nagging | `npm test` | Pass |
-| HUD: controls in the first match only, hints, hiding bars, looking up controls while paused; one message at a time; six screens in 17 window sizes with all text at least 11 px, names of 12 letters, 12 lives; arrow and key at the edge | `e2e hud` | 25 of 25 |
+| HUD: controls in the first match only, hints, hiding bars, looking up controls while paused; one message at a time; seven screens in 17 window sizes with all text at least 11 px, names of 12 letters, 12 lives; arrow and key at the edge | `e2e hud` | 26 of 26 |
 | Hints at the edge: somebody who does what they say 217 ms later, and nothing else, is saved (288 falls, 172 of them with a hint); skills learned by success; progress from version 1.1 corrected once | `npm test` | Pass |
 | Portal build: no other games or sites in the files, own site unchanged | `npm test` | Pass |
 | Order of gravity events: every kind equally likely as second and third (6000 seeds); roof and gravity warnings at least 2.5 s apart (12 matches) | `npm test` | Pass |
 | Four silhouettes, one physical body | `npm test` | Pass |
 | Big moments: slow motion only on the final knockout and once, zooms that return, last two in frame, four dances | `npm test` | Pass |
 | The same through the real frame loop: every character wins once | `e2e cinema` | 10 of 10 |
-| Real keyboard and mouse events for every action, F3 panel | `e2e input` | 25 of 25 |
+| Real keyboard and mouse events for every action, F3 panel | `e2e input` | 27 of 27, ten runs in a row, three at a time |
 | Network formats, snapshot accuracy, malformed messages | `npm test` | Pass |
 | Whole online matches over a simulated connection (30, 80 and 160 ms ping with jitter): same ending for everybody, no late input, no lost or invented knockouts | `npm test` | Pass |
 | Lobby rules, seats, host change, flooding, lost player, reconnect, background tab, frozen server, abandoned room | `npm test` | Pass |
-| Two browsers and the server: create, invite, pick, start, play, menu, drop and return, leave | `e2e online` | 24 of 24 |
+| Two browsers and the server: create, invite, pick, ready, start, play, menu, drop and return, leave | `e2e online` | 25 of 25 |
+| Out early, READY while the others fight, next match without pressing anything else | `e2e onlineAgain` | 4 of 4 |
+| Rematch rules with three people: not while fighting, changing your mind, one who hesitates, one who leaves, a newcomer | `npm test` | Pass |
+| Every own punch once on screen, none missing, false ones counted; slow uneven clients (13 FPS) lose no input | `npm test` | Pass |
+| Light mode: 1 to 10 FPS, single hiccups, background tabs, recovery without flickering | `npm test` | Pass |
+| The real frame loop with an invented clock: 30 s are 30 s of match from 144 to 8 FPS, light mode at 3 FPS | `e2e perf` | 9 of 9 |
+| Version: same number in package, lock file, build and changelog | `npm test` | Pass |
 | Whole online match to the results, back to the room, second match | `e2e onlineEnd` | 6 of 6, in five runs |
 | Four simultaneous clients on one server: 30 messages a second each, no late input after the start | Scripted run | Pass |
 | Server killed in the middle of a match: clients are back in the lobby about 2 s later, with a notice | Scripted run | Pass |
@@ -69,6 +77,15 @@ Hints at the edge. Version 1.2 assumed that the player would steer home by thems
 direction. It also changed from E to SHIFT after a single frame at 1.6 m. Now at 1.6 m E alone saves, at 2.4 m "STEER BACK" comes first and then E, at 3 m
 a dash with its direction. In 10 bot matches on Normal, seen by all four, 68 of 76 "grab the edge" hints (89 %) could be obeyed in time without changing
 direction; the others got hit or met a change of gravity.
+
+Slow computers. Chromium without a graphics card, 1600 x 900, quality "high": before, 2.6 FPS and the match at 21 % of its speed for as long as it was
+measured (30 s), because frames longer than a quarter of a second were ignored. Now light mode after about a second, 12.3 FPS, match speed 99 %.
+To measure another computer: play three matches, press F3, "copy measurements".
+
+Own punches online at 160 ms ping with 0 to 30 ms jitter, 12 matches with two players (seeds 3 to 14): of 428 shown, 106 (25 %) were not real, about
+half of them the same swing shown twice. Now 57 of 410 (14 %), none twice. The rest cannot be known in time: mostly somebody else hit first. The price:
+12 % of the real ones appear about a quarter of a second late (before 5 %). Knockouts and endings were always right. A real match with clients
+at 13 FPS lost much of their input (592 commands late); in the same conditions, simulated, 7.6 % of the ticks were without input, now 0.4 %.
 
 Final knockout, 90 bot matches: the point of no return was spotted in 68, never by mistake; the other 22 ended on the clock and
 have no slow motion. On average it comes about a second before the knockout counts. With two left the fighters are about

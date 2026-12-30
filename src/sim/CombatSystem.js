@@ -155,7 +155,7 @@ export class CombatSystem {
     found.length = 0;
     this.sim.world.intersectionsWithShape(at, NO_ROT, shape, (col) => {
       const ent = this.sim.colliderMap.get(col.handle);
-      if (ent && ent !== c && !a.hits.has(ent) && !(this.doubt && !ent.isProp && this.doubt(c, ent, at, s.radius))) found.push(ent);
+      if (ent && ent !== c && !a.hits.has(ent) && !(this.doubt && !ent.isProp && this.doubt(c, ent, at, s.radius, a.name))) found.push(ent);
       return true;
     }, undefined, HIT_GROUPS, undefined, c.body);
 
@@ -395,7 +395,7 @@ export class CombatSystem {
       if (o === c || !o.active || o.fallEmitted || c.dashHits.has(o) || o.heldBy) continue;
       const dx = o.pos.x - c.pos.x, dz = o.pos.z - c.pos.z;
       if (Math.hypot(dx, dz) > c.radiusSum + 0.16 || Math.abs(o.pos.y - c.pos.y) > 1.2) continue;
-      if (dx * c.dashDir.x + dz * c.dashDir.z <= 0 || this.doubt?.(c, o, c.pos, CONFIG.character.radius + 0.16)) continue;
+      if (dx * c.dashDir.x + dz * c.dashDir.z <= 0 || this.doubt?.(c, o, c.pos, CONFIG.character.radius + 0.16, 'dash')) continue;
       c.dashHits.add(o);
       this.applyHit(c, o, {
         kind: 'dash', dx: c.dashDir.x, dz: c.dashDir.z, speed: D.shoveSpeed, lift: 1.2, damage: D.shoveDamage,

@@ -55,7 +55,7 @@ export class Predictor {
     this.predicted = []; this.fresh = [];
     this.swings = [];                        // own hits already on screen: { id, swing, tick, sure }
     this.known = this.sim.characters.map(() => ({ x: 0, y: 0, z: 0 })); // where the server last saw everybody
-    this.sim.combat.doubt = (c, o, at, r) => this._doubt(c, o, at, r);
+    this.sim.combat.doubt = (c, o, at, r, kind) => this._doubt(c, o, at, r, kind);
     this.frames = []; this.pause = 0;        // lengths of our own pictures, in ticks
     this.shown = []; this.slack = 0.35;
     this.alpha = 0; this.lastNow = null; this.stalled = false; this.steps = 0;
@@ -184,11 +184,11 @@ export class Predictor {
   /**
    * One of our punches would connect, if everybody else kept doing what they did
    * when the server last heard of them. Would it also connect if they had stopped?
-   * If not, the picture waits for the server: a late hit is better than one that
-   * never happened.
+   * If not, the picture waits for the server: a late heavy punch is better than
+   * one that never happened. Light ones are shown at once, they weigh little.
    */
-  _doubt(c, o, at, r) {
-    if (c.id !== this.me) return false;
+  _doubt(c, o, at, r, kind) {
+    if (c.id !== this.me || kind === 'light') return false;
     const k = this.known[o.id], C = CONFIG.character, half = C.height / 2 - C.radius;
     return Math.hypot(k.x - at.x, Math.max(0, Math.abs(k.y - at.y) - half), k.z - at.z) > C.radius + r + this.slack;
   }

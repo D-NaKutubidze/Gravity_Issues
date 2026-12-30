@@ -35,9 +35,13 @@
 - [x] Prediction, reconciliation and smoothing, so your own character reacts at once
 - [x] Bot takes over for a lost player; reconnecting returns the seat, also in the middle of a match
 - [x] Results, back to the room, rematch
+- [x] READY for another one: possible as soon as you are out, with the time left on the clock and how many have said yes. When everybody has, the
+  next match starts by itself after three seconds; the host can still start earlier
+- [x] Every punch has a name (attacker, target, tick at which the swing began), so none is shown twice. Uncertain heavy ones wait for the server
+- [x] Clients that draw slowly run further ahead, so that their input arrives in time
 - [x] Name tags, ping display, notices for connection problems
-- [x] After every online match the server logs one technical summary (length, events, knockouts, stalls, late inputs, ping and frame rate of each
-  player). No names, room codes or addresses
+- [x] After every online match the server logs one technical summary (version, length, events, knockouts, stalls, late inputs; ping, frame rate, light
+  mode, false and late hits of each player; how many stayed, were ready early, played the previous match too). No names, room codes or addresses
 - [x] Limits: input validation, message flood protection, origin check, ten new rooms a minute per address
 
 **Physical comedy**
@@ -61,6 +65,9 @@
 - [x] Water tower, string lights and pennants, fans
 - [x] A billboard with turning slats and five customers: SquadPlayz, Gravity Insurance, Lampra.io, Kavkaz Rally and Wobble Juice (`src/render/Billboard.js`); darker behind the menu
 - [x] Portal edition (`npm run build:portal`): invented advertisers only, no other games or sites, "WITH FRIENDS" only if a server is given
+- [x] Light mode: a computer that cannot keep up gets fewer pixels first, then fewer effects, and full detail again when it recovers. Time in a background
+  tab does not count. The chosen setting stays; matches run at full speed down to 7.5 pictures a second
+- [x] Version and commit in the menu, in F3, in the console next to every error, in the server's health check and log
 - [x] Visual order: toys first, roof second, city last. All strengths in one place, `src/render/look.js`
 - [x] Physics props: cones, crates, barrels
 - [x] Shared arena camera with fixed heading, framing, restrained shake (can be disabled)

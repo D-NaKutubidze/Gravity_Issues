@@ -6,6 +6,7 @@ Up to four friends online, or you against three bots. 90 seconds, and gravity th
 ![Main menu](docs/menu.webp)
 ![Gameplay](docs/gameplay.webp)
 ![The drop](docs/drop.webp)
+![The way back](docs/hints.webp)
 ![Hanging on](docs/hang.webp)
 ![Results](docs/results.webp)
 ![Online room](docs/lobby.webp)
@@ -60,7 +61,7 @@ the Worker variable `ALLOWED_ORIGINS`.
 ## Tests
 
 ```bash
-npm test                          # 20 gameplay, 23 drama, 12 online, 9 hint, 7 camera and 2 build tests, headless, about 45 s
+npm test                          # 81 tests of rules, physics, online play, hints, camera, light mode and builds, headless, about 45 s
 npm run sim:matches -- 40 hard    # bot-only soak test with balance statistics
 ```
 
@@ -68,7 +69,7 @@ Browser tests (`tests/e2e.mjs`) need Playwright with Chromium (`npm i -D playwri
 and a running dev server. The `online` suites also need `npm run server`:
 
 ```bash
-node tests/e2e.mjs http://localhost:5173/ flow hud cinema drama input soak audio perf online onlineEnd
+node tests/e2e.mjs http://localhost:5173/ flow hud cinema drama input soak audio perf online onlineEnd onlineAgain
 ```
 
 `/tests/lineup.html` and `/tests/arena.html?t=640&seed=3&g=side` are visual harnesses on the dev server.
