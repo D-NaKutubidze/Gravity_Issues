@@ -18,7 +18,7 @@ writes a technical summary of it, see `_summary` in `server/Room.js`.
 | The edge: reaching in time and too late, one hand, prying, kicking, pulling up on every side, shaky helpers, dragging the helper down | `npm test` | Pass |
 | Gravity flip: height, loose things, landing, bringing back the fallen | `npm test` | Pass |
 | Crumbling roof: four strips with warnings, what stands on them, the new edges, bots leaving in time | `npm test` | Pass |
-| Bumpers: hits, sprints, jumping over, giving out at the first warning; black hole: route, pull, running, digging in, eating props | `npm test` | Pass |
+| Bumpers: hits, sprints, jumping over, a visible sign 1.4 s before giving out, giving out 0.2 s before the first warning; black hole: route, pull, running, digging in, eating props | `npm test` | Pass |
 | Technical summary of an online match: numbers only, nonsense from clients dropped | `npm test` | Pass |
 | Moments: each of the six, chains, grudges settled once, forgiveness | `npm test` | Pass |
 | The same with real keys and the real screen: prompts, banners, falling slabs, recap, a whole roof for the rematch | `e2e drama` | 19 of 19 |
@@ -26,8 +26,9 @@ writes a technical summary of it, see `_summary` in `server/Room.js`.
 | Determinism | `npm test` | Pass |
 | Menus, settings, persistence, character select, pause, focus loss, resize, results, rematch, billboard | `e2e flow` | 34 of 34 |
 | Hint logic: right moment, one at a time, silent once learned, not nagging | `npm test` | Pass |
-| HUD: controls in the first match only, hints, hiding bars, looking up controls while paused; score line in 14 window sizes; one message at a time | `e2e hud` | 17 of 17 |
-| "Grab the edge" shows only when a person who then presses the key gets hold of it (72 falls), skills learned by success | `npm test` | Pass |
+| HUD: controls in the first match only, hints, hiding bars, looking up controls while paused; one message at a time; six screens in 17 window sizes with all text at least 11 px, names of 12 letters, 12 lives; arrow and key at the edge | `e2e hud` | 25 of 25 |
+| Hints at the edge: somebody who does what they say 217 ms later, and nothing else, is saved (288 falls, 172 of them with a hint); skills learned by success; progress from version 1.1 corrected once | `npm test` | Pass |
+| Portal build: no other games or sites in the files, own site unchanged | `npm test` | Pass |
 | Order of gravity events: every kind equally likely as second and third (6000 seeds); roof and gravity warnings at least 2.5 s apart (12 matches) | `npm test` | Pass |
 | Four silhouettes, one physical body | `npm test` | Pass |
 | Big moments: slow motion only on the final knockout and once, zooms that return, last two in frame, four dances | `npm test` | Pass |
@@ -59,12 +60,15 @@ matches reach the event complete; lives lost before it fell from 1.2 to 0.3 / 0.
 and dropped: the first knockout then took 20 s. The black hole shows up in two of three matches; about one life is lost while it is there.
 
 Messages, 40 bot matches per difficulty: a roof and a gravity warning used to come within 2.5 s of each other in 28 (Normal) and 29 (Hard) of them, now in none.
-The bumper leaves 0.8 s before the first warning instead of together with it, which costs a little safety: matches without a knockout before the
-first event went from 63 to 58 % (Normal) and from 80 to 68 % (Hard). "NO MORE BUMPERS!" takes 38 % of the screen width instead of 63 %. Three or
+The bumper first left 0.8 s before the first warning, without a sign. That was too early: over seeds 1000 to 1039 somebody was knocked out within ten
+seconds in 23 of 40 matches on Normal. Now it leaks visibly for 1.4 s, still bouncing, and gives out 0.2 s before the warning: 17 / 17 / 20 of 40 (Easy /
+Normal / Hard, before 19 / 23 / 25), median first knockout on Normal 14.7 s instead of 9.1 s. The announcement takes 38 % of the screen width instead of 63 %. Three or
 more texts at once: 5 % of a match instead of 11 %; four at once no longer happened in 8 matches.
 
-"Grab the edge", 56 bot-driven matches on Normal: of 185 hints 46 % were physically possible when shown and 28 % after a human reaction; now 152 hints
-and 86 % for both. The rest are people who steer away, get hit, or meet a change of gravity after the hint.
+Hints at the edge. Version 1.2 assumed that the player would steer home by themselves: at 3 m "E" alone never worked, at 2.4 m only together with a
+direction. It also changed from E to SHIFT after a single frame at 1.6 m. Now at 1.6 m E alone saves, at 2.4 m "STEER BACK" comes first and then E, at 3 m
+a dash with its direction. In 10 bot matches on Normal, seen by all four, 68 of 76 "grab the edge" hints (89 %) could be obeyed in time without changing
+direction; the others got hit or met a change of gravity.
 
 Final knockout, 90 bot matches: the point of no return was spotted in 68, never by mistake; the other 22 ended on the clock and
 have no slow motion. On average it comes about a second before the knockout counts. With two left the fighters are about

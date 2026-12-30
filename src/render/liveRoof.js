@@ -10,10 +10,12 @@ export const ROOF = {
   x0: 0, x1: 0, z0: 0, z1: 0, n: 0, phase: 'whole', t: 0,
   /** The inflatable ring is up. */
   bumper: false,
+  /** 0..1: it is running out of air. */
+  leak: 0,
   /** Things limbs bump into. */
   boxes: [],
   reset() {
-    Object.assign(this, { x0: -ARENA.halfX, x1: ARENA.halfX, z0: -ARENA.halfZ, z1: ARENA.halfZ, n: 0, phase: 'whole', t: 0, strip: null, bumper: false });
+    Object.assign(this, { x0: -ARENA.halfX, x1: ARENA.halfX, z0: -ARENA.halfZ, z1: ARENA.halfZ, n: 0, phase: 'whole', t: 0, strip: null, bumper: false, leak: 0 });
     this.boxes = [...ARENA.solids.map((s) => ({ ...s, on: true })), ...ARENA.barriers.map((b) => boxOf(b))];
   },
   follow(roof) {

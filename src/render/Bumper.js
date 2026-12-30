@@ -5,7 +5,7 @@ import { PALETTE as P } from './palette.js';
 
 const N = 168, M = 10, FLY = 1.5, STEP = 1 / 90; // pieces along and around, seconds until all the air is out
 
-/** The inflatable ring around the roof: wobbles where somebody hits it, and flops over the edge once the air is out. */
+/** The inflatable ring around the roof: wobbles where somebody hits it, blinks and sags while it leaks, and flops over the edge once the air is out. */
 export class Bumper {
   constructor(material) {
     this.group = new THREE.Group(); this.r = CONFIG.bumper.radius;
@@ -27,7 +27,7 @@ export class Bumper {
     this.mesh = new THREE.Mesh(g, material); this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.ink = new THREE.Mesh(this.inkGeo, new THREE.MeshBasicMaterial({ color: P.black, side: THREE.BackSide }));
     this.mesh.frustumCulled = this.ink.frustumCulled = false; this.group.add(this.mesh, this.ink); this.group.visible = false;
-    this.air = 0; this.airV = 0; this.gone = -1; this.on = false; this.t = 0;
+    this.air = 0; this.airV = 0; this.gone = -1; this.on = false; this.t = 0; this.leak = 0; this.leakT = 0;
   }
 
   reset() { this.on = false; this.air = this.airV = 0; this.gone = -1; this.group.visible = false; this.push.fill(0); this.vel.fill(0); this.group.position.set(0, 0, 0); this.group.rotation.set(0, 0, 0); this.group.scale.set(1, 1, 1); }
@@ -38,21 +38,27 @@ export class Bumper {
     for (let k = -9; k <= 9; k++) this.vel[(best + k + N) % N] += Math.exp(-k * k / 14) * Math.min(14, 3 + power * 1.3);
   }
 
-  /** @param on should it be up? */
-  update(dt, on) {
+  /** @param on should it be up?  @param leak 0..1, how much air has escaped already */
+  update(dt, on, leak = 0) {
+    this.leak = on ? leak : 0;
     if (on && !this.on) { this.reset(); this.on = true; this.group.visible = true; }
     if (!on && this.on) { this.on = false; this.gone = 0; this.spin = (Math.random() - 0.5) * 1.6; }
     if (!this.group.visible) return;
     // Stiff springs: with long steps, on a slow computer, they would tear the ring to shreds.
     const n = Math.min(12, Math.max(1, Math.ceil(dt / STEP))), h = Math.min(dt, 12 * STEP) / n;
     for (let i = 0; i < n && this.group.visible; i++) this._step(h);
-    if (this.group.visible) this._shape();
+    if (!this.group.visible) return;
+    const blink = this.leak > 0 ? 0.5 - 0.5 * Math.cos(this.leakT * 15.7) : 0; // two and a half times a second: urgent, and safe to look at
+    this.mesh.material.color.setRGB(1, 1 - blink * 0.42, 1 - blink * 0.95); this._shape();
   }
 
   _step(dt) {
     this.t += dt;
-    if (this.on) { this.airV += ((1 - this.air) * 130 - this.airV * 11) * dt; this.air += this.airV * dt; }
-    else { // out goes the air, over the edge goes the ring. Never up: it would pass right in front of the camera
+    this.leakT = this.leak > 0 ? this.leakT + dt : 0;
+    if (this.on) {
+      if (this.leak > 0) for (let i = 0; i < N; i++) this.vel[i] += Math.sin(i * 0.55 + this.t * 31) * 26 * dt * (0.5 + this.leak);
+      this.airV += ((1 - this.leak * 0.3 - this.air) * 130 - this.airV * 11) * dt; this.air += this.airV * dt;
+    } else { // out goes the air, over the edge goes the ring. Never up: it would pass right in front of the camera
       this.gone += dt; const k = this.gone / FLY; if (k >= 1) { this.reset(); return; }
       this.air = Math.max(0.12, (1 - Math.min(1, k * 2.2)) ** 0.7); const G = this.group, out = Math.min(1, k * 2.6), fall = Math.max(0, k - 0.3);
       G.scale.set(1 + out * 0.16, 1, 1 + out * 0.2); G.position.y = -fall * fall * 40 + Math.sin(this.t * 23) * 0.1 * (1 - k); G.rotation.y = this.spin * 0.05 * out;

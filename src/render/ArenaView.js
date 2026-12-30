@@ -219,7 +219,7 @@ export class ArenaView {
 
   update(dt) {
     this.poster.update(dt, this.calm);
-    this.crumble.update(dt); this.bumper.update(dt, ROOF.bumper);
+    this.crumble.update(dt); this.bumper.update(dt, ROOF.bumper, ROOF.leak);
     const t = SHARED.uTime.value;
     for (const f of this.fans) f.rotation.y += dt * 9;
     this.beacon.material.color.setScalar(0).setRGB(Math.sin(t * 3) > 0 ? 1 : 0.25, 0.05, 0.12);

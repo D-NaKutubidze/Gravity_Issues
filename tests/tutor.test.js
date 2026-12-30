@@ -62,13 +62,37 @@ function fall(d, y, v, vy, tutor, press = -1, secs = 1.6) {
   m.sim.dispose(); return { seen: [...new Set(seen)], shown, caught, at: best };
 }
 
-test('hints: "grab the edge" appears only when a person who then presses the key gets hold of it', () => {
-  let offered = 0, worked = 0, silent = 0, missed = 0;
-  for (const d of [0.4, 1.2, 2, 3, 4, 6]) for (const y of [2.6, 1.6, 0.6]) for (const v of [-3, 0, 4, 8]) for (const vy of [2, -4]) {
-    const r = fall(d, y, v, vy, only('reach'), 'react'); if (r.shown >= 0) { offered++; if (r.caught) worked++; } else { silent++; for (const p of [14, 22, 30, 38, 46]) if (fall(d, y, v, vy, null, p).caught) { missed++; break; } }
+/** Somebody who has never played: does what the hint says, 13 ticks (217 ms) after it appears, and nothing else. Returns what was shown and whether it saved them. */
+function obey(d, y, v, vy, { tutor = new Tutor(), help = true, only: keys = null } = {}) {
+  const m = scene([[0, 0]]), c = m.human, seen = []; c.spawn(9 + d, y, 0, 1.57); c.push(v, vy, 0); tutor.moved = 9; let home = false, todo = [], last = null, ok = false;
+  for (let i = 0; i < 150 && c.active && !ok; i++) {
+    let b = 0; todo = todo.filter((x) => { if (x.at > i) return true; home ||= x.h === 'steer' || x.h === 'save'; b |= { save: BTN.DASH, reach: BTN.GRAB, flap: BTN.JUMP }[x.h] ?? 0; return false; });
+    m.sim.step([{ ...N, mx: home ? -1 : 0, buttons: b }, N, N, N]); for (const e of m.sim.events) tutor.event(e, m); m.sim.events.length = 0; ok = c.hanging || (c.grounded && c.pos.y > 0.5);
+    const h = tutor.step(DT, m); if (h !== last) { last = h; if (h) { seen.push(h); if (help && (!keys || keys.includes(h))) todo.push({ h, at: i + 13 }); } }
   }
-  assert.ok(offered > 25 && worked / offered > 0.93, `${worked} of ${offered} offers worked`); assert.ok(silent > 40); assert.ok(missed < silent * 0.35, `${missed} of ${silent} silent falls could have been saved`);
-  assert.equal(fall(5, 1, 6, 0, only('reach', 'flap')).seen.length, 0, 'far out and leaving: no false hope'); assert.equal(fall(9, 0.4, 7, -2, only('reach', 'save', 'flap')).seen.length, 0, 'not even a dash gets back from there');
+  m.sim.dispose(); return { ok, seen };
+}
+
+test('hints at the edge: whoever does what they say, and only that, is saved', () => {
+  let offered = 0, saved = 0; const lost = [];
+  for (const d of [0.4, 0.8, 1.2, 1.6, 2, 2.4, 3, 3.6, 4.5]) for (const y of [2.6, 1.6, 1, 0.6]) for (const v of [-3, 0, 4, 8]) for (const vy of [2, -4]) { if (obey(d, y, v, vy, { help: false }).ok) continue; const r = obey(d, y, v, vy); if (!r.seen.length) continue; offered++; if (r.ok) saved++; else lost.push([d, y, v, vy, r.seen]); }
+  assert.ok(offered > 120, `${offered} falls with a hint`); assert.ok(saved / offered > 0.97, `${saved} of ${offered}; lost: ${JSON.stringify(lost.slice(0, 4))}`);
+});
+
+test('hints at the edge: E alone only where E alone is enough, otherwise the way back first', () => {
+  const near = obey(1.6, 1, 0, 0, { only: ['reach'] }); assert.deepEqual(near, { ok: true, seen: ['reach'] }, 'and it stays on screen until the key is pressed');
+  const pupil = new Tutor(), mid = obey(2.4, 1, 0, 0, { tutor: pupil }); assert.equal(pupil.count.steer, 1); assert.equal(pupil.count.reach, 1); assert.deepEqual(mid, { ok: true, seen: ['steer', 'reach'] });
+  const far = obey(3, 1, 0, 0); assert.equal(far.ok, true); assert.ok(HINTS[far.seen[0]].way, 'three metres out: a direction comes first'); assert.ok(!obey(3, 1, 0, 0, { help: false }).seen.includes('reach'), 'no false promise');
+  for (const k of ['steer', 'save']) assert.match(HINTS[k].text, /\{way\}/); assert.match(HINTS.steer.text, /STEER BACK/); assert.equal(obey(9, 0.4, 7, -2).seen.length, 0, 'nothing helps out there, so nothing is said');
+});
+
+test('progress: failed grabs from before 1.2 are forgotten once, everything else stays', async () => {
+  const box = new Map(); globalThis.localStorage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, String(v)) }; const { Settings } = await import('../src/core/Settings.js'), K = 'gravity-issues-v1';
+  const old = { master: 0.35, sfx: 0.6, muted: true, shake: false, quality: 'medium', difficulty: 'hard', character: 'zip', name: 'Nino', hints: true, matches: 7, learned: 'reach:2,move:1,punch:3' }; box.set(K, JSON.stringify(old));
+  const s = new Settings(); assert.equal(s.learned, 'move:1,punch:3'); for (const k in old) if (k !== 'learned') assert.equal(s[k], old[k], k);
+  const t = new Tutor(s.learned); assert.ok(!t.knows('reach') && t.knows('move')); for (let i = 0; i < 2; i++) { t.begin(); assert.ok(obey(1.6, 1, 0, 0, { tutor: t }).ok); } assert.ok(t.knows('reach')); s.set('learned', t.serialize());
+  const again = new Settings(); assert.ok(new Tutor(again.learned).knows('reach'), 'learned properly, so it is kept'); assert.equal(again.character, 'zip');
+  box.clear(); assert.equal(new Settings().learned, ''); box.set(K, '{broken'); assert.equal(new Settings().master, 0.8); delete globalThis.localStorage;
 });
 
 test('hints: learned by holding on, not by trying', () => {

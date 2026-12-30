@@ -74,6 +74,7 @@ export class UI {
         <div class="you"><div class="stam"><i></i><span>STAMINA</span></div><div class="dash"><i></i><span>DASH</span></div></div>
         <p class="keys"><span><kbd>WASD</kbd>move</span><span><kbd>SPACE</kbd>jump</span><span><kbd>LMB</kbd>/<kbd>J</kbd>punch</span><span><kbd>RMB</kbd>/<kbd>K</kbd>heavy</span><span><kbd>E</kbd>grab, throw</span><span><kbd>SHIFT</kbd>dash</span><span><kbd>Q</kbd>block</span></p>
         <p class="hint" role="status"><kbd></kbd><span></span></p>
+        <svg class="way" viewBox="-50 -50 100 100" aria-hidden="true" hidden><path d="M0-44 40 0H17V42H-17V0H-40Z"/></svg>
         <div class="spec" hidden><p></p>${btn('rematch', 'RESTART', '')}${btn('menu', 'MENU', 'dark')}</div>
         <p class="ping" hidden></p>
         <div class="tint"></div>
@@ -96,7 +97,7 @@ export class UI {
     this.root.addEventListener('input', (e) => { if (e.target.id === 'code') e.target.value = cleanCode(e.target.value); });
     this.root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && $('#online').classList.contains('on')) this._join(e.target.id === 'nick' && !$('#code').value); });
     this.root.addEventListener('change', (e) => { if (e.target.type === 'range') game.audio.play('light'); });
-    this.el = { clock: $('.clock b'), clockBox: $('.clock'), grav: $('.grav'), feed: $('.feed'), shout: $('.shout'), moment: $('.moment'), stam: $('.stam'), dash: $('.dash'), hang: $('.hang'), keys: $('.keys'), hint: $('.hint'), you: $('.you'), intro: $('.intro'), tint: $('.tint'), spec: $('.spec'), modal: $('#modal'), link: $('.link'), ping: $('.ping'), tags: $('.tags') };
+    this.el = { clock: $('.clock b'), clockBox: $('.clock'), grav: $('.grav'), feed: $('.feed'), shout: $('.shout'), moment: $('.moment'), stam: $('.stam'), dash: $('.dash'), hang: $('.hang'), keys: $('.keys'), hint: $('.hint'), you: $('.you'), intro: $('.intro'), tint: $('.tint'), spec: $('.spec'), modal: $('#modal'), link: $('.link'), ping: $('.ping'), tags: $('.tags'), way: $('.way') };
     this.tutor = new Tutor(game.settings.learned); this.busyT = 0;
     this.shouts = new Shouts(); this.moments = new Shouts(); this.modalKind = null; this.proj = new Vector3(); this.tagEls = [];
     this._mute(); this.syncSelect();
@@ -222,7 +223,7 @@ export class UI {
   // ------------------------------------------------------------------ hud ---
   startHud(match) {
     const { sim, players, me } = match;
-    const card = (c) => `<div class="card${c.id === me ? ' me' : ''}" style="--c:${players[c.id].color}"><img alt="" src="${this.portraits[c.rosterId]}"><div><b><span>${esc(players[c.id].name)}</span>${c.id === me ? '<small>YOU</small>' : ''}</b><span class="lives">${'<i></i>'.repeat(CONFIG.match.lives)}</span><div class="bal"><i></i></div></div></div>`;
+    const card = (c) => `<div class="card${c.id === me ? ' me' : ''}" style="--c:${players[c.id].color}"><img alt="" src="${this.portraits[c.rosterId]}">${c.id === me ? '<small>YOU</small>' : ''}<div><b style="--fit:${Math.min(1, 7.9 / [...players[c.id].name].length).toFixed(2)}"><span>${esc(players[c.id].name)}</span></b><span class="lives">${'<i></i>'.repeat(CONFIG.match.lives)}</span><div class="bal"><i></i></div></div></div>`;
     $('.cards.a').innerHTML = sim.characters.slice(0, 2).map(card).join(''); $('.cards.b').innerHTML = sim.characters.slice(2).map(card).join('');
     this.cards = [...this.root.querySelectorAll('.card')].map((el) => ({ el, bal: $('.bal i', el), lives: [...el.querySelectorAll('.lives i')], v: -1, l: -1, dead: null }));
     this.el.feed.innerHTML = ''; this.el.shout.className = 'shout'; this.el.shout.textContent = ''; this.el.moment.className = 'moment'; this.shouts.clear(); this.moments.clear(); this.shown = this.told = null;
@@ -240,6 +241,9 @@ export class UI {
 
   /** Something more important is being said. One thing at a time: ordinary hints and small talk wait. */
   _busy(sim) { return !!this.moments.now || (this.shouts.now?.prio ?? 0) >= PRIO.WARNING || sim.gravity.phase === 'warn' || sim.roof.phase === 'warn'; }
+
+  /** From here back to the roof. */
+  _way(match) { const o = match.sim.ledge.over(match.human); return this.g.input.toward(-o.nx, -o.nz); }
 
   /** Names of the two punches on whatever the player uses. */
   _keys() { return this.g.input.mouseMode ? ['LMB', 'RMB'] : ['J', 'K']; }
@@ -264,9 +268,17 @@ export class UI {
     this._once('hint', hint, (h) => {
       E.hint.classList.toggle('on', !!h); if (!h) return;
       const k = HINTS[h].key, [k1, k2] = this._keys();
-      E.hint.firstElementChild.textContent = k === 'MOUSE1' ? k1 : k === 'MOUSE2' ? k2 : k; E.hint.lastElementChild.innerHTML = HINTS[h].text.replace('{1}', k1).replace('{2}', k2);
+      E.hint.firstElementChild.textContent = k === 'MOUSE1' ? k1 : k === 'MOUSE2' ? k2 : k; E.hint.lastElementChild.innerHTML = HINTS[h].text.replace('{1}', k1).replace('{2}', k2).replace('{way}', () => this._way(match).keys.map((x) => `<kbd>${x}</kbd>`).join(''));
+      const v = match.views[match.me].pos; this.proj.set(v.x, v.y, v.z).project(this.g.stage.camera);
+      E.hint.classList.toggle('up', !!HINTS[h].urgent && this.proj.y < -0.3 && Math.abs(this.proj.x) < 0.5); // never on top of the one it is about
       E.hint.classList.toggle('hot', !!HINTS[h].urgent); E.hint.style.animation = 'none'; void E.hint.offsetWidth; E.hint.style.animation = '';
     });
+    this._once('way', !!HINTS[hint]?.way, (v) => { E.way.toggleAttribute('hidden', !v); });
+    if (HINTS[hint]?.way) { // the arrow goes with the falling toy: that is where the eyes are
+      const w = this._way(match), v = match.views[match.me].pos; this.proj.set(v.x, v.y, v.z).project(this.g.stage.camera);
+      const at = (p, s) => Math.max(0.12, Math.min(0.88, p)) * s, l = Math.hypot(w.x, w.y) || 1, r = Math.min(innerWidth, innerHeight) * 0.17;
+      E.way.style.transform = `translate(${(at((this.proj.x + 1) / 2, innerWidth) + w.x / l * r).toFixed(1)}px, ${(at((1 - this.proj.y) / 2, innerHeight) - w.y / l * r).toFixed(1)}px) rotate(${Math.atan2(w.x, w.y).toFixed(3)}rad)`;
+    }
     this._once('keys', lesson && !hint && sim.gravity.phase !== 'warn', (v) => E.keys.classList.toggle('off', !v));
     sim.characters.forEach((c, i) => {
       const k = this.cards[i], v = c.active ? Math.round(c.balance) : 0;

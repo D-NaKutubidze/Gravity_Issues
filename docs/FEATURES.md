@@ -13,7 +13,7 @@
 - [x] Whoever stands above decides: pry one hand loose, kick, or pull up. Pulling restores balance for both. Shaky helpers, and everybody under
   heavy gravity, go over; the one below can drag the helper down and climb up instead; a push from behind ends it for both
 - [x] Balance meter that scales knockback and stagger, with regeneration
-- [x] Bumpers: an inflatable ring around the roof bounces everybody back until the first gravity warning (5 to 7 s). A jump clears it
+- [x] Bumpers: an inflatable ring around the roof bounces everybody back until just before the first gravity warning (5 to 7 s). It blinks, sags and hisses for 1.4 s before it gives out. A jump clears it
 - [x] Six gravity events (low, heavy, side, pulse, flip, black hole) with warnings, floor telegraphs, smooth return. Low gravity always opens after 8 to 10 s
   with a 3 s warning; the others follow every 12 to 18 s with 2.5 s
 - [x] Gravity flip: 1.4 s of warning, then everybody and everything loose floats up for about three seconds and has to come down on the roof
@@ -60,6 +60,7 @@
 - [x] Knocked-out characters fall all the way to the street, and the camera leans out after your own
 - [x] Water tower, string lights and pennants, fans
 - [x] A billboard with turning slats and five customers: SquadPlayz, Gravity Insurance, Lampra.io, Kavkaz Rally and Wobble Juice (`src/render/Billboard.js`); darker behind the menu
+- [x] Portal edition (`npm run build:portal`): invented advertisers only, no other games or sites, "WITH FRIENDS" only if a server is given
 - [x] Visual order: toys first, roof second, city last. All strengths in one place, `src/render/look.js`
 - [x] Physics props: cones, crates, barrels
 - [x] Shared arena camera with fixed heading, framing, restrained shake (can be disabled)
@@ -69,9 +70,9 @@
 - [x] One queue for all big words on the screen: small talk never covers something important
 - [x] Visual hit-stop (36 ms light, 60 to 85 ms heavy) that never pauses the physics
 - [x] Quiet HUD: list of controls in the first match only, then one contextual hint at a time that stops once learned; full stamina and dash bars hide
-- [x] Hints offer only what can still be done: the game looks ahead (fall, roof, reach, a person's reaction time) before it says "grab the edge", and a skill counts as learned when it worked
+- [x] Hints at the edge come in two steps: an arrow next to the falling toy, the key that leads back and "STEER BACK!" (or "+ SHIFT dash back!"), and "E grab the edge!" only once the arm alone is enough. The game looks ahead with the keys as they are held right now; a skill counts as learned when it worked
 - [x] One message at a time: roof and gravity never warn together, warnings go before stories, small talk and hints wait
-- [x] Score line sized by the window; from 850 px down the clock sits above the four cards, in tall narrow windows the cards stand two by two
+- [x] Everything a player has to read is at least 11 px high, from 640 x 360 up. Score line sized by the window, names of twelve letters fit; below 1180 px the lives stand next to the balance, tall narrow windows get two rows
 - [x] Menu, how to play, settings, character select, intro, countdown, HUD, pause, spectate, results, rematch
 - [x] 54 synthesised sounds; master and effects volume; music bus with `playMusic()`
 

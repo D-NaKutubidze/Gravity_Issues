@@ -34,6 +34,13 @@ export class InputManager {
     addEventListener('blur', () => this.clear());
   }
 
+  /** Which way is a direction on the ground, seen from the camera? x right, y up; and the keys that lead there. */
+  toward(dx, dz) {
+    this.camera.getWorldDirection(this.fwd);
+    const l = Math.hypot(this.fwd.x, this.fwd.z) || 1, fx = this.fwd.x / l, fz = this.fwd.z / l, n = Math.hypot(dx, dz) || 1, x = (dz * fx - dx * fz) / n, y = (dx * fx + dz * fz) / n;
+    return { x, y, keys: [y > 0.38 ? 'W' : y < -0.38 ? 'S' : '', x > 0.38 ? 'D' : x < -0.38 ? 'A' : ''].filter(Boolean) };
+  }
+
   clear() { this.keys.clear(); this.latched = 0; }
 
   /** @param pos the controlled character's position, used for mouse aiming */

@@ -177,3 +177,11 @@ test('looks: four different shapes on one and the same body', () => {
   const sims = ROSTER.map((x) => { const s = new Simulation({ seed: 4, roster: [x.id, 'bonk'] }), c = s.characters[0]; const v = [c.halfHeight, c.body.mass(), c.pos.y]; s.dispose(); return JSON.stringify(v); });
   assert.equal(new Set(sims).size, 1, 'the rules know nothing about it');
 });
+
+test('bumper: a sign first, then the ring goes, then the warning; the sign needs no extra network data', () => {
+  for (const seed of [1000, 1001, 1002, 1003]) {
+    const h = new MatchHost(ROSTER.map((r) => ({ rosterId: r.id, ai: r.ai })), seed), s = h.sim, at = {}; let last = 0;
+    for (let i = 0; i < 60 * 20 && !at.warn; i++) { h.step([]); const k = s.bumper.leak; if (k > 0) { at.sign ??= s.tick; assert.ok(s.bumper.up && k >= last, 'it still holds, and only gets worse'); last = k; if (s.tick === at.sign + 30) { const w = new Writer(8192); syncState(w, s); const u = new Simulation({ seed: 3, roster: ROSTER.map((r) => r.id) }); syncState(new Reader(w.done()), u); assert.ok(Math.abs(u.bumper.leak - k) < 1e-6); u.dispose(); } } for (const e of s.events) { if (e.type === 'bumperPop') at.pop = s.tick; if (e.type === 'gravityWarn') at.warn = s.tick; } s.events.length = 0; }
+    assert.ok(Math.abs((at.pop - at.sign) / 60 - CONFIG.bumper.notice) < 0.05, 'time to react'); assert.ok(Math.abs((at.warn - at.pop) / 60 - 0.2) < 0.05, 'and no long gap without either'); assert.equal(s.bumper.leak, 0); h.dispose();
+  }
+});

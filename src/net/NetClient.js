@@ -9,7 +9,7 @@ const tokens = {
 };
 
 /** False in builds made for hosts that cannot reach a game server. */
-export const ONLINE = import.meta.env.VITE_ONLINE !== 'off';
+export const ONLINE = import.meta.env.VITE_ONLINE !== 'off' && (import.meta.env.VITE_PORTAL !== 'on' || !!import.meta.env.VITE_SERVER_URL); // on a portal there is no server next door
 
 /** Create a room. Resolves to its code, throws Error('offline' | 'slow_down' | ...). */
 export async function createRoom() {

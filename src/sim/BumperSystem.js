@@ -5,7 +5,7 @@ import { ARENA } from './arenaLayout.js';
 /**
  * An inflatable ring around the roof for the first seconds of a match. Whoever
  * gets knocked into it comes straight back, so everybody meets gravity before
- * the street. It goes up with the fight and gives out just before the first gravity warning.
+ * the street. It goes up with the fight, leaks for a moment as a sign, and gives out just before the first gravity warning.
  * A good jump still clears it: nobody is protected from their own ideas.
  */
 export class BumperSystem {
@@ -23,6 +23,12 @@ export class BumperSystem {
   apply() { if (this.applied === this.up) return; this.applied = this.up; for (const c of this.cols) c.setEnabled(this.up); }
   inflate() { this.up = CONFIG.bumper.on; this.apply(); }
   pop() { if (!this.up) return; this.up = false; this.apply(); this.sim.emit('bumperPop'); }
+
+  /** 0 = firm, up to 1 = about to give out. It bounces as before until then. Follows from the clock, so snapshots need not carry it. */
+  get leak() {
+    const g = this.sim.gravity, B = CONFIG.bumper; if (!this.up || !g.scheduling || g.lastKind !== null) return 0;
+    return Math.max(0, Math.min(1, 1 - (g.nextAt - g.warningTime - B.early - g.clock) / B.notice));
+  }
 
   /** The physics would stop them. This sends them back. */
   step(c) {

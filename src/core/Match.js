@@ -82,8 +82,11 @@ class MatchBase {
     const C = this.actors, { stage } = this.g;
     ROOF.follow(this.sim.roof);
     ROOF.bumper = this.sim.bumper.up || (this.sim.phase === 'countdown' && this.sim.countdown < 1.6 && CONFIG.bumper.on); // blown up while everybody counts
+    const leak = this.sim.phase === 'fight' ? this.sim.bumper.leak : 0; if (leak > 0 && !ROOF.leak && !this.leaked) { this.leaked = true; this.g.director.handle({ type: 'bumperLeak' }); }
+    ROOF.leak = leak;
     this.trail += dt;
     const puff = this.trail > 0.035; if (puff) this.trail = 0;
+    if (puff && leak > 0) { const s = Math.random() < 0.5 ? 1 : -1, w = Math.random() * 2 - 1, x = Math.random() < 0.6; stage.fx.sprite(FX.PUFF, x ? w * 9 : s * 9, 0.7, x ? s * 6 : w * 6, { size: 0.7, life: 0.4, vx: x ? 0 : s * 4, vy: 1.6, vz: x ? s * 4 : 0, drag: 3 }); } // air, on its way out
     const warn = this.sim.gravity.phase === 'warn' && this.sim.gravity.t > this.sim.gravity.warningTime - 0.8;
     C.forEach((c, i) => {
       const v = this.views[i];

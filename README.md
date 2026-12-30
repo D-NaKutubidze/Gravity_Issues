@@ -51,13 +51,16 @@ request, so that is roughly 170 full four-player matches a day, or twice as many
 **Offline version only:** `VITE_ONLINE=off npm run build` leaves the button out. `dist/` is then a plain static site with
 relative paths for any host and any sub-folder. It has to be served over http(s).
 
+**For game portals:** `npm run build:portal` writes `dist-portal/`. Its billboard shows invented companies only, because portals
+do not allow advertising for other games or sites. Without `VITE_SERVER_URL` it is an offline version.
+
 **Game on one domain, server on another:** build with `VITE_SERVER_URL=https://server.example` and list the game's origin in
 the Worker variable `ALLOWED_ORIGINS`.
 
 ## Tests
 
 ```bash
-npm test                          # 20 gameplay, 22 drama, 12 online, 7 hint and 7 camera tests, headless, about 45 s
+npm test                          # 20 gameplay, 23 drama, 12 online, 9 hint, 7 camera and 2 build tests, headless, about 45 s
 npm run sim:matches -- 40 hard    # bot-only soak test with balance statistics
 ```
 
