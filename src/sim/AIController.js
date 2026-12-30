@@ -6,11 +6,13 @@ import { createRng } from './rng.js';
 
 /** Personalities. Weights only: every bot obeys the same rules as a human. */
 export const PROFILES = {
-  aggressive:  { heavy: 0.62, grab: 0.08, block: 0.22, dodge: 0.15, space: 0.0, edgePush: 1.0, patience: 0.1, vulture: 0.3, dash: 0.4, help: 0.1, treason: 0.7 },
-  opportunist: { heavy: 0.26, grab: 0.26, block: 0.3,  dodge: 0.35, space: 0.4, edgePush: 0.6, patience: 0.45, vulture: 1.0, dash: 0.3, help: 0.65, treason: 0.3 },
-  defensive:   { heavy: 0.34, grab: 0.1, block: 0.62, dodge: 0.7,  space: 0.75, edgePush: 0.5, patience: 0.6, vulture: 0.5, dash: 0.5, help: 0.35, treason: 0.55 },
-  chaotic:     { heavy: 0.42, grab: 0.16, block: 0.25, dodge: 0.4,  space: 0.15, edgePush: 0.4, patience: 0.2, vulture: 0.4, dash: 0.7, help: 0.55, treason: 0.2 },
+  aggressive:  { heavy: 0.5,  grab: 0.1,  block: 0.38, dodge: 0.3,  space: 0.1,  edgePush: 0.85, patience: 0.28, vulture: 0.6, dash: 0.4, help: 0.1, treason: 0.7 },
+  opportunist: { heavy: 0.26, grab: 0.22, block: 0.26, dodge: 0.28, space: 0.28, edgePush: 0.6,  patience: 0.32, vulture: 0.8, dash: 0.3, help: 0.65, treason: 0.3 },
+  defensive:   { heavy: 0.36, grab: 0.1,  block: 0.55, dodge: 0.5,  space: 0.5,  edgePush: 0.5,  patience: 0.4,  vulture: 0.4, dash: 0.5, help: 0.35, treason: 0.55 },
+  chaotic:     { heavy: 0.42, grab: 0.16, block: 0.36, dodge: 0.45, space: 0.25, edgePush: 0.45, patience: 0.35, vulture: 0.6, dash: 0.6, help: 0.55, treason: 0.2 },
 };
+
+const MEMORY = 2.5, SPAM = 3.6; // seconds; quick punches in that time that count as a habit
 
 /**
  * Reads the simulation like a player reads the screen and answers with a command.
@@ -40,6 +42,8 @@ export class AIController {
     this.goal = { x: 0, z: 0 };
     /** What to do about whoever hangs there: help | pry | kick. Decided once per fall. */
     this.plan = null; this.grateful = null;
+    /** How often everybody has punched lately, fading. Somebody who does nothing else can be read like a book. */
+    this.habit = [0, 0, 0, 0]; this.noted = [null, null, null, null]; this.poke = { id: -1, at: 0, on: false };
   }
 
   get level() { return CONFIG.ai.levels[this.difficulty ?? CONFIG.ai.difficulty] ?? CONFIG.ai.levels.normal; }
@@ -53,6 +57,7 @@ export class AIController {
     cmd.mx = 0; cmd.mz = 0; cmd.aim = null; cmd.buttons = 0;
     if (!me.active) { this.press = 0; this.holdT = 0; return cmd; }
 
+    this._watch(dt);
     this.thinkT -= dt; this.modeT -= dt; this.attackDelay -= dt;
     if (this.thinkT <= 0) {
       this.thinkT = this.level.think * this.rng.range(0.75, 1.35);
@@ -70,6 +75,22 @@ export class AIController {
   }
 
   // ----------------------------------------------------------- decisions ---
+
+  _watch(dt) {
+    const fade = Math.exp(-dt / MEMORY);
+    this.sim.characters.forEach((o, i) => {
+      this.habit[i] *= fade;
+      if (o.attack && o.attack !== this.noted[i] && o.attack.type === 'light') this.habit[i]++;
+      this.noted[i] = o.attack;
+    });
+  }
+
+  /** Does t only ever throw quick punches? Then stay out of their reach and use the longer arm. Noticing takes experience. */
+  _reads(t) {
+    if (this.habit[t.id] < SPAM || t.helpless) return false;
+    if (this.poke.id !== t.id || this.sim.tick - this.poke.at > 150) this.poke = { id: t.id, at: this.sim.tick, on: this.rng.chance(this.level.react * 1.5) };
+    return this.poke.on;
+  }
 
   _chooseTarget(me) {
     let best = null, bs = -Infinity;
@@ -159,6 +180,12 @@ export class AIController {
       this.aim = yawOf(hx - me.pos.x, hz - me.pos.z);
       this.goal.x = hx - t.hangX * 0.95; this.goal.z = hz - t.hangZ * 0.95;
       if (near < 1.3 && this.attackDelay <= 0 && me.free && (plan === 'help' || rng.chance(L.aggression))) { this.tap(plan === 'help' ? BTN.GRAB : plan === 'kick' ? BTN.HEAVY : BTN.LIGHT); this.attackDelay = rng.range(0.25, 0.6); }
+      return;
+    }
+
+    if (me.free && this.mode !== 'center' && this._reads(t)) {
+      this.mode = 'poke'; this.modeT = 0;
+      if (d < 2.2 && d > 1.2 && this.attackDelay <= 0 && me.stamina > 18) { this.tap(BTN.HEAVY); this.attackDelay = L.attackDelay * 0.5 + rng.range(0.7, 1.1); }
       return;
     }
 
@@ -291,6 +318,9 @@ export class AIController {
         break;
       }
       case 'wander': toward(mx + Math.sin(this.sim.tick * 0.01 + this.id) * 3, mz + Math.cos(this.sim.tick * 0.013 + this.id) * 2, 0.4); break;
+      case 'poke':
+        if (t) { const dx = me.pos.x - t.pos.x, dz = me.pos.z - t.pos.z, d = Math.hypot(dx, dz) || 1, out = clamp((2.05 - d) * 2.5, -1, 1); gx = dx / d * out; gz = dz / d * out; }
+        break;
       case 'circle': case 'space':
         if (t) {
           const dx = me.pos.x - t.pos.x, dz = me.pos.z - t.pos.z, d = Math.hypot(dx, dz) || 1;

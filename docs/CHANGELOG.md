@@ -2,6 +2,16 @@
 
 The version and the commit are shown in the corner of the menu, in the F3 panel, in the browser console and by `/api/health`.
 
+## 1.4.0
+
+- A line in your own colour around whatever part of you is hidden behind somebody or something, also when hanging behind the building
+- The glove is on the other one's belly at the moment the punch counts and the picture freezes
+- Bruiser sinks deep and straightens up slowly, Zip snaps back; looks only, the rules treat everybody alike
+- BONKED! stands in the corner instead of on top of the fall and next to the gravity panel
+- Warnings have their own way through the mixer, everything else steps back for a third of a second
+- Menu: both faces beside the buttons instead of behind them; the note about light graphics no longer covers the logo
+- Bots read somebody who only throws quick punches; the four personalities win about equally often
+
 ## 1.3.0
 
 - Hints at the edge show the way back first, then the key; everything to read is at least 11 px high

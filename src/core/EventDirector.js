@@ -36,6 +36,7 @@ export class EventDirector {
         if (e.kind !== 'pulse') {
           fx.impact(e, mine === 1 || !match.human.alive ? 1 : 0.68); // other people's fights in a smaller print
           const ms = e.blocked ? 30 : e.kind === 'heavy' ? 60 + Math.min(25, e.power * 1.5) : heavy ? 55 : 36;
+          if (e.by !== null && (e.kind === 'light' || e.kind === 'heavy' || e.kind === 'finisher')) views[e.by].onConnect(views[e.id], heavy);
           views[e.id].hitStop(ms); if (e.by !== null) views[e.by].hitStop(ms);
         }
         if (heavy) rig.shake((e.blocked ? 0.16 : 0.3 + Math.min(0.2, e.power * 0.012)) * mine, e.dx, e.dz); else if (mine === 1) rig.shake(0.13, e.dx, e.dz);
@@ -66,7 +67,7 @@ export class EventDirector {
         audio.play('ko', { x: e.x }); rig.shake(e.id === me || e.by === me ? 0.4 : 0.22);
         if (by) views[by.id].happyT = 1.6;
         ui.feed(by ? match.players[by.id] : null, match.players[v.id], by ? pick(YEET) : e.gravity ? 'had gravity issues' : pick(SELF), e.out);
-        if (e.id === me) ui.announce(e.out ? 'YOU’RE OUT!' : e.lives === 1 ? 'LAST LIFE!' : 'BONKED!', e.out ? 1.6 : 1.2, 'pink', { prio: e.out || e.lives === 1 ? PRIO.WARNING : PRIO.KO });
+        if (e.id === me) ui.announce(e.out ? 'YOU’RE OUT!' : e.lives === 1 ? 'LAST LIFE!' : 'BONKED!', e.out ? 1.6 : 1.2, 'pink', { side: e.out ? 'high' : 'low', prio: e.out || e.lives === 1 ? PRIO.WARNING : PRIO.KO });
         else if (e.by === me) ui.announce(pick(['K.O.!', 'SEE YA!', 'BYE-BYE!', 'PHYSICS!']), 0.95, 'yellow', { prio: PRIO.KO });
         match.plunge(e.id); if (e.out) this.g.cinema.out(e.id, e.tick);
         if (e.id === me && e.out) this.g.onHumanOut();

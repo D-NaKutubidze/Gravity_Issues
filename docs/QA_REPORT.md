@@ -23,12 +23,12 @@ different places have not been measured yet, see `_summary` in
 | Bumpers: hits, sprints, jumping over, a visible sign 1.4 s before giving out, giving out 0.2 s before the first warning; black hole: route, pull, running, digging in, eating props | `npm test` | Pass |
 | Technical summary of an online match: numbers only, nonsense from clients dropped | `npm test` | Pass |
 | Moments: each of the six, chains, grudges settled once, forgiveness | `npm test` | Pass |
-| The same with real keys and the real screen: prompts, banners, falling slabs, recap, a whole roof for the rematch | `e2e drama` | 19 of 19 |
+| The same with real keys and the real screen: prompts, banners, falling slabs, recap, a whole roof for the rematch | `e2e drama` | 22 of 22 |
 | Falling, credit, respawn, protection, win conditions, tie-breaks, sudden death | `npm test` | Pass |
 | Determinism | `npm test` | Pass |
 | Menus, settings, persistence, character select, pause, focus loss, resize, results, rematch, billboard | `e2e flow` | 35 of 35 |
 | Hint logic: right moment, one at a time, silent once learned, not nagging | `npm test` | Pass |
-| HUD: controls in the first match only, hints, hiding bars, looking up controls while paused; one message at a time; seven screens in 17 window sizes with all text at least 11 px, names of 12 letters, 12 lives; arrow and key at the edge | `e2e hud` | 26 of 26 |
+| HUD: controls in the first match only, hints, hiding bars, looking up controls while paused; one message at a time; seven screens in 17 window sizes with all text at least 11 px, names of 12 letters, 12 lives; arrow and key at the edge | `e2e hud` | 27 of 27 |
 | Hints at the edge: somebody who does what they say 217 ms later, and nothing else, is saved (288 falls, 172 of them with a hint); skills learned by success; progress from version 1.1 corrected once | `npm test` | Pass |
 | Portal build: no other games or sites in the files, own site unchanged | `npm test` | Pass |
 | Order of gravity events: every kind equally likely as second and third (6000 seeds); roof and gravity warnings at least 2.5 s apart (12 matches) | `npm test` | Pass |
@@ -52,7 +52,7 @@ different places have not been measured yet, see `_summary` in
 | Lobby hibernates when idle (checked after 14 s) and wakes up with seats and settings intact | Scripted run | Pass |
 | Production build served by the Worker, invite link through the clipboard | Scripted run | Pass |
 | 8 full matches in one page: all end, nothing left behind on the GPU, JS heap 53 to 55 MB | `e2e soak` | Pass |
-| All 54 sounds rendered: audible, no clipping, heavy louder than light | `e2e audio` | Pass |
+| All 55 sounds rendered: audible, no clipping, heavy louder than light, a warning makes room for itself | `e2e audio` | Pass |
 | CPU cost: median 0.6 ms, 99th percentile 2.7 ms per frame; 212 draw calls, up to 257 while the roof falls apart | `e2e perf` | Pass |
 | Production build served from a sub-folder: no errors, no requests during play | Scripted run | Pass |
 | Bot-only matches: 24 per difficulty, every one finished, no unstable physics samples | `sim:matches` | Pass |
@@ -86,6 +86,17 @@ Own punches online at 160 ms ping with 0 to 30 ms jitter, 12 matches with two pl
 half of them the same swing shown twice. Now 57 of 410 (14 %), none twice. The rest cannot be known in time: mostly somebody else hit first. The price:
 12 % of the real ones appear about a quarter of a second late (before 5 %). Knockouts and endings were always right. A real match with clients
 at 13 FPS lost much of their input (592 commands late); in the same conditions, simulated, 7.6 % of the ticks were without input, now 0.4 %.
+
+Bots. "Walk to the middle, quick punch five times a second" used to win 43 of 80 matches on Normal, more than twice a fair share, and wins 20 of 80 now; on Hard 9 of
+40, on Easy 28 of 40. Wins of the personalities on Hard over 120 matches with rotating places: before ZIP 46, BUBBLE 38, BONK 19, BRUISER 17; now 36, 31, 30,
+23. On Normal 34, 33, 27, 26. The place itself makes no difference (32, 32, 33, 23 before, 35, 29, 24, 32 now), so nothing had to change there. The share of
+matches with a knockout in the first ten seconds is the same (43 and 44 %).
+
+Glove and punch, 24 cases (four toys, light and heavy, three distances): the picture froze 3 to 7 frames before the glove arrived, 12 to 62 cm away from the
+body. Now it touches in the same frame in 21 cases, in the others it is at most 6 cm away.
+
+Warnings against other sounds, level in their own frequency bands: gravity warning over a falling roof 9 dB better (-2 to +7 dB), over a knockout with a heavy
+punch 28 instead of 19 dB. Measured on the synthesised signal; nobody has judged it by ear yet.
 
 Final knockout, 90 bot matches: the point of no return was spotted in 68, never by mistake; the other 22 ended on the clock and
 have no slow motion. On average it comes about a second before the knockout counts. With two left the fighters are about

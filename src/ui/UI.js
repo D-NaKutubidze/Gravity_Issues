@@ -190,9 +190,9 @@ export class UI {
     $('#results .wait').hidden = !(mine && playing); $('#results .wait').textContent = 'The room opens in a moment…';
   }
 
-  /** One-line connection notice on top of everything; null clears it. */
-  link(text, seconds) {
-    const e = this.el.link; clearTimeout(this.linkT);
+  /** One-line notice on top of everything; null clears it. `aside`: good to know, but not worth covering anything. */
+  link(text, seconds, aside = false) {
+    const e = this.el.link; clearTimeout(this.linkT); e.classList.toggle('aside', aside);
     e.hidden = !text; e.textContent = text ?? '';
     if (text && seconds) this.linkT = setTimeout(() => { e.hidden = true; }, seconds * 1000);
   }
@@ -334,12 +334,12 @@ export class UI {
   gravityActive(kind) { this.el.grav.className = 'grav live'; this.el.tint.style.opacity = kind === 'pulse' ? 0 : 1; if (kind === 'pulse') $('strong', this.el.grav).textContent = '!'; }
   gravityEnd() { this.grav = null; this.el.grav.hidden = true; this.el.tint.style.opacity = 0; }
 
-  /** @param o.low at the bottom, out of the way of whoever is on stage; o.note news, small and above the fight; o.prio see Shouts */
-  announce(text, time, tone = 'yellow', { big = false, low = false, note = false, prio = PRIO.CHATTER } = {}) {
+  /** @param o.low at the bottom, out of the way of whoever is on stage; o.note news, small and above the fight; o.side 'low' | 'high' in the corner, while there is a fall to watch, high if buttons follow below it; o.prio see Shouts */
+  announce(text, time, tone = 'yellow', { big = false, low = false, note = false, side = '', prio = PRIO.CHATTER } = {}) {
     const sim = this.g.match?.sim;
     if (prio <= PRIO.KO && this.moments.now) return; // the bigger word is already up there
     if (prio === PRIO.CHATTER && sim && this._busy(sim)) return;
-    this.shouts.say({ text, time, prio, cls: `shout on ${tone}${big ? ' big' : ''}${low ? ' low' : ''}${note ? ' note' : prio === PRIO.CHATTER ? ' chat' : ''}` }); this._speak(0);
+    this.shouts.say({ text, time, prio, cls: `shout on ${tone}${big ? ' big' : ''}${low ? ' low' : ''}${side ? ` side ${side === 'high' ? 'high' : ''}` : ''}${note ? ' note' : prio === PRIO.CHATTER ? ' chat' : ''}` }); this._speak(0);
   }
 
   /** Something the match remembers. Big when it is about the player, a line in the feed when it is not. */

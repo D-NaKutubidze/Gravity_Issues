@@ -122,7 +122,7 @@ export class Game {
     if (this.match) { this._countMatch(); this._measure(); this.match.dispose(); this.match = null; }
     this.input.enabled = false; this.input.clear(); this.paused = this.menuOpen = false; this.ui.link(null);
     this.stage.rig.calm(); this.stage.fx.clear(); ROOF.reset(); this.stage.arena.resetProps(); this.stage.arena.showProps(true);
-    for (const v of this.views.values()) { v.emote = null; v.lookAt = null; v.root.visible = false; }
+    for (const v of this.views.values()) { v.emote = null; v.lookAt = null; v.root.visible = false; v.m.contour.update(false, 9); }
   }
   _setScene(s, cut) { this.stage.pace.rest(1); this.scene = s; this.stage.arena.calm = true; s.enter(cut); }
 
@@ -241,7 +241,7 @@ export class Game {
     const dt = Math.min(Math.max(raw, 0), LONGEST);
     this.debug.frame(raw);
     if (this.paused) { this.stage.rig.update(0.0001, this.match.actors, this.focus); this.stage.render(0, null); return; }
-    if (!document.hidden && this.stage.adapt(raw) && !this.net) this.ui.link('LIGHT GRAPHICS ON: THIS COMPUTER IS BUSY', 4);
+    if (!document.hidden && this.stage.adapt(raw) && !this.net) this.ui.link('LIGHT GRAPHICS ON: THIS COMPUTER IS BUSY', 4, true);
     let grav = null, chars = null, pace = 1;
     if (this.match) {
       const F = this.match.frames; if (!document.hidden && raw < 5) { F.n++; F.t += raw; if (raw > 1 / 40) F.slow++; if (raw > 0.25) F.long++; F.lost += Math.max(0, raw - dt); F.lite = Math.max(F.lite, this.stage.lite); F.scale = Math.min(F.scale, this.stage.scaleK); }

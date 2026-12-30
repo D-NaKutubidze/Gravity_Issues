@@ -21,7 +21,7 @@ export class MenuScene extends Scene {
     this.show(['bonk', 'bruiser']);
     this.g.stage.arena.showProps(false);
     const { stage, views } = this.g;
-    this.bru = makePuppet(7.75, 0.8, 1.9, 1.15); this.bonk = makePuppet(10.4, 1.9, 3.4, 0); this.bonk.grounded = false; this.bonk.state = 'falling';
+    this.bru = makePuppet(7.75, 0.8, 1.9, 0.72); this.bonk = makePuppet(10.4, 1.9, 3.4, 0); this.bonk.grounded = false; this.bonk.state = 'falling';
     this.vb = views.get('bruiser'); this.vk = views.get('bonk'); this.vk.emote = 'flying'; this.vk.reset(); this.vk.emote = 'flying';
     this.cy = 1.2; this.push = 0; this.pv = 0; this.spin = 0;
     this.aim(cut);
@@ -29,7 +29,7 @@ export class MenuScene extends Scene {
 
   aim(cut) {
     const a = this.g.stage.camera.aspect, k = fit(a, 1.55);
-    this.g.stage.rig.setShot({ pos: v(7.3, 2.35, 9.6 * k), look: v(a < 1.2 ? 9.2 : 7.0, a < 1.2 ? 3.4 : 1.95, 0), fov: 40, rate: 2.4 }, cut);
+    this.g.stage.rig.setShot(a < 1.2 ? { pos: v(7.3, 2.35, 9.6 * k), look: v(9.2, 3.4, 0), fov: 40, rate: 2.4 } : { pos: v(6.8, 2.35, 11.6 * k), look: v(6.5, 1.5, 0), fov: 40, rate: 2.4 } /* both faces beside the buttons, not behind them */, cut);
   }
 
   update(dt) {
@@ -56,7 +56,7 @@ export class MenuScene extends Scene {
     setRot(this.bonk, -0.5 + Math.sin(t * 1.3) * 0.08 - this.push * 0.25, -0.32 + Math.sin(t * 0.9) * 0.1, -0.55 + Math.sin(t * 1.1) * 0.1 - this.push * 0.3);
     if (Math.random() < dt * 16) fx.streak(b.x + 0.2, b.y - 0.4, b.z - 0.4, 5, 2.4, 3.6, Math.random() < 0.6 ? '#100B16' : '#FFF5E5');
     this.vk.lookAt = { x: Math.sin(t * 6) * 0.25, y: 0.45 };
-    this.vb.lookAt = { x: 0.35, y: 0.1 };
+    this.vb.lookAt = { x: 0.6, y: 0.15 };
     this.vk.emote = 'flying';
     this.vk.update(this.bonk, 1, dt, t, null); this.vb.update(this.bru, 1, dt, t, null);
   }

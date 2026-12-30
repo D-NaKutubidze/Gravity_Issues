@@ -6,6 +6,7 @@ import { STATE } from '../sim/Character.js';
 import { Predictor } from '../net/Predictor.js';
 import { GROUND } from '../render/city/atmosphere.js';
 import { BREAK } from '../render/city/cityPlan.js';
+import { isHidden } from '../render/Contour.js';
 import { ROOF } from '../render/liveRoof.js';
 
 const card = (id) => ROSTER.find((r) => r.id === id);
@@ -106,7 +107,8 @@ class MatchBase {
       }
     });
     stage.fx.quiet = this.sim.gravity.phase === 'warn' || this.sim.roof.phase === 'warn' ? 0.7 : 1;
-    const h = C[this.me], p = this.plunges[this.me];
+    const h = C[this.me], p = this.plunges[this.me], mine = this.views[this.me];
+    mine.m.contour.update(h.active && this.sim.phase !== 'over' && isHidden(stage.camera.position, mine.pos, C.filter((c, i) => i !== this.me && c.active).map((c) => this.views[c.id].pos), this.props.filter((x) => x.lostT <= 0).map((x) => x.pos), ROOF), dt);
     stage.rig.fall = p ? p.pos : h.active && h.fallEmitted && this.sim.phase !== 'over' ? this.views[this.me].pos : null;
     stage.arena.updateProps(this.props, a);
     stage.fx.updateMarkers(C, this.views, this.sim.phase === 'over' ? -1 : this.me, this.time);

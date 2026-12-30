@@ -9,6 +9,8 @@ import { Reader, syncState, Writer } from '../src/net/codec.js';
 import * as THREE from 'three';
 import { Bumper } from '../src/render/Bumper.js';
 import { LOOKS } from '../src/render/CharacterModel.js';
+import { isHidden } from '../src/render/Contour.js';
+import { AIController } from '../src/sim/AIController.js';
 import { Profile } from '../src/render/geometry.js';
 import { createRng } from '../src/sim/rng.js';
 import { GravityDirector, GRAVITY_KINDS } from '../src/sim/GravityDirector.js';
@@ -184,4 +186,22 @@ test('bumper: a sign first, then the ring goes, then the warning; the sign needs
     for (let i = 0; i < 60 * 20 && !at.warn; i++) { h.step([]); const k = s.bumper.leak; if (k > 0) { at.sign ??= s.tick; assert.ok(s.bumper.up && k >= last, 'it still holds, and only gets worse'); last = k; if (s.tick === at.sign + 30) { const w = new Writer(8192); syncState(w, s); const u = new Simulation({ seed: 3, roster: ROSTER.map((r) => r.id) }); syncState(new Reader(w.done()), u); assert.ok(Math.abs(u.bumper.leak - k) < 1e-6); u.dispose(); } } for (const e of s.events) { if (e.type === 'bumperPop') at.pop = s.tick; if (e.type === 'gravityWarn') at.warn = s.tick; } s.events.length = 0; }
     assert.ok(Math.abs((at.pop - at.sign) / 60 - CONFIG.bumper.notice) < 0.05, 'time to react'); assert.ok(Math.abs((at.warn - at.pop) / 60 - 0.2) < 0.05, 'and no long gap without either'); assert.equal(s.bumper.leak, 0); h.dispose();
   }
+});
+
+test('bots: somebody who only throws quick punches gets the longer arm, at a distance, and more reliably on higher levels', () => {
+  const read = {};
+  for (const level of ['easy', 'normal', 'hard']) { let poked = 0, heavies = 0, near = 0, n = 0;
+    for (let k = 0; k < 24; k++) {
+      const s = fight([[0, 0], [3.2, 0.4]]), bot = new AIController(s, 1, ['aggressive', 'opportunist', 'defensive', 'chaotic'][k % 4], 50 + k, level), c = s.characters[1]; let was = 0, seen = false;
+      for (let i = 0; i < 420; i++) { const cmd = i < 150 && Math.hypot(c.pos.x, c.pos.z) < 2.6 ? { mx: 1, mz: 0, aim: null, buttons: 0 } : bot.command(1 / 60); if (i < 150) bot._watch(1 / 60); s.step([{ mx: 0, mz: 0, aim: null, buttons: i % 12 === 0 ? BTN.LIGHT : 0 }, cmd, null, null].map((x) => x ?? { mx: 0, mz: 0, aim: null, buttons: 0 })); s.events.length = 0; if (bot.mode === 'poke') seen = true; if (bot.mode === 'poke' && cmd.buttons & BTN.HEAVY && !(was & BTN.HEAVY)) { heavies++; if (Math.hypot(c.pos.x - s.characters[0].pos.x, c.pos.z - s.characters[0].pos.z) < 1.5) near++; } was = cmd.buttons; }
+      n++; if (seen) poked++; s.dispose();
+    } read[level] = poked / n; assert.ok(level === 'easy' || heavies > 4, `${level}: ${heavies} long punches`); assert.ok(near <= heavies * 0.5, `${near} of ${heavies} from close by`); }
+  assert.ok(read.easy < read.hard && read.normal > 0.5 && read.hard > 0.75, JSON.stringify(read));
+});
+
+test('contour: only when something really is in the way', () => {
+  const cam = { x: 0, y: 8, z: 14 }, me = { x: 0, y: 0.8, z: 0 }, roof = { x0: -9, x1: 9, z0: -7, z1: 7, boxes: [{ x: -7.35, y: 1.15, z: -5.75, hx: 1.35, hy: 1.15, hz: 1 }] };
+  assert.equal(isHidden(cam, me, [], [], roof), false); assert.equal(isHidden(cam, me, [{ x: 0.2, y: 0.8, z: 1.1 }], [], roof), true, 'somebody in front'); assert.equal(isHidden(cam, me, [{ x: 0, y: 0.8, z: -1.2 }], [], roof), false, 'somebody behind'); assert.equal(isHidden(cam, me, [{ x: 1.8, y: 0.8, z: 1 }], [], roof), false, 'next to us');
+  assert.equal(isHidden(cam, me, [], [{ x: 0, y: 0.6, z: 0.9 }], roof), true, 'a barrel'); assert.equal(isHidden(cam, { x: -7.3, y: 0.8, z: -7.2 }, [], [], roof), true, 'behind the stair house');
+  assert.equal(isHidden(cam, { x: 0, y: -1.2, z: -7.5 }, [], [], roof), true, 'hanging at the far edge'); assert.equal(isHidden(cam, { x: 0, y: -1.2, z: 7.5 }, [], [], roof), false, 'hanging at the near one');
 });

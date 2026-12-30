@@ -1,4 +1,6 @@
 const rnd = (a, b) => a + Math.random() * (b - a);
+/** Sounds somebody may lose a life for missing, and how long everything else makes room for them. */
+const ALERTS = { warn: 0.32, leak: 0.7, crack: 0.6 };
 const VOICE = { bonk: 1.25, bruiser: 0.62, bubble: 1.6, zip: 1.42 };
 
 /**
@@ -31,20 +33,21 @@ export class AudioSystem {
     return n;
   }
 
-  /** sfx + music buses -> limiter -> master */
+  /** sfx -> duck, music -> limiter -> master. Warnings have a way of their own, past the limiter, and everything else steps back for them. */
   _graph(c) {
     this.out = c.createGain();
     const comp = c.createDynamicsCompressor();
     comp.threshold.value = -14; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.14;
     this.sfxBus = c.createGain(); this.musicBus = c.createGain();
-    this.sfxBus.connect(comp); this.musicBus.connect(comp); comp.connect(this.out); this.out.connect(c.destination);
+    this.duck = c.createGain(); this.alertBus = c.createGain(); this.bus = this.sfxBus;
+    this.sfxBus.connect(this.duck); this.duck.connect(comp); this.alertBus.connect(this.out); this.musicBus.connect(comp); comp.connect(this.out); this.out.connect(c.destination);
     this.apply();
   }
 
   apply() {
     if (!this.ctx) return;
     this.out.gain.value = this.muted ? 0 : this.master;
-    this.sfxBus.gain.value = this.sfx; this.musicBus.gain.value = this.musicVolume;
+    this.sfxBus.gain.value = this.alertBus.gain.value = this.sfx; this.musicBus.gain.value = this.musicVolume;
   }
 
   suspend(on) { if (this.ctx) (on ? this.ctx.suspend() : this.ctx.resume()).catch(() => {}); }
@@ -59,7 +62,10 @@ export class AudioSystem {
 
   // ---------------------------------------------------------- synth blocks ---
   _env(g, t, peak, a, d) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
-  _dest(pan) { if (!pan) return this.sfxBus; const p = this.ctx.createStereoPanner(); p.pan.value = Math.max(-0.8, Math.min(0.8, pan)); p.connect(this.sfxBus); return p; }
+  _dest(pan) { if (!pan) return this.bus; const p = this.ctx.createStereoPanner(); p.pan.value = Math.max(-0.8, Math.min(0.8, pan)); p.connect(this.bus); return p; }
+
+  /** Everything but the warnings goes down for `seconds`. */
+  _stepBack(seconds) { const g = this.duck.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(0.38, t, 0.012); g.setTargetAtTime(1, t + seconds, 0.12); }
 
   _tone({ type = 'sine', f0, f1 = f0, d = 0.1, g = 0.3, a = 0.003, at = 0, pan = 0, vib = 0, vibF = 7, lp = 0, bp = 0, q = 3 }) {
     const c = this.ctx, t = c.currentTime + at, o = c.createOscillator(), e = c.createGain();
@@ -88,7 +94,8 @@ export class AudioSystem {
 
   play(name, o = {}) {
     if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
-    const pan = (o.x ?? 0) / 14, id = o.id;
+    const pan = (o.x ?? 0) / 14, id = o.id, alert = ALERTS[name];
+    this.bus = alert ? this.alertBus : this.sfxBus; if (alert) this._stepBack(alert);
     switch (name) {
       case 'whoosh': this._noise({ f0: 700, f1: 2400, q: 1.4, d: 0.09, g: 0.22, a: 0.03, pan }); break;
       case 'heavyWindup': this._noise({ f0: 220, f1: 900, q: 2, d: 0.28, g: 0.1, a: 0.1, pan }); this._tone({ type: 'triangle', f0: 120, f1: 260, d: 0.3, g: 0.08, a: 0.05, pan }); break;
@@ -115,7 +122,7 @@ export class AudioSystem {
       case 'ko':
         this._tone({ f0: 120, f1: 30, d: 0.5, g: 0.8, pan }); this._noise({ type: 'lowpass', f0: 1800, f1: 80, d: 0.4, g: 0.55, pan });
         for (const [f, t] of [[392, 0.05], [523, 0.11], [784, 0.17]]) this._tone({ type: 'square', f0: f, d: 0.13, g: 0.07, at: t, lp: 2600 }); break;
-      case 'warn': { const k = o.n ?? 0; for (const f of [330, 495]) this._tone({ type: 'triangle', f0: f * (1 + k * 0.12), f1: f * (1.12 + k * 0.12), d: 0.28, g: 0.2, a: 0.02 }); this._noise({ f0: 400, f1: 1500, q: 4, d: 0.26, g: 0.07, a: 0.08 }); break; }
+      case 'warn': { const k = o.n ?? 0; for (const f of [330, 495]) this._tone({ type: 'triangle', f0: f * (1 + k * 0.12), f1: f * (1.12 + k * 0.12), d: 0.28, g: 0.2, a: 0.02 }); this._tone({ type: 'triangle', f0: 1320 * (1 + k * 0.12), f1: 1480 * (1 + k * 0.12), d: 0.24, g: 0.1, a: 0.02 }); this._noise({ f0: 400, f1: 1500, q: 4, d: 0.26, g: 0.07, a: 0.08 }); break; }
       case 'gravLow': [262, 330, 392, 523, 659].forEach((f, i) => this._tone({ f0: f, f1: f * 1.5, d: 0.7, g: 0.13, a: 0.06, at: i * 0.07, vib: 6 })); this._noise({ f0: 300, f1: 3800, q: 2, d: 0.8, g: 0.12, a: 0.2 }); break;
       case 'gravHeavy': this._tone({ f0: 220, f1: 28, d: 0.95, g: 1, a: 0.01 }); this._tone({ type: 'sawtooth', f0: 110, f1: 32, d: 0.7, g: 0.3, lp: 340 }); this._noise({ type: 'lowpass', f0: 900, f1: 60, d: 0.6, g: 0.6 }); break;
       case 'gravSide': this._noise({ f0: 260, f1: 1700, q: 1.6, d: 0.9, g: 0.36, a: 0.2, pan: (o.dx ?? 0) * 0.7 }); this._tone({ type: 'triangle', f0: 200, f1: 330, d: 0.7, g: 0.2, vib: 18, vibF: 5 }); break;

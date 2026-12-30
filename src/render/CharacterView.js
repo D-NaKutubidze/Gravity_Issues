@@ -43,12 +43,18 @@ const FACES = {
   strain:    [MOUTH.TEETH, 1.16, 0.6, 0.05, 0.2, 0.2, -0.5],
 };
 const REST = { bonk: 'neutral', bruiser: 'angry', bubble: 'victorious', zip: 'confident' };
-/** loose: how much the soft body wobbles by itself, spring: damping of squash and stretch (less = bouncier) */
+/**
+ * How each of them moves. Only the picture: the rules treat everybody alike.
+ * loose   how much the soft body wobbles by itself
+ * spring  damping, and `firm` stiffness, of squash and stretch: a heavy one sinks deep and takes its time, a light one snaps back
+ * crouch  how low they go to jump, land and wind up         rise  seconds to straighten up again
+ * step    how hard every footfall presses the body down      snap  how sharply they pull back after a punch or a landing
+ */
 const PERSONA = {
-  bonk:    { bob: 3.2, amp: 0.022, sway: 0.06, guard: [0.66, -0.14, 0.36], pitch: 0, loose: 0.32, spring: 0.27 },
-  bruiser: { bob: 2.1, amp: 0.016, sway: 0.025, guard: [0.66, -0.3, 0.46], pitch: 0.1, loose: 0.08, spring: 0.46 },
-  bubble:  { bob: 4.4, amp: 0.048, sway: 0.11, guard: [0.72, -0.08, 0.32], pitch: -0.03, loose: 0.5, spring: 0.17 },
-  zip:     { bob: 6.4, amp: 0.024, sway: 0.05, guard: [0.46, -0.08, 0.5], pitch: 0.08, loose: 0.12, spring: 0.36 },
+  bonk:    { bob: 3.2, amp: 0.022, sway: 0.06, guard: [0.66, -0.14, 0.36], pitch: 0, loose: 0.32, spring: 0.27, firm: 320, crouch: 1, rise: 0.2, step: 0.025, snap: 0.2 },
+  bruiser: { bob: 2.1, amp: 0.016, sway: 0.025, guard: [0.66, -0.3, 0.46], pitch: 0.1, loose: 0.08, spring: 0.62, firm: 150, crouch: 2.1, rise: 0.6, step: 0.11, snap: 0 },
+  bubble:  { bob: 4.4, amp: 0.048, sway: 0.11, guard: [0.72, -0.08, 0.32], pitch: -0.03, loose: 0.5, spring: 0.17, firm: 280, crouch: 1.3, rise: 0.26, step: 0.05, snap: 0.3 },
+  zip:     { bob: 6.4, amp: 0.024, sway: 0.05, guard: [0.46, -0.08, 0.5], pitch: 0.08, loose: 0.12, spring: 0.34, firm: 640, crouch: 0.6, rise: 0.09, step: 0, snap: 1 },
 };
 
 export class CharacterView {
@@ -75,7 +81,7 @@ export class CharacterView {
     this.emoteT = 0; this.move = { hop: 0, x: 0, yaw: 0, stiff: 300 }; this.danceFace = 'victorious';
     /** Heading to turn to for the audience, or null to face where the simulation says. */
     this.turnTo = null; this.turned = 0;
-    this.emote = null; this.act = null; this.pop = 0; this.popV = 0; this.airT = 0; this.landT = 0;
+    this.emote = null; this.act = null; this.pop = 0; this.popV = 0; this.airT = 0; this.landT = 0; this.sink = 0; this.backT = 0;
     this.rag.reset(); this.m.jelly.reset();
     this.root.visible = true;
   }
@@ -108,10 +114,27 @@ export class CharacterView {
     this.rag.knock(tmp, -dx * 4, 1.5, -dz * 4, 0.3);
   }
   onLand(speed) {
-    this.sp.v[SQUASH] -= clamp(speed * 0.5, 0, 8); if (speed > 6) { this.landT = 0.12; this.popV += speed * 0.5; }
+    this.sp.v[SQUASH] -= clamp(speed * 0.5, 0, 8) * Math.sqrt(this.p.crouch); this.sink = Math.max(this.sink, clamp(speed / 11, 0.25, 1)); this.backT = 0.16; if (speed > 6) { this.landT = 0.12; this.popV += speed * 0.5; }
     tmp.set(0, -0.5, 0); tmp2.set(0, 1, 0); if (speed > 9) this.m.jelly.dent(tmp, tmp2, 0.16);
   }
-  onJump() { this.sp.v[SQUASH] += 3.2; }
+  onJump() { this.sp.v[SQUASH] += 3.2; this.sink = 0; }
+
+  /**
+   * Our punch has just counted. The rules measure a volume, the eye looks at the
+   * glove: put it where it belongs, on the other one's belly, before the picture freezes.
+   * @param o the view of whoever was hit
+   */
+  onConnect(o, heavy) {
+    const o0 = this.hand > 0 ? GR : GL, x = this.sp.x, v = this.sp.v, size = 0.25 * (this.m.look.glove ?? 1) * Math.max(1, x[this.hand > 0 ? GS_R : GS_L]);
+    tmp.copy(o.pos).sub(this.pos); const y = clamp(tmp.y, -0.35, 0.35) + 0.14; tmp.y = 0; const d = tmp.length(); if (d < 0.2 || d > 2.6) return;
+    const reach = Math.max(0.5, d - o.radiusAt(y - tmp2.copy(o.pos).sub(this.pos).y) - size * 0.4);
+    tmp.multiplyScalar(reach / d); tmp.y = y; inv.copy(this.quat).invert(); tmp.applyQuaternion(inv);
+    x[o0] = tmp.x; x[o0 + 1] = tmp.y; x[o0 + 2] = tmp.z; v[o0] = v[o0 + 1] = 0; v[o0 + 2] = heavy ? 5 : 2.5;
+    x[TWIST] = this.sp.to[TWIST]; x[PITCH] = this.sp.to[PITCH];
+    if (heavy) this.sink = Math.max(this.sink, 0.7); this.backT = heavy ? 0.24 : 0.14;
+  }
+  /** How thick the body is at a height above its middle. */
+  radiusAt(y) { const P = this.m.look.profile; for (let i = 1; i < P.length; i++) if (P[i][1] >= y) { const a = P[i - 1], b = P[i]; return a[0] + (b[0] - a[0]) * clamp((y - a[1]) / (b[1] - a[1] || 1), 0, 1); } return 0.2; }
 
   /**
    * @param c       a sim Character, or anything with the same readable fields
@@ -149,7 +172,7 @@ export class CharacterView {
     tmp2.copy(tmp).sub(this.lastVel).multiplyScalar(1 / Math.max(dt, 1 / 240)); this.lastVel.copy(tmp);
     qi.copy(this.quat).invert();
     this.acc.lerp(tmp2.applyQuaternion(qi).clampLength(0, 60), 1 - Math.exp(-dt * 18));
-    this.airT = c.grounded ? 0 : this.airT + dt; this.landT = Math.max(0, this.landT - dt);
+    this.airT = c.grounded ? 0 : this.airT + dt; this.landT = Math.max(0, this.landT - dt); this.backT = Math.max(0, this.backT - dt); this.sink = Math.max(0, this.sink - dt / this.p.rise);
     const speed = Math.hypot(c.vel.x, c.vel.z);
     const localVel = tmp3.copy(tmp).applyQuaternion(qi);
 
@@ -163,7 +186,7 @@ export class CharacterView {
     S.step(FL, 6, this.footStiff, 0.7, dt);
     S.step(TWIST, 3, this.stiff * 0.7, 0.55, dt);
     S.step(BOB, 1, 200, 0.7, dt);
-    S.step(SQUASH, 1, 340, this.p.spring, dt);
+    S.step(SQUASH, 1, this.p.firm, this.p.spring, dt);
     S.step(GS_L, 2, 420, 0.45, dt);
     const loose = c.state === 'thrown' || c.state === 'staggered' || c.state === 'falling' ? 1 : c.state === 'stumbling' || c.state === 'grabbed' ? 0.6 : this.p.loose;
     // Rubber keeps moving while the picture holds its breath: that is when everybody is looking.
@@ -236,7 +259,7 @@ export class CharacterView {
         gun(FR, 0.17 - s * side * 0.22, -0.6 + Math.max(0, -k * dir) * 0.24 * run, -s * stride + 0.02);
         gun(GL, -0.64, -0.06 + Math.abs(s) * 0.08, 0.2 - s * 0.36 * run);
         gun(GR, 0.64, -0.06 + Math.abs(s) * 0.08, 0.2 + s * 0.36 * run);
-        T[BOB] = Math.abs(k) * 0.075 * run; T[TWIST] = s * 0.2 * run; T[ROLL] = k * 0.09 * run; T[PITCH] = P.pitch + 0.12 * run;
+        T[BOB] = Math.abs(k) * 0.075 * run; T[SQUASH] = -P.step * (1 - Math.abs(k)) * Math.min(1, run); T[TWIST] = s * 0.2 * run; T[ROLL] = k * 0.09 * run; T[PITCH] = P.pitch + 0.12 * run;
         this.stiff = 380; this.footStiff = 1100;
         if (c.sprinting) { gun(GL, -0.45, 0.02, -0.5); gun(GR, 0.45, 0.02, -0.5); T[PITCH] = 0.38; }
       } else {
@@ -252,7 +275,7 @@ export class CharacterView {
         gun(GL, -0.6, 0.25 + Math.sin(w) * 0.34, Math.cos(w) * 0.34); gun(GR, 0.6, 0.25 + Math.sin(w + 2.5) * 0.34, Math.cos(w + 2.5) * 0.34);
         T[ROLL] += Math.sin(t * 8) * 0.13; T[PITCH] = -0.2;
       }
-      if (c.jumpWindT > 0) { T[SQUASH] = -0.3; gun(GL, -0.45, -0.25, -0.3); gun(GR, 0.45, -0.25, -0.3); }
+      if (c.jumpWindT > 0) { T[SQUASH] = -0.3 * Math.sqrt(P.crouch); gun(GL, -0.45, -0.25, -0.3); gun(GR, 0.45, -0.25, -0.3); }
     } else {
       this.nearEdge = false;
       const up = c.vel.y > 0;
@@ -267,6 +290,10 @@ export class CharacterView {
       T[SQUASH] = up ? 0.1 : 0.06;
       this.footStiff = 260;
     }
+
+    // Knees: down with the weight, up again at one's own pace. Or straight back, for those in a hurry.
+    if (c.grounded && this.sink > 0) { const w = this.sink * this.sink * (3 - 2 * this.sink); T[SQUASH] -= 0.085 * w * P.crouch; T[BOB] -= 0.03 * w * P.crouch; }
+    if (this.backT > 0 && P.snap) { T[PITCH] -= 0.42 * P.snap; T[BOB] += 0.05 * P.snap; }
 
     // --- actions on top --------------------------------------------------------
     if (st === 'dashing') { gun(GL, -0.42, 0.05, -0.55); gun(GR, 0.42, 0.05, -0.55); T[PITCH] = 0.5; T[SQUASH] = 0.14; this.stiff = 600; gun(FL, -0.18, -0.5, -0.35); gun(FR, 0.18, -0.55, -0.15); }
@@ -390,7 +417,7 @@ export class CharacterView {
       gun(near, h * (heavy ? 0.6 : 0.5), 0.1 + (heavy ? 0.28 * k : 0), heavy ? -0.4 - 0.35 * k : -0.18);
       if (heavy) { T[near] += Math.sin(t * 60) * 0.03 * k; T[near + 1] += Math.cos(t * 53) * 0.03 * k; }
       T[TWIST] = -h * (heavy ? 0.85 : 0.4); T[PITCH] = heavy ? -0.22 : 0; T[gs] = heavy ? 1.2 + k * 0.35 : 1;
-      T[SQUASH] = heavy ? -0.1 * k : 0;
+      T[SQUASH] = heavy ? -0.1 * k * this.p.crouch : 0; if (heavy) T[BOB] = -0.035 * k * (this.p.crouch - 0.6);
       this.stiff = heavy ? 260 : 900; this.damp = 0.6;
     } else if (a.phase === 'active') {
       const reach = heavy ? 1.62 : a.name === 'finisher' ? 1.42 : 1.22;
@@ -404,7 +431,7 @@ export class CharacterView {
       gun(near, h * 0.4, whiff ? -0.15 : 0.02, 0.25 + 0.75 * k);
       T[TWIST] = h * 0.55 * k; T[PITCH] = whiff ? 0.4 * k : 0.12 * k; T[gs] = 1 + 0.25 * k;
       if (whiff) T[ROLL] = Math.sin(t * 12) * 0.2 * k;
-      this.stiff = 240; this.damp = 0.42;
+      this.stiff = 240 + 420 * this.p.snap; this.damp = 0.42;
     }
   }
 

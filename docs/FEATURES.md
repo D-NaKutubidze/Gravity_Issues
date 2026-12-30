@@ -27,6 +27,7 @@
 - [x] The match remembers: REVENGE!, DOUBLE KO!, BETRAYAL!, DENIED!, NOT TODAY! and KARMA! are detected from what happened between the same
   toys before, chained when they touch, and told again in the results
 - [x] Three bot personalities, plus a fourth ("chaotic") for Bonk when you pick someone else; three difficulty levels
+- [x] Bots notice habits: whoever only throws quick punches meets heavy ones from just outside their reach. Easy bots rarely notice
 
 **Online**
 - [x] Private rooms with a five-letter code and an invite link, up to four players, bots in free seats
@@ -53,6 +54,9 @@
 **Presentation**
 - [x] Four procedural characters with jointed, flexible limbs, springs, eight mouths, eyelids, brows, gaze
 - [x] Four shapes that can be told apart in black: BONK a pear, BRUISER shoulders and huge gloves, BUBBLE a bouncy ball, ZIP long and lean. Looks only, the physical body is the same for everybody
+- [x] Four ways to carry the weight: how deep they sink, how fast they straighten up, how hard they step, how they pull back after a punch
+- [x] Contour in the player's colour around whatever hides them: toys, barrels, the stair house, the edge of the roof (`src/render/Contour.js`)
+- [x] Gloves meet the body in the very frame in which the punch counts
 - [x] Comic shader: tinted shadows, halftone, softbox highlight, rim light, ink outlines
 - [x] City built from eight kinds of buildings on a real street grid, with painted, planted and flooded roofs
 - [x] Streets 72 m below with moving traffic, crossings, lamps, trees and shop fronts

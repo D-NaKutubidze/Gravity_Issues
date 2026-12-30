@@ -17,7 +17,7 @@ const ORDER = ['low', 'medium', 'high'];
 /** Owns the renderer, the persistent scene and adaptive resolution. */
 export class Stage {
   constructor(canvas) {
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
     r.toneMapping = THREE.NoToneMapping;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     r.info.autoReset = false;
