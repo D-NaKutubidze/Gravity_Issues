@@ -8,6 +8,8 @@
   "build": { "command": "node scripts/prepare-worker.mjs" },
   "alias": { "@dimforge/rapier3d-compat": "./.worker/rapier.mjs" },
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "GameRoom" }] },
+  // The game may also be served from here and still use this server for online rooms.
+  "vars": { "ALLOWED_ORIGINS": "https://gravity.squadplayz.com,https://squadplayz.com,https://www.squadplayz.com" },
   "exports": { "GameRoom": { "type": "durable-object", "storage": "sqlite" } },
   // At most 10 new rooms per minute and address.
   "ratelimits": [{ "name": "CREATE_LIMIT", "namespace_id": "4104", "simple": { "limit": 10, "period": 60 } }],
