@@ -281,6 +281,9 @@ export class Effects {
     this.marker.add(inkRing, inkTri, mk(shape, P.yellow, 1), mk(tri, P.yellow, 1));
     this.marker.rotation.order = 'YXZ'; this.marker.visible = false;
     this.group.add(this.marker);
+    // a career boss: the same ring in pink, with teeth
+    const teeth = new THREE.Shape(); for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2, r = i % 2 ? 0.8 : 1.02; teeth[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } teeth.closePath(); const gap = new THREE.Path(); gap.absarc(0, 0, 0.68, 0, Math.PI * 2, true); teeth.holes.push(gap);
+    this.throne = new THREE.Group(); const inkTeeth = mk(teeth, P.black, 0); inkTeeth.scale.set(1.07, 1, 1.07); this.throne.add(inkTeeth, mk(teeth, P.pink, 1)); this.throne.visible = false; this.group.add(this.throne);
     this.pointer = new THREE.Group();
     const cone = new THREE.ConeGeometry(0.26, 0.4, 24).rotateX(Math.PI);
     const inkCone = new THREE.Mesh(hull(cone), INK);
@@ -291,9 +294,9 @@ export class Effects {
     this.plumb.visible = false; this.group.add(this.plumb);
   }
 
-  /** views: CharacterView[], chars: sim characters, me: human slot or -1 */
-  updateMarkers(chars, views, me, time) {
-    this.marker.visible = this.pointer.visible = this.plumb.visible = false;
+  /** views: CharacterView[], chars: sim characters, me: human slot or -1, boss: slot of a career boss or -1 */
+  updateMarkers(chars, views, me, time, boss = -1) {
+    this.throne.visible = this.marker.visible = this.pointer.visible = this.plumb.visible = false;
     for (let i = 0; i < 4; i++) {
       const b = this.blobs[i], c = chars && chars[i];
       if (!c || !c.active) { b.visible = false; continue; }
@@ -301,6 +304,7 @@ export class Effects {
       b.visible = over;
       const h = Math.max(0, p.y - 0.8), s = 0.56 * (1 - Math.min(0.55, h * 0.12));
       b.position.set(p.x, 0.015, p.z); b.scale.set(s, 1, s); b.material.opacity = (0.42 - Math.min(0.2, h * 0.04)) * LOOK.character.contact;
+      if (i === boss) { this.throne.visible = over; this.throne.position.set(p.x, 0.018, p.z); this.throne.rotation.y = time * 0.8; this.throne.scale.setScalar(1 + Math.min(0.8, Math.max(0, h - 1) * 0.14)); }
       if (i === me) {
         this.marker.visible = over; this.marker.position.set(p.x, 0.02, p.z); this.marker.rotation.y = c.facing;
         this.pointer.visible = p.y > -1; this.pointer.position.set(p.x, p.y + 1.38 + Math.sin(time * 5) * 0.07, p.z); this.pointer.rotation.y = time * 2.4;

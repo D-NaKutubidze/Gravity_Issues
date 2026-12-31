@@ -80,4 +80,20 @@ export const ROOF_STYLES = {
       p.fillStyle = 'rgba(255,245,229,.82)'; text('66 M ↓', 0.93, 0.5, -Math.PI / 2, 62); text('DO YOUR OWN STUNTS', 0.5, 0.945, 0, 56);
     },
   },
+
+  /** Open plan, in every direction. Carpet tiles, and last quarter's figures. */
+  office: {
+    seed: 23, fresh: 0.16, cols: 6, rows: 5, tones: ['#a7b4e0', '#9fadda', '#b0bce6', '#a3b1dd', '#b8c3ea', '#98a6d4'], border: [P.ivory, '#2b3a94'],
+    repairs: [[2.4, 4.6, 1.3, 0.9, 0.2]], drains: [[-6.6, -2.6], [6.4, 4.0]], puddles: [[-2.6, -4.4, 0.42, 1.3, 0.3], [6.5, 1.6, 0.5, 1.6, -0.2]], // coffee, probably
+    lay(g, h, { cw, ch, K }) {
+      const t = K * 1; for (let i = 0; i * t < cw; i++) for (let j = 0; j * t < ch; j++) { g.fillStyle = (i + j) % 2 ? 'rgba(70,84,170,.20)' : 'rgba(255,255,255,.07)'; g.fillRect(i * t, j * t, t, t); g.strokeStyle = 'rgba(60,70,150,.18)'; g.lineWidth = 3; for (let k = 14; k < t; k += 22) { g.beginPath(); if ((i + j) % 2) { g.moveTo(i * t + k, j * t + 6); g.lineTo(i * t + k, (j + 1) * t - 6); } else { g.moveTo(i * t + 6, j * t + k); g.lineTo((i + 1) * t - 6, j * t + k); } g.stroke(); } }
+      h.strokeStyle = '#707070'; h.lineWidth = 5; for (let i = 1; i * t < cw; i++) { h.beginPath(); h.moveTo(i * t, 0); h.lineTo(i * t, ch); h.stroke(); } for (let j = 1; j * t < ch; j++) { h.beginPath(); h.moveTo(0, j * t); h.lineTo(cw, j * t); h.stroke(); }
+    },
+    mark(p, { cw, ch, X, Z, text }) {
+      const cx = cw / 2, cy = ch / 2, R = 268; let a0 = -Math.PI / 2; p.lineJoin = 'round'; // where the day goes
+      for (const [k, c, t, r] of [[0.62, '#ff4f7e', 'FALLING', 0.52], [0.26, '#ffd23a', 'COFFEE', 0.62], [0.12, '#35c9f0', 'WORK', 0.66]]) { const a1 = a0 + k * Math.PI * 2, m = (a0 + a1) / 2; p.beginPath(); p.moveTo(cx, cy); p.arc(cx, cy, R, a0, a1); p.closePath(); p.fillStyle = c; p.fill(); p.strokeStyle = P.black; p.lineWidth = 11; p.stroke(); p.fillStyle = P.black; text(t, (cx + Math.cos(m) * R * r) / cw, (cy + Math.sin(m) * R * r) / ch, 0, k > 0.5 ? 58 : k > 0.2 ? 48 : 38); a0 = a1; }
+      p.fillStyle = 'rgba(255,245,229,.86)'; for (const [x, z, a, t] of [[-6.6, 4.9, 0, '← EXIT'], [6.7, -2.9, 0, 'EXIT →'], [4.5, 5.6, 0, 'EXIT ↓'], [-2.6, -5.7, 0, '↑ EXIT']]) text(t, X(x) / cw, Z(z) / ch, a, 66);
+      p.fillStyle = 'rgba(43,58,148,.74)'; text('MIND THE DEADLINE', 0.5, 0.945, 0, 58); text('90 M ↓', 0.045, 0.32, Math.PI / 2, 62); text('HR IS DOWNSTAIRS', 0.955, 0.66, -Math.PI / 2, 50);
+    },
+  },
 };

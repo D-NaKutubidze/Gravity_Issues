@@ -235,7 +235,7 @@ export class UI {
     const g = this.g, P = new Progress(g.settings.career), b = g.building ?? BUILDINGS[0], S = $('#career'), top = BUILDINGS.at(-1).height, me = byId[g.settings.character];
     $('.climb ol', S).innerHTML = BUILDINGS.map((x, i) => {
       const open = P.open(x.id), stars = P.stars(x.id);
-      return `<li class="${x === b ? 'on' : ''}${open ? '' : ' shut'}"><button data-build="${x.id}"${open ? '' : ' disabled'} aria-pressed="${x === b}"><i style="--h:${x.height / top}"></i><span><b>${x.name}</b><em>${open ? x.rule : `Win the ${BUILDINGS[i - 1].name} first`}</em></span><small>${x.height} M</small><span class="stars" role="img" aria-label="${stars.filter(Boolean).length} of 3 stars">${stars.map((s) => `<u class="${s ? 'yes' : ''}">★</u>`).join('')}</span></button>${x === b ? `<div class="job"><ul class="goals">${this._goals(b, P.of(b.id))}</ul><div class="foes"><b>UP THERE</b>${castOf(b, me.id, ROSTER).map((id) => `<img alt="${byId[id].name}" src="${this.portraits[id]}" style="--c:${byId[id].color}">`).join('')}</div></div>` : ''}</li>`;
+      return `<li class="${x === b ? 'on' : ''}${open ? '' : ' shut'}"><button data-build="${x.id}"${open ? '' : ' disabled'} aria-pressed="${x === b}"><i style="--h:${x.height / top}"></i><span><b>${x.name}</b>${x === b ? `<em>${x.rule}</em>` : ''}</span><small>${x.height} M</small>${open ? `<span class="stars" role="img" aria-label="${stars.filter(Boolean).length} of 3 stars">${stars.map((s) => `<u class="${s ? 'yes' : ''}">★</u>`).join('')}</span>` : `<em class="lock">Win the ${BUILDINGS[i - 1].name} first</em>`}</button>${x === b ? `<div class="job"><ul class="goals">${this._goals(b, P.of(b.id))}</ul><div class="foes"><b>${b.rules.boss ? `BOSS: ${byId[castOf(b, me.id, ROSTER)[0]].name}` : 'UP THERE'}</b>${castOf(b, me.id, ROSTER).map((id, n) => `<img class="${b.rules.boss && !n ? 'boss' : ''}" alt="${byId[id].name}" src="${this.portraits[id]}" style="--c:${byId[id].color}">`).join('')}</div></div>` : ''}</li>`;
     }).reverse().join('');
     const pair = glovesOf(g.settings), got = BUILDINGS.filter((x) => P.gloves(x.id)), chip = (id, name) => `<button data-gloves="${id}" class="${(pair ?? '') === id ? 'on' : ''}">${name}</button>`;
     $('.gear', S).hidden = !got.length; // nothing to choose from yet
@@ -246,10 +246,10 @@ export class UI {
   _goals(b, bits, fresh = 0) { return b.goals.map((x, i) => `<li class="${bits & (1 << i) ? 'yes' : ''}${fresh & (1 << i) ? ' new' : ''}" style="--d:${0.35 + i * 0.32}s"><u>★</u>${x.text}</li>`).join(''); }
 
   /** After a career match. */
-  verdict(b, { won, fresh, progress }) {
+  verdict(b, { won, fell = true, fresh, progress }) {
     const V = $('#verdict'), next = BUILDINGS[BUILDINGS.indexOf(b) + 1];
-    $('h2', V).innerHTML = won ? `${b.name}<br>IS YOURS!` : 'BACK ON<br>THE STREET'; V.classList.toggle('lost', !won);
-    $('.tag', V).textContent = won ? (next ? `Next: ${next.name}, ${next.height} metres. ${next.rule}` : 'That was the highest roof. For now.') : `${b.height} metres in one go. The lift is still going up.`;
+    $('h2', V).innerHTML = won ? `${b.name}<br>IS YOURS!` : fell ? 'BACK ON<br>THE STREET' : 'OUT OF<br>TIME!'; V.classList.toggle('lost', !won);
+    $('.tag', V).textContent = won ? (next ? `Next: ${next.name}, ${next.height} metres. ${next.rule}` : 'That was the highest roof. For now.') : fell ? `${b.height} metres in one go. The lift is still going up.` : 'When the clock runs out, whoever has fallen least gets the roof.';
     $('.goals', V).innerHTML = this._goals(b, progress.of(b.id), fresh);
     const prize = $('.prize', V); prize.hidden = !(fresh && progress.gloves(b.id)); prize.innerHTML = `All three stars: the <b>${b.gloves.name}</b> are yours. You’re wearing them.`;
     $('[data-act=next]', V).hidden = !(won && next); $('[data-act=rematch] span', V).textContent = won ? 'AGAIN' : 'TRY AGAIN'; $('[data-act=rematch]', V).classList.toggle('big', !(won && next));
@@ -289,7 +289,7 @@ export class UI {
   // ------------------------------------------------------------------ hud ---
   startHud(match) {
     const { sim, players, me } = match;
-    const card = (c) => `<div class="card${c.id === me ? ' me' : ''}" style="--c:${players[c.id].color}"><img alt="" src="${this.portraits[c.rosterId]}">${c.id === me ? '<small>YOU</small>' : ''}<div><b style="--fit:${Math.min(1, 7.9 / [...players[c.id].name].length).toFixed(2)}"><span>${esc(players[c.id].name)}</span></b><span class="lives">${'<i></i>'.repeat(sim.cfg.match.lives)}</span><div class="bal"><i></i></div></div></div>`;
+    const card = (c) => `<div class="card${c.id === me ? ' me' : ''}" style="--c:${players[c.id].color}"><img alt="" src="${this.portraits[c.rosterId]}">${c.id === me ? '<small>YOU</small>' : c.id === sim.boss?.slot ? '<small class="boss">BOSS</small>' : ''}<div><b style="--fit:${Math.min(1, 7.9 / [...players[c.id].name].length).toFixed(2)}"><span>${esc(players[c.id].name)}</span></b><span class="lives">${'<i></i>'.repeat(c.startLives)}</span><div class="bal"><i></i></div></div></div>`;
     const half = Math.ceil(sim.characters.length / 2); $('.cards.a').innerHTML = sim.characters.slice(0, half).map(card).join(''); $('.cards.b').innerHTML = sim.characters.slice(half).map(card).join('');
     this.cards = [...this.root.querySelectorAll('.card')].map((el) => ({ el, bal: $('.bal i', el), lives: [...el.querySelectorAll('.lives i')], v: -1, l: -1, dead: null }));
     this.el.feed.innerHTML = ''; this.el.shout.className = 'shout'; this.el.shout.textContent = ''; this.el.moment.className = 'moment'; this.shouts.clear(); this.moments.clear(); this.shown = this.told = null;

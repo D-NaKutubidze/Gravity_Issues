@@ -7,6 +7,7 @@ const GLOVES = {
   hazard: { cuff: P.black, skin: ['#ffd800', P.black] },
   velvet: { cuff: '#ffcf52', skin: ['#d3163f'], knob: '#ffcf52' },
   gold: { cuff: P.ivory, skin: ['#ffb300'], star: '#e3204c' },
+  suit: { cuff: P.ivory, skin: ['#2b3a94', '#3f55c8'], knob: '#ffcf52' },
 };
 const TILT = new THREE.Vector3(0.18, 0.72, 0.68).normalize(), TURN = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), TILT);
 /** A ball in slices, every other one in the other colour. The cuts are the same planes for every ball, so stripes run on from one to the next. */

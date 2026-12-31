@@ -61,11 +61,41 @@ test('car park: no gravity events; the bumpers hold until they have said goodbye
   }
 });
 
-test('hotel and cinema: only their own kind of gravity, and somebody always wins', () => {
-  for (const [id, kind] of [['hotel', 'low'], ['cinema', 'heavy']]) for (let seed = 1; seed <= 4; seed++) {
+test('hotel, cinema and office: only their own kind of gravity, and somebody always wins', () => {
+  for (const [id, kind] of [['hotel', 'low'], ['cinema', 'heavy'], ['office', 'side']]) for (let seed = 1; seed <= 4; seed++) {
     const { s, log } = play(buildingOf(id), seed), kinds = new Set(log.filter((e) => e.type === 'gravityStart').map((e) => e.kind));
     assert.deepEqual([...kinds], [kind], id); assert.ok(s.winner, id); assert.ok(!log.some((e) => e.type === 'crumble') || s.suddenDeath, 'the roof stays whole'); s.dispose();
   }
+});
+
+test('boss: more lives, a quicker dash, and nobody else gets either', () => {
+  const s = host(buildingOf('office')).sim, [me, boss, other] = s.characters; assert.equal(s.boss.slot, 1);
+  assert.deepEqual([me, boss, other].map((c) => c.lives), [3, 4, 3]); assert.deepEqual([me, boss, other].map((c) => c.haste), [1, 0.5, 1]); s.dispose();
+  for (const b of BUILDINGS.filter((x) => !x.rules.boss)) { const q = host(b).sim; assert.equal(q.boss, null); assert.ok(q.characters.every((c) => c.haste === 1 && c.lives === b.rules.match.lives)); q.dispose(); }
+});
+
+/** The office with nobody at the controls. `off` throws a toy over the edge, too far out to come back. */
+function office() {
+  const h = host(buildingOf('office'), 7), s = h.sim, log = []; h.bots.fill(null); s.countdown = 0.01;
+  const run = (sec) => { for (let i = 0; i < sec * 60 && s.phase !== 'over'; i++) { h.step([]); log.push(...s.events); s.events.length = 0; } }; run(0.1); s.bumper.pop(); run(0.2);
+  const off = (c) => { c.spawn(s.arena.halfX + 2.4, -8.2, 2, 0); c.protectT = 0; c.ledgeCd = 9; c.lastHitBy = 0; c.lastHitT = 0; }; return { s, log, run, off, of: (t) => log.filter((e) => e.type === t) };
+}
+
+test('boss: every fall tilts the office, but never twice at once', () => {
+  const { s, run, off, of } = office(), boss = s.characters[1]; s.gravity.nextAt = 99;
+  off(s.characters[2]); run(1); assert.equal(of('ko').length, 1); assert.equal(of('grudge').length, 0, 'the others have nothing to say'); assert.equal(s.gravity.nextAt, 99);
+  off(boss); run(1.5); assert.equal(of('grudge').length, 1); assert.equal(s.gravity.phase, 'warn', 'with the usual warning first'); assert.equal(s.gravity.kind ?? of('gravityWarn').at(-1).kind, 'side');
+  off(boss); run(0.5); assert.equal(of('ko').length, 3); assert.equal(of('grudge').length, 1, 'already announced'); run(CONFIG.gravity.warning); assert.equal(s.gravity.phase, 'active'); s.dispose();
+});
+
+test('boss: gone for good means the match is won, whoever else is still up there', () => {
+  const { s, run, off } = office(), [me, boss, other] = s.characters; boss.lives = 1; off(boss); run(1);
+  assert.equal(s.phase, 'over'); assert.equal(s.winner, me); assert.ok(other.alive && other.lives === 3); s.dispose();
+});
+
+test('boss: when the clock runs out the extra life is no head start', () => {
+  const { s, run, off } = office(), [me, boss, other] = s.characters; off(other); run(1); off(boss); run(1); assert.deepEqual([me.lives, boss.lives, other.lives], [3, 3, 2]);
+  s.timeLeft = 0.01; run(0.2); assert.equal(s.phase, 'over'); assert.equal(s.winner, me, 'three lives each, but only one of them has fallen'); s.dispose();
 });
 
 test('narrow roof: it can break in sudden death, and there is always something left to stand on', () => {
@@ -91,6 +121,7 @@ test('stars: counted from what happens, the first two only for a win', () => {
   { const g = new Goals(buildingOf('hotel'), fake(), 0); assert.equal(g.on({ type: 'ko', id: 1, by: 0, gravity: null }), null); assert.equal(g.on({ type: 'ko', id: 1, by: 2, gravity: 'low' }), null); assert.equal(g.on({ type: 'ko', id: 1, by: 0, gravity: 'low' }).id, 'lowko'); }
   { const s = fake(), g = new Goals(buildingOf('cinema'), s, 0); g.on({ type: 'throw', id: 0, target: 1, tick: 100 }); assert.equal(g.on({ type: 'ko', id: 2, by: 0, tick: 150 }), null, 'somebody else fell'); assert.equal(g.on({ type: 'ko', id: 1, by: 0, tick: 700 }), null, 'too long ago');
     g.on({ type: 'throw', id: 0, target: 1, tick: 800 }); assert.equal(g.on({ type: 'ko', id: 1, by: 0, tick: 880 }).id, 'throwko'); s.winner = s.characters[0]; assert.equal(g.bits, 7); s.characters[0].lives = 1; assert.equal(g.bits, 5, 'one life left is one too few'); }
+  { const g = new Goals(buildingOf('office'), fake(), 0), ko = (by, gravity) => g.on({ type: 'ko', id: 1, by, gravity }); assert.equal(ko(0, 'side'), null, 'one is not enough'); assert.equal(ko(0, null), null); assert.equal(ko(2, 'side'), null); assert.equal(ko(0, 'side').id, 'sideko'); }
 });
 
 test('stars: every one of them can be won', () => {
@@ -98,7 +129,7 @@ test('stars: every one of them can be won', () => {
 });
 
 test('progress: doors open one after the other, stars add up, nonsense is ignored', () => {
-  const p = new Progress(); assert.ok(p.open('garage') && !p.open('hotel') && !p.open('cinema')); assert.equal(p.next.id, 'garage');
+  const p = new Progress(); assert.ok(p.open('garage') && !p.open('hotel') && !p.open('cinema') && !p.open('office')); assert.equal(p.next.id, 'garage');
   assert.equal(p.add('garage', 6), 6); assert.ok(!p.open('hotel'), 'stars alone do not open a door'); assert.equal(p.add('garage', 5), 1, 'only what is new'); assert.ok(p.open('hotel') && !p.open('cinema') && p.gloves('garage')); assert.equal(p.next.id, 'hotel');
   assert.equal(new Progress(p.toString()).toString(), p.toString());
   for (const bad of ['garage:x,moon:7,hotel:-1,,:', 'hotel', 'garage:0', '9', undefined]) assert.equal(new Progress(bad).toString(), '', String(bad));

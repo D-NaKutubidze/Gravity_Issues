@@ -8,6 +8,7 @@ export const TOWERS = {
   garage: { skin: SKIN.RIBBON, color: '#8fa6ea', trim: '#4a3aa8', seed: 0.31, belt: '#ffe23d', sign: ['CAR', 'PARK'], paint: [P.yellow, P.black], at: -1 },
   hotel: { skin: SKIN.PIERS, color: '#f3a7b4', trim: '#8a2f63', seed: 0.77, belt: '#ffe3b8', sign: ['H', 'O', 'T', 'E', 'L'], paint: ['#ff2f86', P.ivory], at: 1 },
   cinema: { skin: SKIN.GLASS, color: '#7a52cc', trim: '#ffcf52', seed: 0.52, belt: '#ff5f7e', sign: ['M', 'O', 'V', 'I', 'E', 'S'], paint: ['#ff2a55', P.yellow], at: -1 },
+  office: { skin: SKIN.GLASS, color: '#4f8cf4', trim: '#2b3a94', seed: 0.19, belt: '#dfe7ff', sign: ['O', 'F', 'F', 'I', 'C', 'E'], paint: ['#2b3a94', P.ivory], at: 1 },
 };
 const FLOOR = 3.3;
 
@@ -55,6 +56,9 @@ export class CareerBlock {
       for (let k = -X; k < X; k += 1.5) for (const s of [-1, 1]) kit.box(x + k + 0.75, s * Z, 1.5, 0.8, top, top + 0.8, { color: i++ % 4 < 2 ? P.pink : P.ivory });
       for (let k = -Z + 0.4; k < Z - 0.4; k += 1.5) for (const s of [-1, 1]) kit.box(x + s * X, k + 0.7, 0.8, 1.5, top, top + 0.8, { color: i++ % 4 < 2 ? P.ivory : P.pink });
       kit.box(x + 5.6, -4.4, 3.2, 1.6, top + 0.2, top + 0.9, { color: '#ff5f7e' }); kit.box(x + 5.4, -4.4, 1.7, 1.3, top + 0.9, top + 1.4, { color: '#8fe9ff' });
+    } else if (b.id === 'cinema') { // popcorn, projector, and the star in the middle
+      kit.prism(x - 4.6, -5.4, 0.7, 0.95, top, top + 1.8, 12, { color: '#ff2a45', roof: '#fff0c0' }); kit.prism(x - 4.6, -5.4, 0.85, 0.3, top + 1.8, top + 2.4, 9, { color: '#fff0c0' }); kit.box(x + 4.4, -5.6, 1.9, 1.2, top, top + 0.9, { color: '#2c2150' }); kit.prism(x, 0, 2.5, 2.5, top + 0.12, top + 0.17, 5, { color: '#ffcf2e', roof: '#ffcf2e' });
+      kit.box(x, -7.4, 7, 0.4, top + 2, top + 4.2, { skin: SKIN.GLOW, color: '#ffd0da', seed: 0.3 }); for (const s of [-1, 1]) kit.box(x + s * 2.6, -7.5, 0.25, 0.25, top, top + 2, { color: '#1b0c33' });
     } else {
       kit.box(x - 5.9, -4.6, 3.2, 2.2, top, top + 2.3, { color: '#ffe9cf' }); kit.box(x - 5.9, -4.6, 3.6, 2.6, top + 2.3, top + 2.55, { color: L.trim }); kit.box(x, 0, 1.8, d - 1, top + 0.12, top + 0.16, { color: '#ff2f55' });
       for (const s of [-1, 1]) { kit.box(x + 6.6, s * 5, 1.2, 1.2, top, top + 0.7, { color: '#ffb27a' }); kit.box(x + 6.6, s * 5, 0.25, 0.25, top + 0.7, top + 2.6, { color: '#a8643a' }); kit.prism(x + 6.6, s * 5, 1.5, 0.2, top + 2.4, top + 3.3, 7, { color: '#49c98a' }); }

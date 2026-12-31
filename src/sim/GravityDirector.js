@@ -104,6 +104,14 @@ export class GravityDirector {
     this._updateVector();
   }
 
+  /** A boss has been humiliated: the next event comes at once, or the one that is on lasts longer. Returns whether that makes a difference. */
+  hurry() {
+    if (!this.scheduling || this.phase === 'warn') return false;
+    if (this.phase === 'active') { const more = 5 - this.t; if (more < 1) return false; this.t += more; this.duration += more; return true; }
+    const soon = this.clock + this.G.warning + 0.6; if (this.nextAt <= soon + 1) return false;
+    this.nextAt = soon; return true;
+  }
+
   _activate() {
     const g = this.G;
     this.phase = 'active';

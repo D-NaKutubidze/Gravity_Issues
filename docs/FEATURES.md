@@ -98,8 +98,9 @@
 
 ## Career mode
 
-- [x] Three buildings of 18, 42 and 66 m, each with its own roof, collision layout, rule, opponents and strength of bots
+- [x] Four buildings of 18, 42, 66 and 90 m, each with its own roof, collision layout, rule, opponents and strength of bots
 - [x] The city around them stands as high as it should; buildings already climbed are next door and further down
+- [x] A boss on the fourth: more lives, a quicker dash, and the floor tilts after every fall
 - [x] Three stars each: the win, a clean win, and something only this roof asks for. The third counts even if the match is lost
 - [x] All three stars of a building earn a pair of gloves in its colours: other paint, the same punch. Offline only
 - [x] Progress and the chosen gloves are kept in the browser

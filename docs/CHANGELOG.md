@@ -2,6 +2,15 @@
 
 The version and the commit are shown in the corner of the menu, in the F3 panel, in the browser console and by `/api/health`.
 
+## 1.6.0
+
+- Career mode, fourth building: Head Office (90 m) and the first boss. Four lives, a dash twice as often, a tie and a pink ring on the floor
+- Every time the boss falls, the office tilts: side gravity, with the usual warning. The boss out for good wins the match, whoever else is still up there
+- When the clock runs out in career mode, whoever has lost the fewest lives wins, so the boss's extra life is no head start; losing that way no longer talks about the street
+- The boss is Zip, or Bruiser if the player is Zip. Three stars earn the boss gloves
+- Career screen: only the chosen building is shown in full, the others are one line each
+- Online, PLAY and the first three buildings are unchanged: 64 recorded matches of 1.5.0 replay event for event
+
 ## 1.5.0
 
 - Career mode, the first three buildings: Car Park (18 m, the bumpers stay up for most of the match), Grand Hotel (42 m, low gravity), Movie Palace (66 m, heavy gravity on a narrow roof)

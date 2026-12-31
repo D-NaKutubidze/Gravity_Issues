@@ -142,6 +142,9 @@ function trim(id, prof, L, skin) {
   return parts;
 }
 
+/** Height of the middle of the mouth. */
+const mouthY = (L) => L.eyeY - 0.31;
+
 /** Everything that is identical for all instances of one roster entry. */
 const cache = new Map();
 function bodyAssets(id) {
@@ -149,7 +152,7 @@ function bodyAssets(id) {
   const L = LOOKS[id], R = ROSTER.find((r) => r.id === id);
   const prof = new Profile(L.profile);
   const stripe = (s) => L.stripes[Math.floor(s / 4) % L.stripes.length];
-  const [wr] = prof.sample(L.waist), my = L.eyeY - 0.31, wide = CELL.w / 200 / Math.max(0.4, prof.sample(my)[0]);
+  const [wr] = prof.sample(L.waist), my = mouthY(L), wide = CELL.w / 200 / Math.max(0.4, prof.sample(my)[0]);
   const body = merge([
     prof.mesh({ rings: 30, cosine: true, colorAt: () => R.color }),
     prof.mesh({ y0: prof.y0, y1: L.waist, offset: 0.02, rings: 10, cosine: true, colorAt: stripe }),
@@ -294,11 +297,26 @@ export function buildCharacter(id) {
     return { side: s, limb, shoe, anchor: new THREE.Vector3(s * L.hip, -0.36, 0) };
   });
   const contour = new Contour([[torso, A.bodyHull], ...arms.map((a, i) => [a.glove, A.gloveHulls[i]]), ...arms.map((a) => [a.limb.mesh, a.limb.geo]), ...legs.map((l) => [l.shoe, A.shoeHull]), ...legs.map((l) => [l.limb.mesh, l.limb.geo])], jelly, id === 'bruiser' ? '#C58BFF' : R.color);
+  /** A career boss wears a tie. It hangs where the body is, belly and all. */
+  let tie = null;
+  const boss = (on) => {
+    if (tie) { tie.visible = on; return; } if (!on) return; // made once, then only put on and taken off
+    // `half(k)` is half the width at k, 0 at the top and 1 at the bottom; every third stripe is yellow
+    const strip = (y0, len, half, rows, out, color) => {
+      const g = new THREE.BoxGeometry(2, 1, 1, 1, rows, 1), p = g.attributes.position, q = new THREE.Vector3();
+      for (let i = 0; i < p.count; i++) { const k = 0.5 - p.getY(i), x = p.getX(i) * half(k), y = y0 - k * len; prof.point(0, y, out + (p.getZ(i) > 0 ? 0.05 : 0), q); p.setXYZ(i, q.x + x, q.y, q.z); }
+      g.computeVertexNormals(); const f = paint(g, color(0)), c = f.attributes.color, v = f.attributes.position, tint = new THREE.Color();
+      for (let i = 0; i < v.count; i += 3) { tint.set(color((y0 - (v.getY(i) + v.getY(i + 1) + v.getY(i + 2)) / 3) / len)); for (let j = 0; j < 3; j++) c.setXYZ(i + j, tint.r, tint.g, tint.b); } return f;
+    };
+    const top = mouthY(L) - 0.05, parts = [strip(top, 0.12, (k) => 0.125 - k * 0.05, 2, 0.05, () => '#ff2a55'), strip(top - 0.1, 0.5, (k) => (k < 0.78 ? 0.065 + k * 0.115 : 0.155 * (1 - k) / 0.22 + 0.004), 18, 0.03, (k) => (Math.floor(k * 9) % 3 === 1 ? '#ffcf52' : '#ff2a55'))];
+    const g = merge(parts); tie = inked(g, hull(g), bodyInk, bodyMat); torso.add(tie);
+  };
+
   let worn = null;
   /** Own gloves, or a pair earned in career mode. The same size and the same punch. */
   const gloves = (id) => { if (id === worn) return; worn = id; arms.forEach((a, i) => { const p = id && prizeGlove(id, a.side, L.glove); a.glove.geometry = p ? p.geo : A.gloves[i]; a.glove.children[0].geometry = p ? p.ink : A.gloveHulls[i]; }); };
   return {
-    contour, root, torso, gloves, eyes, mouth, atlas, arms, legs, mat, jelly, look: L, roster: R,
+    contour, root, torso, gloves, boss, eyes, mouth, atlas, arms, legs, mat, jelly, look: L, roster: R,
     dispose() { for (const l of [...arms, ...legs]) l.limb.dispose(); atlas.dispose(); mat.dispose(); bodyMat.dispose(); bodyInk.dispose(); lidMat.dispose(); mouth.material.dispose(); contour.dispose(); },
   };
 }

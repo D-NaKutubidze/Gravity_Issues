@@ -136,7 +136,10 @@ export class Game {
   /** Everything but career mode happens on the online roof. */
   _home() { this.building = null; this.stage.move(null); }
   /** The player's toy wears what it has earned. Online nobody else would see it, so there it stays in the wardrobe. */
-  _dress(on = true) { const pair = on ? glovesOf(this.settings) : null; for (const [id, v] of this.views) v.m.gloves(id === this.settings.character ? pair : null); }
+  _dress(on = true) {
+    const pair = on ? glovesOf(this.settings) : null;
+    for (const [id, v] of this.views) { v.m.boss(false); v.m.gloves(id === this.settings.character ? pair : null); }
+  }
 
   toMenu(cut = false) { this._quitNet(); this._leave(); this._home(); this._dress(false); this.state = 'menu'; this._setScene(new MenuScene(this), cut); this.ui.show('menu'); }
   toSelect() { if (this.net) { this.toLobby(); return; } this._leave(); this._home(); this._dress(); this.state = 'select'; this._setScene(new SelectScene(this), false); this.ui.show('select'); }
@@ -161,11 +164,12 @@ export class Game {
 
   /** The end of a career match, one way or the other: count the stars, keep them, show them. */
   _toVerdict() {
-    const { sim, me, players, goals, building: b } = this.match, won = sim.winner?.id === me, bits = goals.bits, progress = new Progress(this.settings.career), fresh = progress.add(b.id, bits);
+    const { sim, me, players, goals, building: b } = this.match, won = sim.winner?.id === me, fell = !this.match.human.alive, bits = goals.bits, progress = new Progress(this.settings.career), fresh = progress.add(b.id, bits);
     if (fresh) this.settings.set('career', progress.toString());
     if (fresh && progress.gloves(b.id)) this.settings.set('gloves', b.gloves.id);
     const order = sim.ranking().map((c) => c.rosterId); if (!won) order.push(...order.splice(order.indexOf(players[me].char), 1)); // out is out, whoever fell after that
-    this._leave(); this._dress(); this.state = 'verdict'; this._setScene(new ResultsScene(this, order), true); this.ui.show('verdict'); this.ui.verdict(b, { won, fresh, progress });
+    const boss = sim.boss && players[sim.boss.slot].char;
+    this._leave(); this._dress(); if (boss) this.views.get(boss).m.boss(true); this.state = 'verdict'; this._setScene(new ResultsScene(this, order), true); this.ui.show('verdict'); this.ui.verdict(b, { won, fell, fresh, progress });
     for (let i = 0; i < 3; i++) if (fresh & (1 << i)) setTimeout(() => { if (this.state === 'verdict') this.audio.play('perfect'); }, 350 + i * 320);
   }
 
@@ -173,7 +177,7 @@ export class Game {
     if (this.net) { this.net.say({ t: 'start' }); return; } // online the server starts it, for everybody
     this._leave();
     if (this.building) this.stage.move(this.building);
-    this._dress(); const m = new Match(this, this.settings.character, this.building); if (this.building) m.goals = new Goals(this.building, m.sim, m.me);
+    this._dress(); const m = new Match(this, this.settings.character, this.building); if (m.sim.boss) m.views[m.sim.boss.slot].m.boss(true); if (this.building) m.goals = new Goals(this.building, m.sim, m.me);
     this._beginMatch(m);
   }
 

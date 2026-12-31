@@ -25,7 +25,8 @@ export const initPhysics = () => (ready ??= RAPIER.init());
 export class Simulation {
   /**
    * @param {{seed?: number, roster: string[], arena?: object, rules?: object}} opts one roster id per slot. `arena` is a layout like
-   *   ARENA; `rules` replaces single values of the CONFIG sections match, gravity, bumper and crumble. Online matches use neither.
+   *   ARENA; `rules` replaces single values of the CONFIG sections match, gravity, bumper and crumble, and may name a
+   *   `boss`: {slot, lives, haste}. Slot 0 is the one who has to beat it. Online matches use neither.
    */
   constructor({ seed = (Math.random() * 2 ** 32) >>> 0, roster, arena = ARENA, rules = null }) {
     this.seed = seed;
@@ -54,6 +55,9 @@ export class Simulation {
       this.colliderMap.set(c.collider.handle, c);
       return c;
     });
+
+    this.boss = rules?.boss ?? null;
+    if (this.boss) { const b = this.characters[this.boss.slot]; b.lives = b.startLives = this.boss.lives; b.haste = this.boss.haste; }
 
     this.phase = 'countdown'; // countdown | fight | over
     this.countdown = this.cfg.match.introTime + this.cfg.match.countdown;
@@ -202,6 +206,7 @@ export class Simulation {
     if (!down.length) return;
     if (this.phase === 'over') { for (const c of down) { c.respawnT = 0.6; c.disable(); } return; }
     for (const c of down) this._knockout(c);
+    if (this.boss && !this.characters[this.boss.slot].alive && this.characters[0].alive) { this._finish(this.characters[0]); return; } // the rest go home
     const left = this.characters.filter((c) => c.alive);
     if (left.length === 1) this._finish(left[0]);
     else if (left.length === 0) {
@@ -221,7 +226,7 @@ export class Simulation {
     const out = c.lives <= 0;
     this.emit('ko', { id: c.id, by: by ? by.id : null, lives: c.lives, out, x: c.pos.x, z: c.pos.z, gravity: this.gravity.kind });
     if (out) { c.alive = false; c.state = 'out'; c.eliminatedAt = ++this.outOrder; }
-    else { c.state = 'dead'; c.respawnT = this.cfg.match.respawnDelay; }
+    else { c.state = 'dead'; c.respawnT = this.cfg.match.respawnDelay; if (c.id === this.boss?.slot && this.gravity.hurry()) this.emit('grudge', { id: c.id }); }
   }
 
   _respawn(c) {
@@ -259,7 +264,7 @@ export class Simulation {
   _timeUp() {
     let pool = this.characters.filter((c) => c.alive);
     const keep = (f) => { const m = Math.max(...pool.map(f)); pool = pool.filter((c) => f(c) === m); };
-    keep((c) => c.lives);
+    keep((c) => c.lives - c.startLives); // whoever has lost the fewest
     if (pool.length > 1) keep((c) => c.stats.kos);
     if (pool.length > 1) keep((c) => Math.round(c.respawnT > 0 ? 0 : c.balance));
     if (pool.length === 1) { this._finish(pool[0]); return; }

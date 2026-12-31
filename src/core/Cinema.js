@@ -105,9 +105,9 @@ export class Cinema {
     rig.duel = left.length === 2 && m.actors.length > 2; // two from the start: that is just a small match
     if (this.victim && this.victim.pos.y > -1) this.victim = null; // the server knew better, or a miracle
     if (this.victim || left.length < 2) return;
-    const lost = left.filter((c) => this._doomed(c));
-    if (lost.length < left.length - 1) return;
-    this.victim = lost.reduce((a, b) => (b.pos.y > a.pos.y ? b : a));
+    const lost = left.filter((c) => this._doomed(c)), boss = m.sim.boss && lost.find((c) => c.id === m.sim.boss.slot); // with the boss gone it is over, whoever else is still up there
+    if (lost.length < left.length - 1 && !boss) return;
+    this.victim = boss || lost.reduce((a, b) => (b.pos.y > a.pos.y ? b : a));
     if (!m.online) this._slow(); // online the clock belongs to everybody: there it waits for the server's word
   }
 

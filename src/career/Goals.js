@@ -15,6 +15,7 @@ export class Goals {
     else if (e.type === 'throw' && e.id === me) this.thrown.set(e.target, e.tick);
     else if (e.type === 'ko' && e.by === me && e.id !== me) {
       if (e.gravity === 'low') what = 'lowko';
+      if (e.gravity === 'side') what = 'sideko';
       if (e.tick - (this.thrown.get(e.id) ?? -1e9) < 4 * TICKS) what = this.has('throwko') ? 'throwko' : what;
     }
     const i = this.list.findIndex((g) => g.id === what); if (i < 0) return null;

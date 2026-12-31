@@ -93,6 +93,38 @@ export const BUILDINGS = [
     ],
     gloves: { id: 'gold', name: 'GOLDEN GLOVES' },
   },
+  {
+    id: 'office', name: 'HEAD OFFICE', height: 90, theme: 'office',
+    rule: 'Boss fight on a floor that tilts.',
+    intro: 'Every time the boss falls, the office tilts.',
+    bots: ['normal', 'easy'], prefer: ['zip', 'bruiser', 'bubble', 'bonk'], // the first one is the boss; plays the player that toy, somebody else runs the place today
+    rules: {
+      match: { duration: 100, lives: 3 }, gravity: { kinds: ['side'], minInterval: 14, maxInterval: 18, minDuration: 6, maxDuration: 8 }, crumble: { startAt: -1, duelFrom: 1e9 },
+      boss: { slot: 1, lives: 4, haste: 0.5 },
+    },
+    arena: {
+      ...SLAB, halfX: 9, halfZ: 7, strips: 6,
+      solids: [
+        { id: 'desk', x: -4.3, y: 0.42, z: 0.9, hx: 0.62, hy: 0.42, hz: 1.15 }, // something to hold on to when the floor goes the other way
+        { id: 'desk', x: 4.3, y: 0.42, z: -0.9, hx: 0.62, hy: 0.42, hz: 1.15 },
+        { id: 'cooler', x: -7.7, y: 1.05, z: -5.9, hx: 0.55, hy: 1.05, hz: 0.55 },
+        { id: 'copier', x: 7.2, y: 0.62, z: -5.8, hx: 1.0, hy: 0.62, hz: 0.75 },
+      ],
+      barriers: [{ x: -0.6, z: -6.86, hx: 2.6, hy: 0.24, hz: 0.14 }, { x: -8.86, z: 2.4, hx: 0.14, hy: 0.24, hz: 1.9 }, { x: 8.86, z: 2.4, hx: 0.14, hy: 0.24, hz: 1.9 }],
+      props: [
+        { type: 'crate', x: -6.4, z: -5.8 }, { type: 'crate', x: -5.6, z: -5.4 }, { type: 'crate', x: 5.4, z: -5.9 }, { type: 'crate', x: 7.6, z: 5.7 }, { type: 'crate', x: 6.8, z: 6.0 },
+        { type: 'barrel', x: -7.9, z: -4.6 }, { type: 'barrel', x: -7.7, z: 5.8 },
+      ],
+      starts: [{ x: 0, z: 3.4 }, { x: -2.3, z: -2.8 }, { x: 5.6, z: 3.2 }, { x: -5.6, z: -2.8 }],
+      respawns: [{ x: 0, z: 0 }, { x: -2, z: 3.6 }, { x: 2, z: 3.6 }, { x: 2, z: -3.6 }, { x: -2, z: -3.6 }, { x: 6.4, z: 2.4 }, { x: -6.4, z: -2.2 }],
+    },
+    goals: [
+      { id: 'win', text: 'Beat the boss' },
+      { id: 'spare', text: 'Win with 2 lives left' },
+      { id: 'sideko', text: 'Knock 2 toys off while the floor tilts', count: 2 },
+    ],
+    gloves: { id: 'suit', name: 'BOSS GLOVES' },
+  },
 ];
 
 export const buildingOf = (id) => BUILDINGS.find((b) => b.id === id) ?? null;

@@ -147,4 +147,43 @@ export const DECOR = {
     },
     update(v, dt, t) { v.sign.update(t); v.beams.forEach((b, i) => b.rotation.set(-0.42 + Math.sin(t * 0.37 + i * 2) * 0.16, 0, (i ? 0.28 : -0.28) + Math.sin(t * 0.5 + i * 2.4) * 0.38)); },
   },
+
+  /** Two desks, a copier with opinions, water. And paper, everywhere. */
+  office: {
+    lip: '#3a4aa8', kerb: ['#2b3a94', P.ivory],
+    build({ add, part, solids: [a, b, cooler, copier], D }) {
+      for (const [i, d] of [a, b].entries()) {
+        part(i ? 0 : 1); const s = i ? -1 : 1, t = d.hy * 2; // the screens face the middle
+        add(box(d.hx * 2, 0.09, d.hz * 2, 0.03), d.x, t - 0.045, d.z, '#ffb870'); add(box(d.hx * 2 - 0.1, 0.05, d.hz * 2 - 0.1, 0.02), d.x, t - 0.11, d.z, '#c97b45');
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(box(0.1, t - 0.1, 0.1, 0.02, 1), d.x + sx * (d.hx - 0.08), (t - 0.1) / 2, d.z + sz * (d.hz - 0.08), P.black);
+        add(box(0.5, 0.56, 0.8, 0.05), d.x, 0.32, d.z + 0.62, '#dfe4ff'); for (const y of [0.18, 0.42]) add(box(0.04, 0.05, 0.24, 0.015, 1), d.x + s * 0.27, y, d.z + 0.62, P.black);
+        add(cyl(0.05, 0.13, 0.16, 12), d.x - s * 0.18, t + 0.07, d.z - 0.25, P.black); add(box(0.1, 0.62, 0.98, 0.05), d.x - s * 0.18, t + 0.44, d.z - 0.25, P.black); add(box(0.04, 0.5, 0.86, 0.02), d.x - s * 0.13, t + 0.44, d.z - 0.25, '#7fe6ff');
+        for (const [k, h] of [0.16, 0.24, 0.12, 0.34].entries()) add(box(0.03, h, 0.12, 0.01, 1), d.x - s * 0.105, t + 0.24 + h / 2, d.z - 0.52 + k * 0.18, k === 3 ? P.pink : '#2b3a94'); // figures are up
+        add(box(0.24, 0.04, 0.6, 0.015), d.x + s * 0.24, t + 0.02, d.z - 0.25, P.ivory); add(cyl(0.075, 0.075, 0.15, 14), d.x + s * 0.2, t + 0.08, d.z + 0.45, P.pink); add(new THREE.TorusGeometry(0.05, 0.016, 6, 14), d.x + s * 0.2, t + 0.08, d.z + 0.55, P.pink);
+        for (let k = 0; k < 5; k++) add(box(0.34, 0.028, 0.26, 0.006, 1).rotateY(k * 0.23), d.x - s * 0.1, t + 0.015 + k * 0.03, d.z + 0.8, k % 2 ? '#ffffff' : '#e8e4f6');
+      }
+      part(1, 3);
+      add(box(0.94, 1.12, 0.94, 0.09), cooler.x, 0.57, cooler.z, '#f4f0ff'); add(box(0.6, 0.34, 0.1, 0.03), cooler.x, 0.8, cooler.z + 0.47, '#2b3a94'); for (const [o, c] of [[-0.14, '#ff3d5e'], [0.14, '#35c9f0']]) add(box(0.1, 0.12, 0.16, 0.03), cooler.x + o, 0.86, cooler.z + 0.53, c);
+      add(cyl(0.2, 0.3, 0.16, 20), cooler.x, 1.2, cooler.z, '#8fe9ff'); add(cyl(0.4, 0.4, 0.66, 24), cooler.x, 1.6, cooler.z, '#49cdf5'); for (const y of [1.42, 1.62, 1.82]) add(new THREE.TorusGeometry(0.405, 0.03, 8, 26).rotateX(Math.PI / 2), cooler.x, y, cooler.z, '#d6f6ff'); add(new THREE.SphereGeometry(0.4, 22, 8, 0, 7, 0, 1.57).scale(1, 0.4, 1), cooler.x, 1.93, cooler.z, '#49cdf5');
+      part(0, 3);
+      const { x, z } = copier; add(box(1.86, 0.74, 1.36, 0.08), x, 0.4, z, '#e9e6fa'); add(box(1.94, 0.12, 1.44, 0.05), x, 0.82, z, '#2b3a94'); add(box(1.5, 0.16, 1.1, 0.05).rotateX(-0.5), x - 0.1, 1.12, z - 0.26, '#cfcbea'); add(box(1.2, 0.03, 0.86, 0.01), x - 0.1, 0.9, z + 0.02, '#8fffe0'); // left open, still scanning
+      add(box(0.36, 0.06, 0.3, 0.02), x + 0.68, 0.91, z + 0.42, P.black); add(ball(0.045), x + 0.62, 0.95, z + 0.42, '#2ee6a0'); add(ball(0.045), x + 0.75, 0.95, z + 0.42, '#ff3d5e'); for (const y of [0.22, 0.48]) add(box(1.5, 0.04, 0.06, 0.015, 1), x, y, z + 0.68, '#2b3a94');
+      add(box(0.62, 0.05, 0.8, 0.02), x - 1.0, 0.56, z, P.black); for (let k = 0; k < 4; k++) add(box(0.5, 0.02, 0.62, 0.005, 1).rotateY(k * 0.09), x - 1.02, 0.6 + k * 0.022, z, '#ffffff');
+      part(3); for (const [y, r, c] of [[-0.28, 0.13, '#35c9f0'], [-0.62, 0.1, '#dfe4ff']]) add(cyl(r, r, 9, 14).rotateZ(Math.PI / 2), 0.2, y, -D / 2 - 0.16, c);
+    },
+    extras(v, mat) {
+      v.sign = new RoofSign(v, { x: 0.9, y: 3.2, w: 7.4, h: 2.1, back: '#2b3a94', lines: [['HEAD OFFICE', 0.62, P.ivory], ['EMPLOYEE OF THE MONTH: THE BOSS', 0.34, '#ffd23a']], legs: 3.2, frame: P.black });
+      // a clock that is in more of a hurry than anybody else
+      const face = v._add(merge([paint(cyl(1.02, 1.02, 0.22, 34).rotateX(Math.PI / 2), P.black), paint(at(cyl(0.88, 0.88, 0.24, 34).rotateX(Math.PI / 2), 0, 0, 0.02), P.ivory), ...Array.from({ length: 12 }, (_, i) => paint(box(i % 3 ? 0.05 : 0.09, i % 3 ? 0.1 : 0.18, 0.05, 0.01, 1).translate(0, 0.72, 0.15).rotateZ(-i * Math.PI / 6), i % 3 ? '#2b3a94' : '#ff3d5e')), paint(at(cyl(0.08, 0.08, 3, 10), 0, -2.4, -0.05), P.black)]), mat); face.position.set(-5.2, 3.1, -v.layout.halfZ - 0.75);
+      v.hands = [[0.075, 0.46], [0.05, 0.68]].map(([w, l]) => { const m = new THREE.Mesh(paint(box(w, l, 0.04, 0.015, 1).translate(0, l / 2 - 0.06, 0), P.black), mat); m.position.copy(face.position); m.position.z += 0.19; v.group.add(m); return m; });
+      v.pieces.push({ sides: [3], objects: [face, ...v.hands] });
+      // paper on the wind
+      const n = 16; v.paper = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.34, 0.46), new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide, emissive: '#6d64a8' }), n); v.paper.frustumCulled = false; v.group.add(v.paper);
+      v.sheets = Array.from({ length: n }, (_, i) => ({ k: i / n, z: -9 + ((i * 7.3) % 18), y: 1.1 + ((i * 2.7) % 4), s: 0.7 + ((i * 1.9) % 1) * 0.6, r: i * 1.7 })); v._o = new THREE.Object3D();
+    },
+    update(v, dt, t) {
+      v.sign.update(t); v.hands[0].rotation.z = -t * 0.5; v.hands[1].rotation.z = -t * 6;
+      v.sheets.forEach((q, i) => { const k = (q.k + t * 0.035 * q.s) % 1, o = v._o; o.position.set(-16 + k * 32, q.y + Math.sin(t * 1.3 * q.s + q.r) * 0.7, q.z + Math.sin(t * 0.7 + q.r) * 1.1); o.rotation.set(t * 1.9 * q.s + q.r, t * 1.2 + q.r, Math.sin(t * 2.1 + q.r)); o.updateMatrix(); v.paper.setMatrixAt(i, o.matrix); }); v.paper.instanceMatrix.needsUpdate = true;
+    },
+  },
 };

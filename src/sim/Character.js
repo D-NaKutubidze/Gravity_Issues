@@ -54,7 +54,9 @@ export class Character {
     /** Sideways pull at this spot, see GravityDirector.feltAt. */
     this.felt = { x: 0, z: 0 };
 
-    this.lives = sim.cfg.match.lives;
+    this.lives = this.startLives = sim.cfg.match.lives;
+    /** Multiplies the pause between two dashes. 1 for everybody but a career boss. */
+    this.haste = 1;
     this.balance = CONFIG.balance.max;
     this.stamina = CONFIG.stamina.max;
     this.stats = { kos: 0, falls: 0, damage: 0, hits: 0, throws: 0, trips: 0, hangs: 0, saves: 0, moments: 0 };
@@ -331,7 +333,7 @@ export class Character {
       if (l < 0.2) { const f = this.forward(); mx = f.x; mz = f.z; } else { mx /= l; mz /= l; }
       this.attack = null;
       this.blocking = false;
-      this.dashCd = D.cooldown;
+      this.dashCd = D.cooldown * this.haste;
       this.dashT = D.duration;
       this.dashDir.x = mx; this.dashDir.z = mz;
       this.dashHits = new Set();

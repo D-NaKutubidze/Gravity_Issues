@@ -116,7 +116,7 @@ class MatchBase {
     mine.m.contour.update(h.active && this.sim.phase !== 'over' && isHidden(stage.camera.position, mine.pos, C.filter((c, i) => i !== this.me && c.active).map((c) => this.views[c.id].pos), this.props.filter((x) => x.lostT <= 0).map((x) => x.pos), ROOF), dt);
     stage.rig.fall = p ? p.pos : h.active && h.fallEmitted && this.sim.phase !== 'over' ? this.views[this.me].pos : null;
     stage.arena.updateProps(this.props, a);
-    stage.fx.updateMarkers(C, this.views, this.sim.phase === 'over' ? -1 : this.me, this.time);
+    stage.fx.updateMarkers(C, this.views, this.sim.phase === 'over' ? -1 : this.me, this.time, this.sim.phase === 'over' ? -1 : this.sim.boss?.slot);
   }
 }
 

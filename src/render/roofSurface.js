@@ -60,13 +60,14 @@ function paintRoof(L, S) {
   const [pc, p] = canvas(cw, ch); p.lineJoin = 'round';
   S.mark(p, { cw, ch, K, X, Z, text: (t, x, y, a, size = 94) => { p.save(); p.translate(cw * x, ch * y); p.rotate(a); p.font = `italic 900 ${size}px Kanit, Impact, sans-serif`; p.textAlign = 'center'; p.textBaseline = 'middle'; p.fillText(t, 0, 0); p.restore(); } });
   // --- grain, stains and wear, pixel by pixel
+  const fresh = S.fresh ?? 0;
   const img = g.getImageData(0, 0, cw, ch), a = img.data, pi = p.getImageData(0, 0, cw, ch), b = pi.data, hi = h.getImageData(0, 0, cw / 2, ch / 2), q = hi.data;
   for (let y = 0, i = 0; y < ch; y++) for (let x = 0; x < cw; x++, i += 4) {
     const big = n(x * 0.0052, y * 0.0052), mid = n(x * 0.021 + 40, y * 0.021), fine = n(x * 0.17, y * 0.17 + 9), grit = n(x * 0.61 + 3, y * 0.61);
     const stain = Math.max(0, big * 0.75 + mid * 0.25 - 0.50) * 1.1, l = 1 + (mid - 0.5) * 0.10 + (fine - 0.5) * 0.09 + (grit - 0.5) * 0.07;
     a[i] = a[i] * l * (1 - stain * 0.34); a[i + 1] = a[i + 1] * l * (1 - stain * 0.42); a[i + 2] = a[i + 2] * l * (1 - stain * 0.20);
     if (grit > 0.93) { a[i] += 24; a[i + 1] += 22; a[i + 2] += 16; } else if (grit < 0.055) { a[i] *= 0.80; a[i + 1] *= 0.74; a[i + 2] *= 0.84; }
-    if (b[i + 3]) { const wear = mid * 0.55 + fine * 0.45; b[i + 3] *= wear > 0.60 ? 0.34 : wear > 0.55 ? 0.72 : 1; if (b[i + 3] > 20 && !(x & 1) && !(y & 1)) { const o = ((y >> 1) * (cw >> 1) + (x >> 1)) * 4; q[o] += 7; } }
+    if (b[i + 3]) { const wear = mid * 0.55 + fine * 0.45; b[i + 3] *= wear > 0.60 + fresh ? 0.34 : wear > 0.55 + fresh ? 0.72 : 1; if (b[i + 3] > 20 && !(x & 1) && !(y & 1)) { const o = ((y >> 1) * (cw >> 1) + (x >> 1)) * 4; q[o] += 7; } }
   }
   for (let y = 0, i = 0; y < ch / 2; y++) for (let x = 0; x < cw / 2; x++, i += 4) { const v = q[i] + (n(x * 0.33, y * 0.33 + 9) - 0.5) * 20 + (n(x * 1.21 + 3, y * 1.21) - 0.5) * 16; q[i] = q[i + 1] = q[i + 2] = v; }
   g.putImageData(img, 0, 0); p.putImageData(pi, 0, 0); h.setTransform(1, 0, 0, 1, 0, 0); h.putImageData(hi, 0, 0); h.scale(0.5, 0.5);
