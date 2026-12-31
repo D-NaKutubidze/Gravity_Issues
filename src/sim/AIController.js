@@ -1,5 +1,5 @@
 import { CONFIG } from '../config.js';
-import { ARENA, edgeDistance, nearestEdge } from './arenaLayout.js';
+import { edgeDistance, nearestEdge } from './arenaLayout.js';
 import { BTN, makeCommand } from './command.js';
 import { clamp, wrapAngle, yawOf } from './math.js';
 import { createRng } from './rng.js';
@@ -100,7 +100,7 @@ export class AIController {
       let s = -d;
       s += (1 - o.balance / 100) * 2.2 * (0.5 + this.profile.vulture);
       if (o.helpless) s += 1.6 * this.profile.vulture;
-      s += clamp(2.5 - nearestEdge(o.pos.x, o.pos.z, this.sim.roof).score, 0, 2.5) * this.profile.edgePush;
+      s += clamp(2.5 - nearestEdge(o.pos.x, o.pos.z, this.sim.roof, this.sim.arena).score, 0, 2.5) * this.profile.edgePush;
       s += (o.lives - me.lives) * 0.35;
       // Do not gang up: a target that is already busy is less interesting.
       for (const a of this.sim.aiTargets ?? []) if (a.id !== this.id && a.target === o.id) s -= 1.5;
@@ -154,7 +154,7 @@ export class AIController {
         if (d > 3 && rng.chance(0.4)) this.mode = 'center'; else return;
       }
     }
-    const drift = me.felt.x * me.pos.x / ARENA.halfX + me.felt.z * me.pos.z / ARENA.halfZ;
+    const drift = me.felt.x * me.pos.x / this.sim.arena.halfX + me.felt.z * me.pos.z / this.sim.arena.halfZ;
     if (edge < 0 && R.phase === 'warn' && me.grounded) { // this part is about to go
       this.mode = 'center'; this.modeT = 0.3;
       if (R.t < 1.2 && me.dashCd <= 0 && rng.chance(L.react)) this.tap(BTN.DASH);
@@ -193,7 +193,7 @@ export class AIController {
     const reach = 1.55 + (me.sprinting ? 0.3 : 0);
     if (d < reach + 0.35 && Math.abs(t.pos.y - me.pos.y) < 1.1 && this.attackDelay <= 0 && me.free) {
       if (!rng.chance(L.aggression)) { this.attackDelay = L.attackDelay; return; }
-      const te = nearestEdge(t.pos.x, t.pos.z, R);
+      const te = nearestEdge(t.pos.x, t.pos.z, R, this.sim.arena);
       const push = (dx / d) * te.nx + (dz / d) * te.nz; // am I on the inside?
       const lethal = te.score < 3.2 && push > 0.45;
       let wHeavy = P.heavy + (lethal ? 0.6 : 0) + (t.helpless ? 0.45 : 0) + (1 - t.balance / 100) * 0.4 + (me.stamina < 15 ? -0.5 : 0);
@@ -284,7 +284,7 @@ export class AIController {
 
   _thinkHolding(me) {
     this.mode = 'carry';
-    const e = nearestEdge(me.pos.x, me.pos.z, this.sim.roof);
+    const e = nearestEdge(me.pos.x, me.pos.z, this.sim.roof, this.sim.arena);
     this.goal.x = me.pos.x + e.nx * 5; this.goal.z = me.pos.z + e.nz * 5;
     const facing = Math.sin(me.facing) * e.nx + Math.cos(me.facing) * e.nz;
     if ((e.d < 3 && facing > 0.75 && me.holdAge > 0.25) || me.holdT < 0.45) this.tap(BTN.GRAB);
@@ -331,7 +331,7 @@ export class AIController {
       default:
         if (t && t.active) {
           // Come from the inside of the roof so that our hits push outwards.
-          const e = nearestEdge(t.pos.x, t.pos.z, R);
+          const e = nearestEdge(t.pos.x, t.pos.z, R, this.sim.arena);
           const w = clamp(1.4 - e.score * 0.25, 0, 1) * this.profile.edgePush;
           const d = Math.hypot(t.pos.x - me.pos.x, t.pos.z - me.pos.z);
           const off = d > 1.4 ? 1.15 * w : 0;
@@ -341,7 +341,7 @@ export class AIController {
     }
 
     // Walls and boxes
-    for (const s of ARENA.solids) {
+    for (const s of this.sim.arena.solids) {
       if (!R.has(s.x, s.z)) continue;
       const cx = clamp(me.pos.x, s.x - s.hx, s.x + s.hx), cz = clamp(me.pos.z, s.z - s.hz, s.z + s.hz);
       const dx = me.pos.x - cx, dz = me.pos.z - cz, d = Math.hypot(dx, dz);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ROOF } from './liveRoof.js';
 import { CityKit, SKIN } from './city/CityKit.js';
 import { BREAK } from './city/cityPlan.js';
+import { ARENA } from '../sim/arenaLayout.js';
 import { PALETTE as P } from './palette.js';
 
 const FLOOR = 3.3, ROOMS = 6;
@@ -33,21 +34,24 @@ function roomsTexture() {
 /** The upper three floors of our own building. They shrink together with the roof and show their insides where it broke. */
 export class TowerTop {
   constructor(material, units) {
-    this.group = new THREE.Group(); this.material = material; this.units = units; this.n = -1; this.cuts = null;
-    this.mesh = null; this.build();
+    this.group = new THREE.Group(); this.material = material; this.home = units; this.cuts = null;
+    this.mesh = null; this.move();
   }
+
+  /** @param look {skin, color, trim, seed}; without one it is the tower everybody knows from online */
+  move(layout = ARENA, look = null) { this.L = layout; this.look = look; this.units = look ? [] : this.home; this.n = -1; this.build(); }
 
   build() {
     if (this.n === ROOF.n) return;
     this.n = ROOF.n;
-    const { x0, x1, z0, z1 } = ROOF, kit = new CityKit(), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0 - 0.6, d = z1 - z0 - 0.6, gone = [x1 < 9, x0 > -9, z1 < 7, z0 > -7];
-    kit.box(cx, cz, w, d, BREAK, -0.5, { skin: SKIN.PUNCHED, seed: 0.523, color: '#a86bea', lid: false });
+    const { x0, x1, z0, z1 } = ROOF, kit = new CityKit(), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0 - 0.6, d = z1 - z0 - 0.6, { halfX: HX, halfZ: HZ } = this.L, gone = [x1 < HX, x0 > -HX, z1 < HZ, z0 > -HZ], K = this.look;
+    kit.box(cx, cz, w, d, BREAK, -0.5, { skin: K?.skin ?? SKIN.PUNCHED, seed: K?.seed ?? 0.523, color: K?.color ?? '#a86bea', lid: false });
     for (const u of this.units) { const side = u.z > 6.5 ? 2 : u.x > 0 ? 0 : 1; if (!gone[side] && ROOF.has(Math.max(-8.9, Math.min(8.9, u.x)), Math.max(-6.9, Math.min(6.9, u.z)), 0.05)) kit.box(u.x, u.z, u.w, u.d, u.y, u.y + 0.8, { color: '#e8dcf6' }); }
-    for (const x of [-8.2, 8.2]) if (!gone[2] && x > x0 && x < x1) kit.box(x, 6.85, 0.3, 0.3, BREAK, -0.6, { color: '#6a35ac' });
+    for (const x of [-HX + 0.8, HX - 0.8]) if (!gone[2] && x > x0 && x < x1) kit.box(x, HZ - 0.15, 0.3, 0.3, BREAK, -0.6, { color: K?.trim ?? '#6a35ac' });
     if (ROOF.n) { // broken floors stick out, and there is a mess on what is left below
       let s = 91; const R = () => ((s = (s * 16807) % 2147483647) / 2147483647);
       for (let f = 1; f <= 3; f++) { const y = -0.5 - f * FLOOR; for (const [k, on] of gone.entries()) { if (!on) continue; const along = k < 2 ? d : w, n = Math.round(along / 1.1); for (let i = 0; i < n; i++) { const o = (i + 0.5) / n * along - along / 2, out = 0.1 + R() * 0.55, a = k === 0 ? [x1 - 0.3 + out / 2, cz + o, out, along / n] : k === 1 ? [x0 + 0.3 - out / 2, cz + o, out, along / n] : k === 2 ? [cx + o, z1 - 0.3 + out / 2, along / n, out] : [cx + o, z0 + 0.3 - out / 2, along / n, out]; kit.box(...a, y - 0.02, y + 0.42, { color: ['#e2cdf4', '#c9aee6', '#b592da'][i % 3] }); } } }
-      for (let i = 0; i < 90; i++) { const x = (R() - 0.5) * 17, z = (R() - 0.5) * 13; if (ROOF.has(x, z, -0.4)) continue; const a = 0.4 + R() * 1.3, h = 0.2 + R() * R() * 1.9; kit.box(x, z, a, a * (0.6 + R() * 0.7), BREAK, BREAK + h, { color: ['#cbb0e4', '#a784cc', '#8c63bb', '#e6d6f5', '#ff9ec4'][Math.floor(R() * 5)] }); }
+      for (let i = 0; i < 90; i++) { const x = (R() - 0.5) * (2 * HX - 1), z = (R() - 0.5) * (2 * HZ - 1); if (ROOF.has(x, z, -0.4)) continue; const a = 0.4 + R() * 1.3, h = 0.2 + R() * R() * 1.9; kit.box(x, z, a, a * (0.6 + R() * 0.7), BREAK, BREAK + h, { color: ['#cbb0e4', '#a784cc', '#8c63bb', '#e6d6f5', '#ff9ec4'][Math.floor(R() * 5)] }); }
     }
     if (this.mesh) { this.group.remove(this.mesh); this.mesh.geometry.dispose(); }
     this.mesh = kit.build(this.material); this.group.add(this.mesh);

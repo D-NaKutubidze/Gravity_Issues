@@ -62,8 +62,8 @@ export class CityLife {
     const spec = [[-60, -20, -70, 110, 44], [70, -24, -80, 120, 46], [0, -30, -150, 170, 60], [-52, -38, 6, 70, 40], [54, -40, 0, 70, 40], [-120, -26, -190, 180, 70], [130, -28, -200, 180, 70], [4, -48, 26, 60, 26], [6, -34, -60, 60, 26]];
     const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), M = new THREE.Matrix4(), seed = new Float32Array(spec.length);
     const m = this.mist = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime: SHARED.uTime },
-      vertexShader: 'attribute float aS; varying vec2 vU; varying vec3 vW; varying float vS; void main(){ vU = uv; vS = aS; vec4 w = instanceMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime: SHARED.uTime, uLift: SHARED.uLift },
+      vertexShader: 'attribute float aS; varying vec2 vU; varying vec3 vW; varying float vS; void main(){ vU = uv; vS = aS; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: /* glsl */`varying vec2 vU; varying vec3 vW; varying float vS; uniform float uTime; ${ATMOS}
         void main(){ vec2 p = vW.xz * vec2(.030, .050) + vec2(uTime * .020 * (1. + vS), vS * 31.);
           float n = vnoise(p) * .55 + vnoise(p * 2.1 + 4.) * .28 + vnoise(p * 4.3 - uTime * .02) * .17;
@@ -84,7 +84,7 @@ export class CityLife {
     const geo = new THREE.InstancedBufferGeometry(); geo.index = g.index; geo.attributes.position = g.attributes.position; geo.attributes.uv = g.attributes.uv; geo.setAttribute('aV', new THREE.InstancedBufferAttribute(a, 4)); geo.instanceCount = N;
     const m = this.steam = new THREE.Mesh(geo, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: { uTime: SHARED.uTime },
-      vertexShader: 'attribute vec4 aV; uniform float uTime; varying vec2 vU; varying float vA; void main(){ vU = uv * 2. - 1.; float t = fract(uTime * .11 + aV.w); vA = smoothstep(0., .12, t) * (1. - t); vec3 p = aV.xyz + vec3(t * t * 4.5 + sin(t * 9. + aV.w * 9.) * .4, t * 8.5, t * 1.2); vec4 mv = viewMatrix * vec4(p, 1.); mv.xy += position.xy * (1.1 + t * 4.2); gl_Position = projectionMatrix * mv; }',
+      vertexShader: 'attribute vec4 aV; uniform float uTime; varying vec2 vU; varying float vA; void main(){ vU = uv * 2. - 1.; float t = fract(uTime * .11 + aV.w); vA = smoothstep(0., .12, t) * (1. - t); vec3 p = aV.xyz + vec3(t * t * 4.5 + sin(t * 9. + aV.w * 9.) * .4, t * 8.5, t * 1.2); vec4 mv = modelViewMatrix * vec4(p, 1.); mv.xy += position.xy * (1.1 + t * 4.2); gl_Position = projectionMatrix * mv; }',
       fragmentShader: `varying vec2 vU; varying float vA; void main(){ float r = length(vU); if (r > 1.) discard; vec3 c = mix(vec3(.72,.42,.78), vec3(1.,.72,.70), smoothstep(-.4, .7, vU.y + vU.x * .4)); gl_FragColor = vec4(c, vA * .55 * (1. - smoothstep(.80, 1., r))); }`,
     }));
     m.frustumCulled = false; m.renderOrder = 1; this.group.add(m);
@@ -106,7 +106,10 @@ export class CityLife {
     m.frustumCulled = false; this.group.add(m);
   }
 
-  setQuality(name) { this.mist.visible = this.steam.visible = name !== 'low'; this.litter.visible = name !== 'low'; }
+  setQuality(name) { this.rich = name !== 'low'; this._show(); }
+  /** Thin cloud belongs far below a high roof. Around a low one it would hang in everybody's face. */
+  setHeight(h) { this.cloudy = h >= 60; this._show(); }
+  _show() { this.steam.visible = this.litter.visible = this.rich !== false; this.mist.visible = this.rich !== false && this.cloudy !== false; }
 
   update(t) {
     const w = 21, k = Math.floor(t / w), f = (t % w) / w, dir = k % 2 ? 1 : -1; // a train every 21 seconds

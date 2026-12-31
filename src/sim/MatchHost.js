@@ -8,19 +8,19 @@ import { Simulation } from './Simulation.js';
  */
 export class MatchHost {
   /**
-   * @param {{rosterId: string, ai?: string}[]} slots  slots without `ai` get external commands
-   * @param {{difficulty?: string}} [opts]  fixed bot level; by default bots follow CONFIG.ai.difficulty
+   * @param {{rosterId: string, ai?: string, level?: string}[]} slots  slots without `ai` get external commands; `level` is for this bot alone
+   * @param {{difficulty?: string, arena?: object, rules?: object}} [opts]  fixed bot level; by default bots follow CONFIG.ai.difficulty. For arena and rules see Simulation
    */
-  constructor(slots, seed, { difficulty = null } = {}) {
+  constructor(slots, seed, { difficulty = null, arena, rules } = {}) {
     this.slots = slots;
     this.difficulty = difficulty;
-    this.sim = new Simulation({ seed, roster: slots.map((s) => s.rosterId) });
+    this.sim = new Simulation({ seed, roster: slots.map((s) => s.rosterId), arena, rules });
     this.bots = slots.map((s, i) => (s.ai ? this._bot(i, s.ai) : null));
     this.commands = slots.map(() => null);
     this.sim.aiTargets = slots.map((_, i) => ({ id: i, target: null }));
   }
 
-  _bot(i, profile) { return new AIController(this.sim, i, profile, this.sim.seed, this.difficulty); }
+  _bot(i, profile) { return new AIController(this.sim, i, profile, this.sim.seed, this.slots[i].level ?? this.difficulty); }
 
   /** Hand a slot to a bot (profile name) or back to external commands (null). */
   setBot(i, profile) { this.bots[i] = profile ? this._bot(i, profile) : null; }

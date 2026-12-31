@@ -11,6 +11,9 @@ const SIDES = [{ x: 1, z: 0 }, { x: -1, z: 0 }, { x: 0, z: 1 }, { x: 0, z: -1 }]
 export class GravityDirector {
   constructor(sim) {
     this.sim = sim;
+    const G = this.G = sim.cfg.gravity;
+    /** What can happen up here. Online: everything. */
+    this.kinds = G.kinds ?? GRAVITY_KINDS;
     this.phase = 'idle'; // idle | warn | active | recover
     this.kind = null;
     this.t = 0;
@@ -18,7 +21,7 @@ export class GravityDirector {
     this.dir = { x: 0, z: 0 };
     this.point = { x: 0, z: 0 };
     this.clock = 0;
-    this.nextAt = sim.rng.range(CONFIG.gravity.firstMin, CONFIG.gravity.firstMax);
+    this.nextAt = sim.rng.range(G.firstMin, G.firstMax);
     this.lastKind = null;
     this.bag = [];
     this.history = [];
@@ -29,12 +32,12 @@ export class GravityDirector {
     this.vector = { x: 0, y: CONFIG.physics.gravity, z: 0 };
     /** Where the black hole is, and how strong (0..1). */
     this.hole = { x: 0, z: 0, w: 0 };
-    this.scheduling = true;
+    this.scheduling = this.kinds.length > 0;
     this.tilt = null;
   }
 
   /** Seconds of warning for the event that is due now. Follows from the clock, so snapshots need not carry it. */
-  get warningTime() { const g = CONFIG.gravity; return this.kind === 'flip' ? g.flip.warning : this.clock <= g.firstMax ? g.firstWarning : g.warning; }
+  get warningTime() { const g = this.G; return this.kind === 'flip' ? g.flip.warning : this.clock <= g.firstMax ? g.firstWarning : g.warning; }
 
   /** Up is down right now. */
   get rising() { return this.kind === 'flip' && this.multiplier < 0; }
@@ -46,16 +49,16 @@ export class GravityDirector {
   }
 
   /** One warning at a time: wait until the roof has had its say. */
-  get _clear() { const r = this.sim.roof; return r.phase !== 'warn' && !(r.phase === 'wait' && r.rest < CONFIG.crumble.breather); }
+  get _clear() { const r = this.sim.roof; return r.phase !== 'warn' && !(r.phase === 'wait' && r.rest < this.sim.cfg.crumble.breather); }
 
   _draw() {
-    const opener = CONFIG.gravity.firstKind;
-    if (this.lastKind === null && opener) { // the rest of the first round follows in random order
-      this.bag = this._shuffled(GRAVITY_KINDS.filter((k) => k !== opener));
+    const opener = this.G.firstKind;
+    if (this.lastKind === null && this.kinds.includes(opener)) { // the rest of the first round follows in random order
+      this.bag = this._shuffled(this.kinds.filter((k) => k !== opener));
       return opener;
     }
     if (!this.bag.length) {
-      this.bag = this._shuffled([...GRAVITY_KINDS]);
+      this.bag = this._shuffled([...this.kinds]);
       if (this.bag[this.bag.length - 1] === this.lastKind) this.bag.unshift(this.bag.pop());
     }
     return this.bag.pop();
@@ -74,18 +77,18 @@ export class GravityDirector {
     if (kind === 'pulse') this.point = { x: rng.range(-4.5, 4.5), z: rng.range(-3, 3) };
     if (kind === 'flip') { const a = rng.range(0, Math.PI * 2); this.dir = { x: Math.sin(a), z: Math.cos(a) }; }
     if (kind === 'hole') this._route(rng);
-    const G = CONFIG.gravity;
+    const { G } = this;
     this.duration = kind === 'pulse' ? G.pulse.recover : kind === 'flip' || kind === 'hole' ? rng.range(G[kind].minDuration, G[kind].maxDuration) : rng.range(G.minDuration, G.maxDuration);
     this.sim.bumper.pop(); // from here on it counts
     this.sim.emit('gravityWarn', { kind, time: warning, dir: this.dir, point: this.point });
   }
 
   step(dt) {
-    const g = CONFIG.gravity;
+    const g = this.G;
     this.clock += dt;
     if (this.phase === 'idle') {
       const due = this.nextAt - this.warningTime;
-      if (this.scheduling && this.lastKind === null && this.clock >= due - CONFIG.bumper.early) this.sim.bumper.pop(); // first things first
+      if (this.scheduling && this.lastKind === null && this.clock >= due - this.sim.cfg.bumper.early) this.sim.bumper.pop(); // first things first
       if (this.scheduling && this.clock >= due && this._clear) this.announce(this._draw());
     } else {
       this.t -= dt;
@@ -102,7 +105,7 @@ export class GravityDirector {
   }
 
   _activate() {
-    const g = CONFIG.gravity;
+    const g = this.G;
     this.phase = 'active';
     this.t = this.duration;
     this.history.push({ kind: this.kind, at: this.clock });

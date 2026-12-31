@@ -7,7 +7,7 @@ import { createRoom, NetClient, ONLINE } from '../net/NetClient.js';
 import { BUILD } from '../build.js';
 import { cleanCode, cleanName } from '../net/protocol.js';
 import { initPhysics } from '../sim/Simulation.js';
-import { CONTROLS_UNTIL, UI } from '../ui/UI.js';
+import { CONTROLS_FOR, UI } from '../ui/UI.js';
 import { DebugPanel } from '../debug/DebugPanel.js';
 import { Cinema, PARTY_TIME } from './Cinema.js';
 import { ROOF } from '../render/liveRoof.js';
@@ -15,7 +15,10 @@ import { PRIO } from '../ui/Shouts.js';
 import { EventDirector } from './EventDirector.js';
 import { InputManager } from './InputManager.js';
 import { Match, NetMatch } from './Match.js';
-import { LobbyScene, MenuScene, ResultsScene, SelectScene } from './scenes.js';
+import { CareerScene, LobbyScene, MenuScene, ResultsScene, SelectScene } from './scenes.js';
+import { BUILDINGS, buildingOf } from '../career/buildings.js';
+import { Goals } from '../career/Goals.js';
+import { hatOf, Progress } from '../career/progress.js';
 import { Settings } from './Settings.js';
 
 const LONGEST = 8 / 60; // seconds of match one picture may stand for: down to 7.5 pictures a second it runs at full speed
@@ -24,10 +27,11 @@ const nextFrame = () => new Promise((r) => setTimeout(r, 0));
 /**
  * Top-level state machine.
  *   offline: menu -> select -> match -> results
+ *   career:  menu -> career -> match -> verdict -> career
  *   online:  menu -> online -> lobby -> match -> results -> lobby
  */
 export class Game {
-  constructor(canvas) { this.canvas = canvas; this.state = 'loading'; this.paused = false; this.match = null; this.scene = null; this.views = new Map(); this.net = null; }
+  constructor(canvas) { this.canvas = canvas; this.state = 'loading'; this.paused = false; this.match = null; this.scene = null; this.views = new Map(); this.net = null; /** The career building, or null for a match on the roof everybody knows. */ this.building = null; }
 
   async init(progress) {
     this.settings = new Settings();
@@ -102,7 +106,7 @@ export class Game {
     addEventListener('keydown', (e) => {
       if (e.code === 'F3') { e.preventDefault(); this.debug.toggle(); }
       if (e.repeat) return;
-      if (e.code === 'Escape') { if (this.ui.closeModal()) return; if (this.state === 'match') this.pause(!this.menuOpen); else if (this.state === 'select' || this.state === 'online') this.toMenu(); }
+      if (e.code === 'Escape') { if (this.ui.closeModal()) return; if (this.state === 'match') this.pause(!this.menuOpen); else if (['select', 'online', 'career', 'verdict'].includes(this.state)) this.toMenu(); }
       if (this.state === 'match' && !this.menuOpen && !this.match.online) {
         // R sits next to E, so it only restarts in development or once the human is out.
         if (e.code === 'KeyR' && (import.meta.env?.DEV || this.debug.open || !this.match.human.alive)) this.startMatch();
@@ -111,6 +115,9 @@ export class Game {
         const i = ROSTER.findIndex((r) => r.id === this.settings.character);
         if (e.code === 'ArrowRight' || e.code === 'KeyD') this.pick(ROSTER[(i + 1) % 4].id);
         if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.pick(ROSTER[(i + 3) % 4].id);
+        if (e.code === 'Enter' && document.activeElement?.tagName !== 'BUTTON') this.startMatch();
+      } else if (this.state === 'career') {
+        const i = BUILDINGS.indexOf(this.building), up = e.code === 'ArrowUp' || e.code === 'KeyW' ? 1 : e.code === 'ArrowDown' || e.code === 'KeyS' ? -1 : 0; if (up && BUILDINGS[i + up]) this.pickBuilding(BUILDINGS[i + up].id);
         if (e.code === 'Enter' && document.activeElement?.tagName !== 'BUTTON') this.startMatch();
       }
     });
@@ -126,16 +133,48 @@ export class Game {
   }
   _setScene(s, cut) { this.stage.pace.rest(1); this.scene = s; this.stage.arena.calm = true; s.enter(cut); }
 
-  toMenu(cut = false) { this._quitNet(); this._leave(); this.state = 'menu'; this._setScene(new MenuScene(this), cut); this.ui.show('menu'); }
-  toSelect() { if (this.net) { this.toLobby(); return; } this._leave(); this.state = 'select'; this._setScene(new SelectScene(this), false); this.ui.show('select'); }
+  /** Everything but career mode happens on the online roof. */
+  _home() { this.building = null; this.stage.move(null); }
+  /** The player's toy wears what it has earned. Online nobody else would see it, so there it stays in the wardrobe. */
+  _dress(on = true) { const hat = on ? hatOf(this.settings) : null; for (const [id, v] of this.views) v.m.wear(id === this.settings.character ? hat : null); }
+
+  toMenu(cut = false) { this._quitNet(); this._leave(); this._home(); this._dress(false); this.state = 'menu'; this._setScene(new MenuScene(this), cut); this.ui.show('menu'); }
+  toSelect() { if (this.net) { this.toLobby(); return; } this._leave(); this._home(); this._dress(); this.state = 'select'; this._setScene(new SelectScene(this), false); this.ui.show('select'); }
   pick(id) {
     if (this.state === 'lobby') { this.settings.set('character', id); this.net.say({ t: 'pick', char: id }); this.audio.play('click'); return; }
-    if (this.state !== 'select') return; this.settings.set('character', id); this.scene.pick(id); this.audio.play('click'); this.ui.syncSelect(); }
+    if (this.state !== 'select' && this.state !== 'career') return; this.settings.set('character', id); this._dress(); this.scene.pick(id); this.audio.play('click'); if (this.state === 'career') this.ui.syncCareer(); else this.ui.syncSelect(); }
+
+  // --------------------------------------------------------------- career ---
+  /** All roofs. Opens on the given one, on the one just played, or on the highest that is open. */
+  toCareer(id) {
+    const P = new Progress(this.settings.career), b = [buildingOf(id), this.building].find((x) => x && P.open(x.id)) ?? P.next;
+    this._quitNet(); this._leave(); this.building = b; this.stage.move(b); this._dress(); this.state = 'career'; this._setScene(new CareerScene(this), true); this.ui.show('career');
+  }
+  pickBuilding(id) {
+    const b = buildingOf(id); if (this.state !== 'career' || !b || b === this.building || !new Progress(this.settings.career).open(id)) return;
+    this.building = b; this.stage.move(b); this.scene.enter(true); this.audio.play('click'); this.ui.syncCareer();
+  }
+  wear(hat) {
+    const b = BUILDINGS.find((x) => x.hat.id === hat); if (hat && !(b && new Progress(this.settings.career).hat(b.id))) return;
+    this.settings.set('hat', hat); this._dress(); this.audio.play('click'); this.ui.syncCareer();
+  }
+
+  /** The end of a career match, one way or the other: count the stars, keep them, show them. */
+  _toVerdict() {
+    const { sim, me, players, goals, building: b } = this.match, won = sim.winner?.id === me, bits = goals.bits, progress = new Progress(this.settings.career), fresh = progress.add(b.id, bits);
+    if (fresh) this.settings.set('career', progress.toString());
+    if (fresh && progress.hat(b.id)) this.settings.set('hat', b.hat.id);
+    const order = sim.ranking().map((c) => c.rosterId); if (!won) order.push(...order.splice(order.indexOf(players[me].char), 1)); // out is out, whoever fell after that
+    this._leave(); this._dress(); this.state = 'verdict'; this._setScene(new ResultsScene(this, order), true); this.ui.show('verdict'); this.ui.verdict(b, { won, fresh, progress });
+    for (let i = 0; i < 3; i++) if (fresh & (1 << i)) setTimeout(() => { if (this.state === 'verdict') this.audio.play('perfect'); }, 350 + i * 320);
+  }
 
   startMatch() {
     if (this.net) { this.net.say({ t: 'start' }); return; } // online the server starts it, for everybody
     this._leave();
-    this._beginMatch(new Match(this, this.settings.character));
+    if (this.building) this.stage.move(this.building);
+    this._dress(); const m = new Match(this, this.settings.character, this.building); if (this.building) m.goals = new Goals(this.building, m.sim, m.me);
+    this._beginMatch(m);
   }
 
   /** Another one with the same people? The server starts as soon as everybody has said so. */
@@ -148,14 +187,14 @@ export class Game {
     const rig = this.stage.rig;
     rig.focus.set(0, 0, 0); rig.dist = 16;
     // Hang over the edge first, so everybody knows what is at stake. Then turn to the fighters.
-    const V = (x, y, z) => new THREE.Vector3(x, y, z);
-    rig.setShot({ pos: V(12.6, 7.5, 14.5), look: V(13.5, -40, -6), fov: 58 }, true);
-    rig.setShot({ pos: V(11.2, 12, 15.5), look: V(11, -30, -12), fov: 54, rate: 0.9 });
+    const V = (x, y, z) => new THREE.Vector3(x, y, z), dx = ROOF.arena.halfX - 9; // over the corner, however wide the roof
+    rig.setShot({ pos: V(12.6 + dx, 7.5, 14.5), look: V(13.5 + dx, -40, -6), fov: 58 }, true);
+    rig.setShot({ pos: V(11.2 + dx, 12, 15.5), look: V(11 + dx, -30, -12), fov: 54, rate: 0.9 });
     rig.thenShot({ pos: V(1, 7.2, 14.5), look: V(0, 1.4, -1), fov: 44, rate: 2.3 }, 1.25);
     this.ui.show('hud'); this.ui.startHud(this.match);
   }
 
-  skipIntro() { const s = this.match.sim; if (s.phase === 'countdown' && s.countdown > CONFIG.match.countdown) s.countdown = CONFIG.match.countdown; }
+  skipIntro() { const s = this.match.sim; if (s.phase === 'countdown' && s.countdown > s.cfg.match.countdown) s.countdown = s.cfg.match.countdown; }
 
   pause(on) {
     if (this.state !== 'match' || this.menuOpen === on || this.cinema.endT !== null) return;
@@ -166,7 +205,11 @@ export class Game {
     if (!on) this.last = performance.now();
   }
 
-  onHumanOut() { this.focus = -1; this.input.enabled = false; setTimeout(() => { if (this.state === 'match' && this.match && !this.match.human.alive && this.cinema.endT === null) this.ui.spectate(true); }, 1300); }
+  onHumanOut() {
+    this.focus = -1; this.input.enabled = false;
+    if (this.building) { this.cinema.drop(); return; } // no bots to watch: this is about the way down
+    setTimeout(() => { if (this.state === 'match' && this.match && !this.match.human.alive && this.cinema.endT === null) this.ui.spectate(true); }, 1300);
+  }
 
   /** How the last three matches ran on this computer. For the F3 panel; nothing leaves the page. */
   _measure() {
@@ -177,12 +220,13 @@ export class Game {
 
   /** The list of controls is for the first match only. A few seconds of trying things do not count as one. */
   _countMatch() {
-    const m = this.match; if (!m || m.counted || (m.sim.phase !== 'over' && m.sim.timeLeft > CONTROLS_UNTIL)) return;
+    const m = this.match; if (!m || m.counted || (m.sim.phase !== 'over' && m.clock < CONTROLS_FOR)) return;
     m.counted = true; this.settings.set('matches', Math.min(9999, this.settings.matches + 1));
   }
 
   onMatchEnd(winner, tick) {
     this._countMatch();
+    if (this.cinema.falling) return;
     if (this.match.online) this.net?.say(this.match.report(this.stage.scaleK));
     this.cinema.end(tick); this.input.enabled = false; this.ui.spectate(false); this.ui.gravityEnd();
     if (this.menuOpen) { this.menuOpen = false; this.ui.pause(false); }
@@ -191,13 +235,14 @@ export class Game {
   }
 
   _toResults() {
+    if (this.building) { this._toVerdict(); return; }
     const { sim, me, players, story } = this.match;
     const rows = sim.ranking().map((c) => ({ id: c.rosterId, name: players[c.id].name, me: c.id === me, lives: Math.max(0, c.lives), kos: c.stats.kos, falls: c.stats.falls, damage: Math.round(c.stats.damage), throws: c.stats.throws, trips: c.stats.trips, hangs: c.stats.hangs, saves: c.stats.saves }));
     this._leave(); this.state = 'results'; this._setScene(new ResultsScene(this, rows.map((r) => r.id)), true); this.ui.show('results'); this.ui.results(rows, { story, players, me });
   }
 
   // --------------------------------------------------------------- online ---
-  toOnline(code = '') { this._quitNet(); this._leave(); this.state = 'online'; this._setScene(new MenuScene(this), false); this.ui.show('online'); this.ui.online(code); }
+  toOnline(code = '') { this._quitNet(); this._leave(); this._home(); this._dress(false); this.state = 'online'; this._setScene(new MenuScene(this), false); this.ui.show('online'); this.ui.online(code); }
 
   /** Create a room (no code) or join one. */
   async joinRoom(name, code) {
@@ -227,11 +272,11 @@ export class Game {
     else if (this.state === 'match' && m.phase === 'lobby' && !this.match.ended) { const cut = !this.match.decided; this.toLobby(); if (cut) this.ui.link('THE MATCH WAS CUT SHORT', 4); } else { this.scene?.sync?.(); this.ui.lobby(m); }
   }
 
-  toLobby() { this._leave(); this.state = 'lobby'; this._setScene(new LobbyScene(this), false); this.ui.show('lobby'); this.ui.lobby(this.net.lobby); }
+  toLobby() { this._leave(); this._home(); this._dress(false); this.state = 'lobby'; this._setScene(new LobbyScene(this), false); this.ui.show('lobby'); this.ui.lobby(this.net.lobby); }
 
   _onStart(m) {
     if (this.match?.online && this.match.seed === m.seed && !this.match.ended) return; // same match, we just reconnected
-    this._leave(); this.debug.resetBalance();
+    this._leave(); this._home(); this._dress(false); this.debug.resetBalance();
     this._beginMatch(new NetMatch(this, m, this.net));
   }
 

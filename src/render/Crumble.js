@@ -1,11 +1,10 @@
 import * as THREE from 'three';
-import { ARENA } from '../sim/arenaLayout.js';
 import { ROOF } from './liveRoof.js';
 import { hull, merge, paint } from './geometry.js';
 import { INK, SHARED } from './materials.js';
 import { BREAK } from './city/cityPlan.js';
 
-const { slabX: SX, slabZ: SZ, halfX: HX, halfZ: HZ } = ARENA, THICK = 0.55;
+const THICK = 0.55;
 const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 
 /**
@@ -15,7 +14,7 @@ const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
 export class Crumble {
   /** @param pieces {sides: number[], objects: Object3D[]}[] things that go when one of their sides goes */
   constructor(arena, floor, pieces, intact) {
-    this.arena = arena; this.floor = floor; this.pieces = pieces; this.intact = intact; this.group = arena.group;
+    this.arena = arena; this.L = arena.layout; this.floor = floor; this.pieces = pieces; this.intact = intact; this.group = arena.group;
     this.side = new THREE.MeshLambertMaterial({ color: '#a27fcb' });
     this.falling = []; this.slabs = []; this.rim = null; this.n = 0; this.strip = null; this.gone = [false, false, false, false];
     /** Hooks for dust and noise, set by whoever owns the effects. */
@@ -45,7 +44,7 @@ export class Crumble {
 
   /** The solid part of the floor: one quad, cut to size. */
   _floor(b) {
-    const p = this.floor.geometry.attributes.position, u = this.floor.geometry.attributes.uv;
+    const { halfX: HX, halfZ: HZ } = this.L, p = this.floor.geometry.attributes.position, u = this.floor.geometry.attributes.uv;
     [[b.x0, b.z0], [b.x1, b.z0], [b.x0, b.z1], [b.x1, b.z1]].forEach(([x, z], i) => { p.setXYZ(i, x, 0, z); u.setXY(i, (x + HX) / (2 * HX), 1 - (z + HZ) / (2 * HZ)); });
     p.needsUpdate = u.needsUpdate = true; this.floor.geometry.computeBoundingSphere();
   }
@@ -70,6 +69,7 @@ export class Crumble {
 
   /** Slabs of a strip as things of their own, exactly where the floor was. */
   _loosen(s) {
+    const { slabX: SX, slabZ: SZ, halfX: HX, halfZ: HZ } = this.L;
     this._clearSlabs(); this._takeApart();
     for (let x = s.x0; x < s.x1 - 0.1; x += SX) for (let z = s.z0; z < s.z1 - 0.1; z += SZ) {
       const g = new THREE.BoxGeometry(SX, THICK, SZ).translate(0, -THICK / 2, 0), uv = g.attributes.uv, p = g.attributes.position, cx = x + SX / 2, cz = z + SZ / 2;
@@ -135,6 +135,7 @@ export class Crumble {
 
   /** Somebody joined, or came back, after the fact: no show, just the result. */
   _catchUp() {
+    const { halfX: HX, halfZ: HZ } = this.L;
     this._clearSlabs(); this._takeApart(); this.alarm.visible = false; this.gone = [ROOF.x1 < HX, ROOF.x0 > -HX, ROOF.z1 < HZ, ROOF.z0 > -HZ];
     for (const p of this.pieces) if (p.sides.some((s) => this.gone[s])) { p.down = true; for (const o of p.objects) o.visible = false; }
     this._floor(ROOF); this._brokenEdges();

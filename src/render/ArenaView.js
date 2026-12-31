@@ -5,13 +5,11 @@ import { Bumper } from './Bumper.js';
 import { Crumble } from './Crumble.js';
 import { ROOF } from './liveRoof.js';
 import { lerp } from '../sim/math.js';
-import { at, ball, box, hull, merge, paint } from './geometry.js';
+import { at, ball, box, cyl, hull, merge, paint } from './geometry.js';
 import { comicMaterial, INK, SHARED } from './materials.js';
 import { PALETTE as P } from './palette.js';
 import { roofMaterial } from './roofSurface.js';
-
-const W = ARENA.halfX * 2, D = ARENA.halfZ * 2;
-const cyl = (r0, r1, h, s = 20) => new THREE.CylinderGeometry(r0, r1, h, s);
+import { DECOR } from './roofDecor.js';
 
 
 function propGeometry(type) {
@@ -35,26 +33,26 @@ function propGeometry(type) {
   return merge(parts);
 }
 
-/** The rooftop, everything bolted onto it, and the loose props. */
+/** A rooftop, everything bolted onto it, and the loose props. One per building; the online one is `home`. */
 export class ArenaView {
-  constructor() {
+  constructor(layout = ARENA, theme = 'home') {
+    this.layout = layout; this.theme = theme; this.decor = DECOR[theme];
+    const W = layout.halfX * 2, D = layout.halfZ * 2;
     this.group = new THREE.Group();
     const solid = comicMaterial({ vertexColors: true, halftone: 0.55, gloss: 0.25, rim: 0.12, sunset: true });
     this.decorMat = solid;
 
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), roofMaterial());
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), roofMaterial(layout, theme));
     floor.receiveShadow = true;
     this.group.add(floor);
 
     /** What stands on the roof, and which sides have to hold for it to stay: 0 right, 1 left, 2 front, 3 back. */
     this.pieces = []; this.intact = [];
     this._decor(solid);
-    this._billboard();
-    this._party();
-    this._fans(solid);
+    this.decor.extras(this, solid);
     this._props();
     this.crumble = new Crumble(this, floor, this.pieces, this.intact);
-    this.bumper = new Bumper(comicMaterial({ vertexColors: true, halftone: 0.35, gloss: 0.9, rim: 0.35, sunset: true })); this.group.add(this.bumper.group);
+    this.bumper = new Bumper(comicMaterial({ vertexColors: true, halftone: 0.35, gloss: 0.9, rim: 0.35, sunset: true }), layout); this.group.add(this.bumper.group);
   }
 
   _add(geo, mat, shadow = true) {
@@ -66,69 +64,32 @@ export class ArenaView {
   }
 
   _decor(mat) {
+    const { layout: A, decor: X } = this, W = A.halfX * 2, D = A.halfZ * 2;
     let q; const parts = [], part = (...sides) => { q = []; parts.push({ sides, q }); };
     const add = (g, x, y, z, c) => q.push(paint(at(g, x, y, z), c));
     // Cornice: the lip you really want to grab but can't.
-    const lip = 0.55, y = -lip / 2 - 0.005, L = '#8A4FC0', SX = ARENA.slabX, SZ = ARENA.slabZ;
+    const lip = 0.55, y = -lip / 2 - 0.005, L = X.lip, SX = A.slabX, SZ = A.slabZ;
     for (const [z, k] of [[D / 2 - 0.2, 2], [-D / 2 + 0.2, 3]]) { part(k); add(box(W - 2 * SX, lip, 0.4, 0.05, 1), 0, y, z, L); }
     for (const [x, k] of [[W / 2 - 0.2, 0], [-W / 2 + 0.2, 1]]) { part(k); add(box(0.4, lip, D - 2 * SZ, 0.05, 1), x, y, 0, L); }
     for (const [sx, kx] of [[1, 0], [-1, 1]]) for (const [sz, kz] of [[1, 2], [-1, 3]]) { part(kx, kz); add(box(SX, lip, 0.4, 0.05, 1), sx * (W - SX) / 2, y, sz * (D / 2 - 0.2), L); add(box(0.4, lip, SZ, 0.05, 1), sx * (W / 2 - 0.2), y, sz * (D - SZ) / 2, L); }
 
-    // Stair hut
-    const [hut, ac, vent] = ARENA.solids;
-    part(1, 3);
-    add(box(hut.hx * 2 - 0.1, hut.hy * 2 - 0.2, hut.hz * 2 - 0.1, 0.05), hut.x, hut.y - 0.08, hut.z, '#C77BD6');
-    add(box(hut.hx * 2 + 0.12, 0.24, hut.hz * 2 + 0.12, 0.06), hut.x, hut.hy * 2 - 0.12, hut.z, '#8A4FC0');
-    add(box(0.98, 1.62, 0.1, 0.03), hut.x - 0.35, 0.82, hut.z + hut.hz - 0.02, '#4B008F'); add(box(0.8, 1.45, 0.12, 0.03), hut.x - 0.35, 0.76, hut.z + hut.hz, P.yellow);
-    add(ball(0.055), hut.x - 0.06, 0.78, hut.z + hut.hz + 0.08, P.black);
-    add(box(0.5, 0.26, 0.06, 0.02), hut.x + 0.72, 1.55, hut.z + hut.hz - 0.01, P.pink); add(cyl(0.07, 0.1, 0.12, 12), hut.x - 0.35, 1.86, hut.z + hut.hz + 0.04, '#FFD93B');
-    // Dish + antennas on the hut
-    add(cyl(0.035, 0.035, 1.9, 8), hut.x - 0.9, 3.2, hut.z - 0.4, P.black); add(cyl(0.025, 0.025, 0.7, 8).rotateZ(Math.PI / 2), hut.x - 0.9, 3.7, hut.z - 0.4, P.black); add(cyl(0.025, 0.025, 0.45, 8).rotateZ(Math.PI / 2), hut.x - 0.9, 3.95, hut.z - 0.4, P.black);
-    add(new THREE.SphereGeometry(0.42, 20, 10, 0, 7, 0, 1.15).rotateX(-0.9).rotateY(0.5), hut.x + 0.55, 2.62, hut.z - 0.15, P.ivory); add(cyl(0.05, 0.05, 0.4, 8), hut.x + 0.55, 2.5, hut.z - 0.2, P.black);
-
-    // AC units
-    part(0, 3);
-    for (const s of [-1, 1]) {
-      add(box(1.14, 0.98, 1.4, 0.06), ac.x + s * 0.6, 0.56, ac.z, '#E9DDF5'); add(box(1.0, 0.1, 1.2, 0.02), ac.x + s * 0.6, 0.06, ac.z, P.black);
-      for (let i = 0; i < 5; i++) add(box(0.9, 0.06, 0.05, 0.015, 1), ac.x + s * 0.6, 0.28 + i * 0.14, ac.z + 0.7, '#9C7FC0');
-      add(new THREE.TorusGeometry(0.42, 0.045, 8, 28).rotateX(Math.PI / 2), ac.x + s * 0.6, 1.06, ac.z, P.black);
-    }
-    // Vent
-    part(1, 2);
-    add(cyl(0.3, 0.3, 0.66, 20), vent.x, 0.33, vent.z, '#D8C6EA'); add(cyl(0.42, 0.42, 0.16, 20), vent.x, 0.7, vent.z, P.pink); add(new THREE.SphereGeometry(0.36, 18, 8, 0, 7, 0, 1.5), vent.x, 0.7, vent.z, P.pink);
-    // Pipes hugging the outside of the back edge
-    part(3);
-    for (const [y, r, c] of [[-0.28, 0.13, '#FF7847'], [-0.62, 0.1, '#D8C6EA']]) add(cyl(r, r, 7, 14).rotateZ(Math.PI / 2), 0.2, y, -D / 2 - 0.16, c);
+    this.decor.build({ v: this, add, part, solids: this.layout.solids, D });
 
     // Striped kerbs
-    ARENA.barriers.forEach((b, k) => {
-      part([3, 1, 0, 2][k]); const own = q, tail = k === 3 ? (part(2, 0), q) : own; // the front one reaches onto the right-hand strip
+    A.barriers.forEach((b) => {
+      const alongX = b.hx > b.hz, side = alongX ? (b.z > 0 ? 2 : 3) : b.x > 0 ? 0 : 1, inner = (alongX ? W / 2 - SX : D / 2 - SZ); // which strip it stands on, and from where on also a second one
+      part(side); const own = q, reach = (o) => { const p = (alongX ? b.x : b.z) + o; return Math.abs(p) > inner ? (alongX ? (p > 0 ? 0 : 1) : p > 0 ? 2 : 3) : -1; }, tails = new Map();
       const long = b.hx > b.hz, L = (long ? b.hx : b.hz) * 2, n = Math.round(L / 0.55), s = L / n;
       for (let i = 0; i < n; i++) {
-        const o = -L / 2 + s * (i + 0.5); q = b.x + (long ? o : 0) > W / 2 - SX && k === 3 ? tail : own;
-        add(box(long ? s : b.hx * 2, b.hy * 2, long ? b.hz * 2 : s, 0.035, 1), b.x + (long ? o : 0), b.hy, b.z + (long ? 0 : o), i % 2 ? P.ivory : P.purple);
+        const o = -L / 2 + s * (i + 0.5); const t = reach(o); if (t < 0) q = own; else { if (!tails.has(t)) { part(side, t); tails.set(t, q); } q = tails.get(t); }
+        add(box(long ? s : b.hx * 2, b.hy * 2, long ? b.hz * 2 : s, 0.035, 1), b.x + (long ? o : 0), b.hy, b.z + (long ? 0 : o), X.kerb[i % 2]);
       }
     });
 
-    // Water tower on the roof next door, back left
-    part();
-    const nx = -14.5, nz = -19, ny = -5.4, foot = 7.6;
-    for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) add(cyl(0.11, 0.14, foot + 3.5, 8), nx + dx * 1.2, ny + 3.5 - (foot + 3.5) / 2, nz + dz * 1.2, P.black);
-    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) add(cyl(0.05, 0.05, 3.3, 6).rotateZ(0.75 * s), nx, ny + 1.9 - i * 2.4, nz + 1.2, P.black);
-    add(cyl(1.75, 1.75, 2.6, 26), nx, ny + 4.8, nz, '#FF7847');
-    for (const y of [3.8, 4.8, 5.8]) add(new THREE.TorusGeometry(1.76, 0.07, 8, 30).rotateX(Math.PI / 2), nx, ny + y, nz, P.black);
-    add(new THREE.ConeGeometry(2.05, 1.25, 26), nx, ny + 6.7, nz, P.purple); add(ball(0.16), nx, ny + 7.4, nz, P.yellow);
-
-    // Billboard frame, back right
-    this.board = { x: 11.7, y: 0.8, z: -19, w: 8, h: 3.44, ry: -0.28 };
-    const B = this.board, bb = [];
-    bb.push(paint(box(B.w + 0.4, B.h + 0.4, 0.35, 0.08), P.black));
-    for (const s of [-0.36, 0.36]) bb.push(paint(at(cyl(0.16, 0.16, 14.6, 10), B.w * s, -9.3, -0.3), P.black));
-    bb.push(paint(at(box(B.w * 0.9, 0.12, 0.9, 0.03), 0, -B.h / 2 - 0.35, 0.4), '#5A1F96'));
-    for (let i = -2; i <= 2; i++) bb.push(paint(at(ball(0.13, 1, 0.8, 1.2), i * B.w * 0.198, -B.h / 2 - 0.12, 0.75), P.yellow));
-    q.push(merge(bb).rotateY(B.ry).translate(B.x, B.y, B.z));
+    part(); this.decor.behind?.({ v: this, add, push: (g) => q.push(g) });
     // One mesh while everything stands, its parts once it starts to fall. Parts turn around their own middle.
-    const still = parts.pop(); this._add(merge(still.q), mat);
+    const still = parts.pop(); if (still.q.length) this._add(merge(still.q), mat);
+    for (let i = parts.length - 1; i >= 0; i--) if (!parts[i].q.length) parts.splice(i, 1);
     const geos = parts.map((p) => merge(p.q));
     this.intact.push(this._add(merge(geos), mat));
     parts.forEach((p, i) => {
@@ -137,16 +98,16 @@ export class ArenaView {
     });
   }
 
-  _billboard() {
+  /** The big screen on the roof next door. Expects its frame in `board`. */
+  billboard() {
     const B = this.board;
     this.poster = new Billboard(B.w, B.h); const m = this.poster.mesh;
     m.position.set(B.x + Math.sin(B.ry) * 0.2, B.y, B.z + Math.cos(B.ry) * 0.2); m.rotation.y = B.ry;
     this.group.add(m);
   }
 
-  /** Bulbs and pennants strung across the back, outside the playing field. */
-  _party() {
-    const hut = ARENA.solids[0], A = new THREE.Vector3(hut.x + 1.1, 2.55, hut.z - 0.9), B = new THREE.Vector3(4.7, 2.2, -7.2), n = 17; // stops short of the billboard
+  /** Bulbs and pennants strung across the back, outside the playing field, from A to a pole at B. */
+  party(A, B, n = 17, M = 19) {
     const at_ = (k, sag, out = new THREE.Vector3()) => { out.lerpVectors(A, B, k); out.y -= sag * 4 * k * (1 - k); return out; };
     const pole = [paint(at(cyl(0.06, 0.08, 4.2, 10), B.x, B.y - 2, B.z), P.black), paint(at(ball(0.12), B.x, B.y + 0.12, B.z), P.yellow), paint(at(cyl(0.05, 0.05, 0.5, 8), A.x, A.y - 0.2, A.z), P.black)];
     const wire = [0.4, 0.8].map((sag) => paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 16 }, (_, i) => at_(i / 15, sag))), 40, 0.018, 5), P.black));
@@ -163,7 +124,7 @@ export class ArenaView {
     }));
     bulbs.frustumCulled = false; bulbs.renderOrder = 2;
     // pennants that flap
-    const M = 19, pg = new THREE.BufferGeometry(), pos = [], cc = [], ph = [], cols = [P.yellow, P.pink, P.ivory, P.cyan, P.purple, P.orange], q = new THREE.Vector3();
+    const pg = new THREE.BufferGeometry(), pos = [], cc = [], ph = [], cols = [P.yellow, P.pink, P.ivory, P.cyan, P.purple, P.orange], q = new THREE.Vector3();
     for (let i = 0; i < M; i++) { at_((i + 0.5) / M, 0.8, q); col.set(cols[i % 6]); for (const [dx, dy] of [[-0.2, 0], [0, -0.5], [0.2, 0]]) { pos.push(q.x + dx, q.y + dy, q.z); cc.push(col.r, col.g, col.b); ph.push(i, -dy); } }
     pg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); pg.setAttribute('aC', new THREE.Float32BufferAttribute(cc, 3)); pg.setAttribute('aF', new THREE.Float32BufferAttribute(ph, 2));
     const flags = new THREE.Mesh(pg, new THREE.ShaderMaterial({
@@ -174,22 +135,11 @@ export class ArenaView {
     this.group.add(flags, bulbs); this.pieces.push({ sides: [3, 1], objects: [line, flags, bulbs] });
   }
 
-  _fans(mat) {
-    const parts = [];
-    for (let i = 0; i < 4; i++) parts.push(paint(at(box(0.36, 0.02, 0.15, 0.01, 1).rotateX(0.35), 0.19, 0, 0).rotateY(i * Math.PI / 2), P.black));
-    parts.push(paint(cyl(0.07, 0.07, 0.06, 12), P.yellow));
-    const g = merge(parts), ac = ARENA.solids[1];
-    this.fans = [-1, 1].map((s) => { const m = new THREE.Mesh(g, mat); m.position.set(ac.x + s * 0.6, 1.07, ac.z); this.group.add(m); return m; });
-    this.beacon = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8), new THREE.MeshBasicMaterial({ color: '#ff2a55' }));
-    const hut = ARENA.solids[0]; this.beacon.position.set(hut.x - 0.9, 4.2, hut.z - 0.4);
-    this.group.add(this.beacon); this.pieces.push({ sides: [1, 3], objects: [this.beacon] }, { sides: [0, 3], objects: this.fans });
-  }
-
   _props() {
     this.propMat = comicMaterial({ vertexColors: true, halftone: 0.3, gloss: 0.6, rim: 0.3, sunset: true });
     this.propSets = {}; this.propInks = {};
     for (const type of Object.keys(PROP_SPECS)) {
-      const g = propGeometry(type), n = ARENA.props.filter((p) => p.type === type).length;
+      const g = propGeometry(type), n = this.layout.props.filter((p) => p.type === type).length;
       const mesh = new THREE.InstancedMesh(g, this.propMat, n), ink = new THREE.InstancedMesh(hull(g), INK, n);
       ink.instanceMatrix = mesh.instanceMatrix;
       mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = ink.frustumCulled = false;
@@ -202,7 +152,7 @@ export class ArenaView {
 
   resetProps() {
     this.bumper?.reset();
-    this.updateProps(ARENA.props.map((p) => { const o = { x: p.x, y: PROP_SPECS[p.type].half, z: p.z }, r = { x: 0, y: 0, z: 0, w: 1 }; return { type: p.type, pos: o, prevPos: o, rot: r, prevRot: r }; }), 1);
+    this.updateProps(this.layout.props.map((p) => { const o = { x: p.x, y: PROP_SPECS[p.type].half, z: p.z }, r = { x: 0, y: 0, z: 0, w: 1 }; return { type: p.type, pos: o, prevPos: o, rot: r, prevRot: r }; }), 1);
   }
 
   showProps(on) { for (const k in this.propSets) this.propSets[k].visible = this.propInks[k].visible = on; }
@@ -218,10 +168,8 @@ export class ArenaView {
   }
 
   update(dt) {
-    this.poster.update(dt, this.calm);
+    this.poster?.update(dt, this.calm);
     this.crumble.update(dt); this.bumper.update(dt, ROOF.bumper, ROOF.leak);
-    const t = SHARED.uTime.value;
-    for (const f of this.fans) f.rotation.y += dt * 9;
-    this.beacon.material.color.setScalar(0).setRGB(Math.sin(t * 3) > 0 ? 1 : 0.25, 0.05, 0.12);
+    this.decor.update?.(this, dt, SHARED.uTime.value);
   }
 }

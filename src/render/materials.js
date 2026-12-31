@@ -7,6 +7,7 @@ export const SHARED = {
   uPx: { value: 1 },          // device pixel ratio, keeps halftone dots a constant size
   uShade: { value: new THREE.Color(0.62, 0.44, 0.78) }, // multiplicative shadow colour
   uLit: { value: new THREE.Color(1.04, 1.0, 0.95) },
+  uLift: { value: 0 },        // metres the city stands higher than it does around the online roof, see CityView.move
 };
 
 const HEAD = /* glsl */`

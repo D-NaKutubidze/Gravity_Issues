@@ -7,7 +7,7 @@ import { PLAN } from './cityPlan.js';
 export function buildStreets() {
   const P = PLAN;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1700, 1300).rotateX(-Math.PI / 2).translate(0, 0, -420), new THREE.ShaderMaterial({
-    uniforms: { uTime: SHARED.uTime, uPx: SHARED.uPx },
+    uniforms: { uTime: SHARED.uTime, uPx: SHARED.uPx, uLift: SHARED.uLift },
     vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: /* glsl */`
       varying vec3 vW; uniform float uTime, uPx;

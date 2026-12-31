@@ -1,6 +1,7 @@
 /** The edge, the flipped gravity, the crumbling roof and the memory of the match. Real physics, no browser. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ARENA } from '../src/sim/arenaLayout.js';
 import { CONFIG, ROSTER } from '../src/config.js';
 import { initPhysics, Simulation } from '../src/sim/Simulation.js';
 import { MatchHost } from '../src/sim/MatchHost.js';
@@ -149,14 +150,14 @@ test('network: ring and black hole are the same on both ends', () => {
 });
 
 test('slow computers: ring and black hole look the same at 10 frames a second as at 144', () => {
-  const look = (fps) => { const b = new Bumper(new THREE.MeshBasicMaterial()), h = new BlackHole(); let dent = 0, rough = 0, size = 0; for (let i = 0; i < fps * 6; i++) { if (i === fps) b.hit(8, 1, 9); b.update(1 / fps, true); b.push.forEach((x, k) => { dent = Math.max(dent, Math.abs(x)); rough = Math.max(rough, Math.abs(x - b.push[(k + 1) % b.push.length])); }); h.update(1 / fps, { kind: 'hole', phase: i < fps * 4 ? 'active' : 'recover', hole: { x: 0, z: 0 } }); size = Math.max(size, h.k); } return { dent, rough, size, rest: Math.max(...b.push.map(Math.abs)), shut: h.k }; };
+  const look = (fps) => { const b = new Bumper(new THREE.MeshBasicMaterial(), ARENA), h = new BlackHole(); let dent = 0, rough = 0, size = 0; for (let i = 0; i < fps * 6; i++) { if (i === fps) b.hit(8, 1, 9); b.update(1 / fps, true); b.push.forEach((x, k) => { dent = Math.max(dent, Math.abs(x)); rough = Math.max(rough, Math.abs(x - b.push[(k + 1) % b.push.length])); }); h.update(1 / fps, { kind: 'hole', phase: i < fps * 4 ? 'active' : 'recover', hole: { x: 0, z: 0 } }); size = Math.max(size, h.k); } return { dent, rough, size, rest: Math.max(...b.push.map(Math.abs)), shut: h.k }; };
   const good = look(144); assert.ok(good.dent > 0.2 && good.dent < 1);
   for (const fps of [60, 30, 20, 15, 10]) { const x = look(fps); assert.ok(Math.abs(x.dent - good.dent) < 0.25 && x.rough < good.rough + 0.12 && x.rest < 0.01, `${fps} fps: ${JSON.stringify(x)}`); assert.ok(x.size < 1.6 && x.shut === 0, `${fps} fps, hole ${x.size}`); }
 });
 
 test('schedule: after the opener every kind is equally likely', () => {
   const kinds = GRAVITY_KINDS.filter((k) => k !== CONFIG.gravity.firstKind), n = 6000, seen = [{}, {}];
-  for (let i = 0; i < n; i++) { const sim = { rng: createRng(Math.imul(i + 1, 2654435761) >>> 0), emit() {}, bumper: { pop() {} } }, g = new GravityDirector(sim); g.lastKind = g._draw(); for (const o of seen) { const k = g.lastKind = g._draw(); o[k] = (o[k] ?? 0) + 1; } }
+  for (let i = 0; i < n; i++) { const sim = { cfg: CONFIG, rng: createRng(Math.imul(i + 1, 2654435761) >>> 0), emit() {}, bumper: { pop() {} } }, g = new GravityDirector(sim); g.lastKind = g._draw(); for (const o of seen) { const k = g.lastKind = g._draw(); o[k] = (o[k] ?? 0) + 1; } }
   for (const o of seen) for (const k of kinds) assert.ok(Math.abs(o[k] / n - 1 / kinds.length) < 0.02, `${k}: ${(100 * o[k] / n).toFixed(1)} %`);
 });
 

@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "server": "vite build && wrangler dev --port 8787",
     "deploy": "vite build && wrangler deploy",
-    "test": "node --test tests/sim.test.js tests/net.test.js tests/tutor.test.js tests/cinema.test.js tests/drama.test.js tests/pace.test.js tests/build.test.js",
+    "test": "node --test tests/sim.test.js tests/net.test.js tests/tutor.test.js tests/cinema.test.js tests/drama.test.js tests/pace.test.js tests/build.test.js tests/career.test.js",
     "sim:matches": "node tests/batch-matches.js"
   },
   "dependencies": {

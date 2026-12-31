@@ -4,6 +4,7 @@ import { at, ball, box, hull, merge, paint, Profile } from './geometry.js';
 import { Contour } from './Contour.js';
 import { comicMaterial, INK, INK_THIN, outlineMaterial } from './materials.js';
 import { Jelly } from './Jelly.js';
+import { hatGeometry } from './hats.js';
 import { CELL, createMouthAtlas, createSpiral } from './faceAtlas.js';
 import { LOOK } from './look.js';
 import { PALETTE as P } from './palette.js';
@@ -251,6 +252,10 @@ export function buildCharacter(id) {
   root.add(torso);
   torso.add(inked(A.body, A.bodyHull, bodyInk, bodyMat));
 
+  /** Earned in career mode. Part of the head, so it wobbles with it. */
+  let hat = null, hatId = null;
+  const wear = (id) => { if (id === hatId) return; hatId = id; if (hat) torso.remove(hat); hat = null; if (id) { const h = hatGeometry(id, R.id, prof); hat = inked(h.geo, h.ink, bodyInk, bodyMat); torso.add(hat); } };
+
   const lidMat = comicMaterial({ color: R.color, halftone: 0.1, gloss: 0.4, rim: 0, side: THREE.DoubleSide });
   const browMat = S.black;
   const eyes = [-1, 1].map((s) => {
@@ -294,7 +299,7 @@ export function buildCharacter(id) {
   });
   const contour = new Contour([[torso, A.bodyHull], ...arms.map((a, i) => [a.glove, A.gloveHulls[i]]), ...arms.map((a) => [a.limb.mesh, a.limb.geo]), ...legs.map((l) => [l.shoe, A.shoeHull]), ...legs.map((l) => [l.limb.mesh, l.limb.geo])], jelly, id === 'bruiser' ? '#C58BFF' : R.color);
   return {
-    contour, root, torso, eyes, mouth, atlas, arms, legs, mat, jelly, look: L, roster: R,
+    contour, root, torso, wear, eyes, mouth, atlas, arms, legs, mat, jelly, look: L, roster: R,
     dispose() { for (const l of [...arms, ...legs]) l.limb.dispose(); atlas.dispose(); mat.dispose(); bodyMat.dispose(); bodyInk.dispose(); lidMat.dispose(); mouth.material.dispose(); contour.dispose(); },
   };
 }

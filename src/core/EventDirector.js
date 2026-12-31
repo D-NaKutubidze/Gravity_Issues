@@ -23,6 +23,7 @@ export class EventDirector {
     const views = match.views, C = match.actors, me = match.me;
     const rid = (id) => C[id].rosterId;
     ui.tutor.event(e, match);
+    const star = match.goals?.on(e); if (star) { ui.announce(`★ ${star.text.toUpperCase()}`, 1.8, 'yellow', { note: true, prio: PRIO.WARNING }); audio.play('rescued'); }
     const px = e.id !== undefined ? C[e.id].pos.x : e.x ?? 0;
     switch (e.type) {
       case 'attack':
@@ -67,7 +68,7 @@ export class EventDirector {
         audio.play('ko', { x: e.x }); rig.shake(e.id === me || e.by === me ? 0.4 : 0.22);
         if (by) views[by.id].happyT = 1.6;
         ui.feed(by ? match.players[by.id] : null, match.players[v.id], by ? pick(YEET) : e.gravity ? 'had gravity issues' : pick(SELF), e.out);
-        if (e.id === me) ui.announce(e.out ? 'YOU’RE OUT!' : e.lives === 1 ? 'LAST LIFE!' : 'BONKED!', e.out ? 1.6 : 1.2, 'pink', { side: e.out ? 'high' : 'low', prio: e.out || e.lives === 1 ? PRIO.WARNING : PRIO.KO });
+        if (e.id === me && e.out && match.building) { /* the way down says it all, see Cinema.drop */ } else if (e.id === me) ui.announce(e.out ? 'YOU’RE OUT!' : e.lives === 1 ? 'LAST LIFE!' : 'BONKED!', e.out ? 1.6 : 1.2, 'pink', { side: e.out ? 'high' : 'low', prio: e.out || e.lives === 1 ? PRIO.WARNING : PRIO.KO });
         else if (e.by === me) ui.announce(pick(['K.O.!', 'SEE YA!', 'BYE-BYE!', 'PHYSICS!']), 0.95, 'yellow', { prio: PRIO.KO });
         match.plunge(e.id); if (e.out) this.g.cinema.out(e.id, e.tick);
         if (e.id === me && e.out) this.g.onHumanOut();
@@ -108,7 +109,7 @@ export class EventDirector {
       case 'lifted': fx.sparkle(C[e.id].pos.x, C[e.id].pos.y, C[e.id].pos.z, '#FFF000', 8); audio.play('reach', { x: px, id: rid(e.id) }); break;
       // --- the first seconds
       case 'boing': stage.arena.bumper.hit(e.x, e.z, e.power); fx.sprite(FX.BURST2, e.x, 0.7, e.z, { size: 0.8, life: 0.16, pop: 1 }); audio.play('boing', { x: px, power: e.power }); views[e.id].popV += 8; if (e.id === me) { rig.shake(0.16); ui.announce('BOING!', 0.6, 'pink'); } break;
-      case 'bumperLeak': audio.play('leak'); ui.announce('BUMPERS LEAKING!', CONFIG.bumper.notice, 'yellow', { note: true, prio: PRIO.WARNING }); break; // not a simulation event: Match sees it coming
+      case 'bumperLeak': audio.play('leak'); ui.announce('BUMPERS LEAKING!', match.sim.cfg.bumper.notice, 'yellow', { note: true, prio: PRIO.WARNING }); break; // not a simulation event: Match sees it coming
       case 'bumperPop': audio.play('deflate'); break; // said already, and gravity wants the floor
       case 'swallow': fx.sprite(FX.BURST2, e.x, 1.5, e.z, { size: 1.1, life: 0.18, pop: 1 }); audio.play('gulp', { x: e.x }); break;
       // --- the roof

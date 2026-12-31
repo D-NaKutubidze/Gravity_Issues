@@ -1,0 +1,104 @@
+/**
+ * Career mode: one building after the other, each higher than the last and each
+ * with a rule of its own. Data only. The simulation reads `arena` and `rules`,
+ * the renderer reads `arena`, `height` and `theme`, the screens read the words.
+ *
+ * A layout has the same shape as ARENA. Half extents are whole slabs (3 by 2.8 m),
+ * because that is how a roof breaks.
+ */
+const SLAB = { slabX: 3, slabZ: 2.8, fallY: -0.7, killY: -9 };
+
+/** Four corners of a square, everybody looking at the middle. */
+const corners = (x, z) => [{ x: -x, z }, { x, z: -z }, { x, z }, { x: -x, z: -z }];
+
+export const BUILDINGS = [
+  {
+    id: 'garage', name: 'CAR PARK', height: 18, theme: 'garage',
+    rule: 'The bumpers stay up. Most of the time.',
+    intro: 'The bumpers bring you back. Until they don’t.',
+    bots: ['easy'], prefer: ['bubble', 'zip'],
+    rules: { match: { duration: 60, lives: 2 }, gravity: { kinds: [] }, bumper: { until: 34 }, crumble: { startAt: -1, duelFrom: 1e9 } },
+    arena: {
+      ...SLAB, halfX: 9, halfZ: 7, strips: 6,
+      solids: [
+        { id: 'booth', x: -7.2, y: 1.05, z: -5.7, hx: 1.15, hy: 1.05, hz: 0.95 },
+        { id: 'car', x: 6.4, y: 0.6, z: -4.9, hx: 1.65, hy: 0.6, hz: 0.85 },
+      ],
+      barriers: [{ x: 0.6, z: -6.86, hx: 2.6, hy: 0.24, hz: 0.14 }, { x: -8.86, z: 1.4, hx: 0.14, hy: 0.24, hz: 2.0 }],
+      props: [
+        { type: 'cone', x: -5.6, z: 5.4 }, { type: 'cone', x: -2.4, z: 5.9 }, { type: 'cone', x: 2.4, z: 5.9 }, { type: 'cone', x: 5.6, z: 5.4 }, { type: 'cone', x: 7.8, z: 0.4 }, { type: 'cone', x: -7.6, z: -2.6 },
+        { type: 'barrel', x: 7.6, z: 5.9 }, { type: 'barrel', x: -7.6, z: 5.8 }, { type: 'crate', x: -4.9, z: -5.9 },
+      ],
+      starts: corners(3.6, 1.6),
+      respawns: [{ x: 0, z: 0 }, { x: -4, z: 2.5 }, { x: 4, z: 2.5 }, { x: 3, z: -2 }, { x: -4, z: -2.5 }, { x: 0, z: 3.2 }],
+    },
+    goals: [
+      { id: 'win', text: 'Win on the roof' },
+      { id: 'clean', text: 'Win without falling' },
+      { id: 'boing', text: 'Bounce a toy off the bumpers 4 times', count: 4 },
+    ],
+    hat: { id: 'cone', name: 'TRAFFIC CONE' },
+  },
+  {
+    id: 'hotel', name: 'GRAND HOTEL', height: 42, theme: 'hotel',
+    rule: 'Low gravity. Everything floats.',
+    intro: 'Gravity checks out every few seconds.',
+    bots: ['normal', 'easy'], prefer: ['zip', 'bonk', 'bubble'],
+    rules: { match: { duration: 75, lives: 2 }, gravity: { kinds: ['low'], minInterval: 13, maxInterval: 16, minDuration: 7.5, maxDuration: 9.5 }, crumble: { startAt: -1, duelFrom: 1e9 } },
+    arena: {
+      ...SLAB, halfX: 9, halfZ: 7, strips: 6,
+      solids: [
+        { id: 'penthouse', x: -6.9, y: 1.2, z: -5.5, hx: 1.7, hy: 1.2, hz: 1.15 },
+        { id: 'palm', x: 7.7, y: 0.4, z: -5.7, hx: 0.6, hy: 0.4, hz: 0.6 },
+        { id: 'palm', x: 7.7, y: 0.4, z: 5.7, hx: 0.6, hy: 0.4, hz: 0.6 },
+      ],
+      barriers: [{ x: 1.6, z: -6.86, hx: 2.6, hy: 0.24, hz: 0.14 }, { x: 8.86, z: 0, hx: 0.14, hy: 0.24, hz: 1.9 }, { x: -4.4, z: 6.86, hx: 2.2, hy: 0.2, hz: 0.14 }],
+      props: [
+        { type: 'crate', x: -4.4, z: -5.9 }, { type: 'crate', x: -3.6, z: -5.6 }, { type: 'crate', x: -4.0, z: -5.0 }, { type: 'crate', x: 5.9, z: -5.8 },
+        { type: 'barrel', x: -7.9, z: 5.6 }, { type: 'barrel', x: 5.6, z: 5.9 },
+      ],
+      starts: [{ x: 0, z: 3 }, { x: -4, z: -2 }, { x: 4, z: -2 }, { x: 0, z: -3.4 }],
+      respawns: [{ x: 0, z: 0 }, { x: -4, z: 2.5 }, { x: 4, z: 2.5 }, { x: 4, z: -2.5 }, { x: -4, z: -2.5 }, { x: 0, z: 3.2 }, { x: 0, z: -3.2 }],
+    },
+    goals: [
+      { id: 'win', text: 'Win on the roof' },
+      { id: 'clean', text: 'Win without falling' },
+      { id: 'lowko', text: 'Knock a toy off in low gravity', count: 1 },
+    ],
+    hat: { id: 'bellhop', name: 'BELLHOP CAP' },
+  },
+  {
+    id: 'cinema', name: 'MOVIE PALACE', height: 66, theme: 'cinema',
+    rule: 'Heavy gravity on a narrow roof.',
+    intro: 'Small roof. Heavy toys. Long way down.',
+    bots: ['normal', 'normal', 'easy'], prefer: ['bruiser', 'zip', 'bubble', 'bonk'],
+    rules: { match: { duration: 90, lives: 3 }, gravity: { kinds: ['heavy'], minInterval: 13, maxInterval: 17, minDuration: 6.5, maxDuration: 8.5 }, crumble: { startAt: -1, duelFrom: 1e9 } },
+    arena: {
+      ...SLAB, halfX: 6, halfZ: 7, strips: 4,
+      solids: [
+        { id: 'popcorn', x: -4.7, y: 0.95, z: -5.6, hx: 0.8, hy: 0.95, hz: 0.8 },
+        { id: 'projector', x: 4.6, y: 0.5, z: -5.9, hx: 0.95, hy: 0.5, hz: 0.6 },
+      ],
+      barriers: [{ x: 0, z: -6.86, hx: 2.2, hy: 0.24, hz: 0.14 }, { x: -5.86, z: 1.2, hx: 0.14, hy: 0.24, hz: 1.7 }],
+      props: [
+        { type: 'barrel', x: 5.0, z: 5.9 }, { type: 'barrel', x: 4.2, z: 6.1 }, { type: 'crate', x: -5.1, z: 5.8 }, { type: 'crate', x: -4.3, z: 6.0 }, { type: 'cone', x: 5.2, z: -3.6 }, { type: 'cone', x: -5.1, z: -3.6 },
+      ],
+      starts: corners(3.2, 2.8),
+      respawns: [{ x: 0, z: 0 }, { x: -3, z: 2.8 }, { x: 3, z: 2.8 }, { x: 3, z: -2.8 }, { x: -3, z: -2.8 }, { x: 0, z: 4 }],
+    },
+    goals: [
+      { id: 'win', text: 'Win on the roof' },
+      { id: 'spare', text: 'Win with 2 lives left' },
+      { id: 'throwko', text: 'Throw a toy off the roof', count: 1 },
+    ],
+    hat: { id: 'popcorn', name: 'POPCORN BUCKET' },
+  },
+];
+
+export const buildingOf = (id) => BUILDINGS.find((b) => b.id === id) ?? null;
+
+/** Who is waiting up there, in the order of `bots`: the building's favourites first, never the toy the player has picked. */
+export function castOf(building, human, roster) {
+  const rest = [...building.prefer, ...roster.map((r) => r.id)].filter((id, i, a) => id !== human && a.indexOf(id) === i);
+  return rest.slice(0, building.bots.length);
+}

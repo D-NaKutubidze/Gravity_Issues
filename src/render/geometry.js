@@ -32,6 +32,7 @@ export const ball = (r, sx = 1, sy = 1, sz = 1, seg = 20) => {
   g.scale(sx, sy, sz);
   return g;
 };
+export const cyl = (r0, r1, h, s = 20) => new THREE.CylinderGeometry(r0, r1, h, s);
 export const at = (g, x, y, z) => g.translate(x, y, z);
 
 /** Body silhouette as a surface of revolution that can be queried anywhere. */

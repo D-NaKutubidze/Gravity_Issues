@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { CONFIG } from '../config.js';
-import { ARENA, edgeDistance } from './arenaLayout.js';
+import { edgeDistance } from './arenaLayout.js';
 import { BTN, makeCommand } from './command.js';
 import { clamp, quatMul, wrapAngle, yawOf } from './math.js';
 
@@ -54,7 +54,7 @@ export class Character {
     /** Sideways pull at this spot, see GravityDirector.feltAt. */
     this.felt = { x: 0, z: 0 };
 
-    this.lives = CONFIG.match.lives;
+    this.lives = sim.cfg.match.lives;
     this.balance = CONFIG.balance.max;
     this.stamina = CONFIG.stamina.max;
     this.stats = { kos: 0, falls: 0, damage: 0, hits: 0, throws: 0, trips: 0, hangs: 0, saves: 0, moments: 0 };
@@ -243,8 +243,8 @@ export class Character {
     }
 
     // --- over the edge ----------------------------------------------------
-    if (this.fallEmitted && sim.gravity.rising && this.pos.y > ARENA.fallY) { this.fallEmitted = false; sim.emit('lifted', { id: this.id }); }
-    if (!this.fallEmitted && this.pos.y < ARENA.fallY) {
+    if (this.fallEmitted && sim.gravity.rising && this.pos.y > sim.arena.fallY) { this.fallEmitted = false; sim.emit('lifted', { id: this.id }); }
+    if (!this.fallEmitted && this.pos.y < sim.arena.fallY) {
       this.fallEmitted = true;
       this.attack = null;
       sim.combat.release(this, 'fall');

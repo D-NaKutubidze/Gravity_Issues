@@ -5,6 +5,7 @@ import { CityView } from './CityView.js';
 import { Effects } from './Effects.js';
 import { CameraRig } from './CameraRig.js';
 import { Pace } from './Pace.js';
+import { ROOF } from './liveRoof.js';
 
 export const QUALITY = {
   low:    { px: 1.0, shadow: 0, aa: true },
@@ -30,12 +31,27 @@ export class Stage {
     const s = key.shadow; s.camera.left = -11.4; s.camera.right = 11.4; s.camera.top = 9.4; s.camera.bottom = -9.4; s.camera.near = 2; s.camera.far = 34; s.bias = -0.0005; s.normalBias = 0.03; s.radius = 3.4;
     this.scene.add(key, key.target, new THREE.AmbientLight(0xffffff, 0.6));
 
-    this.arena = new ArenaView(); this.city = new CityView(); this.fx = new Effects();
-    this.arena.crumble.onDust = (x, y, z, s) => this.fx.dust(x, y, z, 1, s);
+    this.fx = new Effects(); this.arena = this._roof(null); this.city = new CityView();
     this.scene.add(this.city.group, this.arena.group, this.fx.group);
     this.pace = new Pace();
     this.setQuality('high');
     this.resize();
+  }
+
+  /** Roofs are painted once and kept: going back to one is free. */
+  _roof(building) {
+    this.roofs ??= new Map(); const id = building?.id ?? 'home'; if (this.roofs.has(id)) return this.roofs.get(id);
+    const v = new ArenaView(building?.arena, building?.theme); v.crumble.onDust = (x, y, z, s) => this.fx.dust(x, y, z, 1, s); this.roofs.set(id, v); return v;
+  }
+
+  /** The career building everything happens on, or null for the roof everybody meets on online. */
+  building = null;
+  /** Go there. The roof stays at y = 0; the city moves. */
+  move(building = null) {
+    if (this.building === building) return;
+    this.building = building; ROOF.use(building?.arena, building?.height);
+    this.scene.remove(this.arena.group); this.arena = this._roof(building); this.arena.crumble.reset(); this.arena.resetProps(); this.scene.add(this.arena.group);
+    this.city.move(building); this.fx.clear();
   }
 
   /** What the player chose. Starts with full detail, whatever happened before. */

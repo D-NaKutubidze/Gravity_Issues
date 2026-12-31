@@ -19,7 +19,8 @@ export const BREAK = -10.4;
 
 export function buildCity(material) {
   let s = 4711; const R = () => ((s = (s * 16807) % 2147483647) / 2147483647), pick = (a) => a[Math.floor(R() * a.length)], span = (a, b) => a + (b - a) * R();
-  const kit = new CityKit(), G = GROUND;
+  /** What gets built goes into `kit`. Our own tower and the two houses beside it are apart: career mode has others there. */
+  const city = new CityKit(), own = new CityKit(), sides = new CityKit(), G = GROUND; let kit = city;
   /** Places worth attaching something animated to. */
   const spots = { beacons: [], vents: [] };
 
@@ -96,7 +97,7 @@ export function buildCity(material) {
   const neon = (x, z, w, y, h, color, seed = 0.3) => { kit.box(x, z, w + 0.5, 0.5, y - 0.25, y + h + 0.25, { color: '#1b0c33' }); kit.box(x, z + 0.3, w, 0.2, y, y + h, { skin: SKIN.GLOW, color, seed }); };
 
   // ----------------------------------------------------- the tower we stand on ---
-  const units = [];
+  const units = []; kit = own;
   kit.box(0, 0, 17.4, 13.4, G, BREAK, { skin: SKIN.PUNCHED, seed: 0.523, color: '#a86bea', roof: '#7d55b4' });
   for (let y = -11.6; y > G + 8; y -= 13.2) kit.box(0, 0, 18, 14, y, y + 0.55, { color: '#e2b8f0' });
   kit.box(0, 0, 18.6, 14.6, G, G + 6.4, { skin: SKIN.PUNCHED, seed: 0.9, color: '#e2b8f0', roof: '#7440b8' });
@@ -106,6 +107,7 @@ export function buildCity(material) {
   [['#ff3d9a', 0.75], ['#ffe23d', 0.3], ['#33d6ff', 0.8], ['#ff8a3d', 0.35]].forEach(([c, sd], i) => kit.box(-6.6, 7.4, 0.7, 1.1, -15.6 - i * 3.6, -13 - i * 3.6, { skin: SKIN.GLOW, color: c, seed: sd }));
 
   // -------------------------------------------------------------- next door ---
+  kit = city;
   kit.box(-18, -23.5, 18, 15, G, -13, { skin: SKIN.PUNCHED, seed: 0.37, color: '#e27f9c', top: TOP.COURT }); kit.box(-18, -23.5, 18.7, 15.7, -14, -13.3, { color: '#f0c0cf' });
   hut(-24.4, -28.6, -13); cooler(-12, -28.8, -13); chimney(-10.4, -17.4, -13);
   T.slab(-32, -29.5, 9.4, 27, -24, true); T.brick(-16, -37.6, 17, 11, -19, true);
@@ -113,7 +115,7 @@ export function buildCity(material) {
   cooler(26.2, -18.2, -15.5); hut(26, -28.4, -15.5); chimney(12.8, -29.4, -15.5); cooler(22.6, -29.2, -15.5);
   T.glass(35, -22.5, 11, 13, -28, true); T.deco(20, -37.6, 15, 11, -13, true); T.brick(34.5, -37.6, 12, 11, -23, true);
   // beside the arena: far below, on purpose
-  T.brick(-29, 0.2, 14, 15, -34, true); T.slab(-44, 0.2, 13, 15, -26, true); T.glass(29, 0.2, 14, 15, -31, true); T.brick(44, 0.2, 13, 15, -22, true);
+  kit = sides; T.brick(-29, 0.2, 14, 15, -34, true); kit = city; T.slab(-44, 0.2, 13, 15, -26, true); kit = sides; T.glass(29, 0.2, 14, 15, -31, true); kit = city; T.brick(44, 0.2, 13, 15, -22, true);
   for (const x of [-44, -29, -8, 8, 29, 44]) T.brick(x, 33, 14, 26, span(-52, -36), true);
 
   // --------------------------------------------------------- everything else ---
@@ -159,7 +161,6 @@ export function buildCity(material) {
     if (!sunny && R() < 0.4) kit.box(x, z, 1.6, 1.6, top, top + span(10, 26), { color: '#5b2f9a' });
   }
 
-  const mesh = kit.build(material);
-  mesh.frustumCulled = false;
-  return { mesh, spots, units };
+  const mesh = city.build(material); mesh.frustumCulled = false;
+  return { mesh, own: own.build(material), sides: sides.build(material), spots, units };
 }

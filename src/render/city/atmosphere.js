@@ -1,6 +1,6 @@
 import { LOOK } from '../look.js';
 
-/** Street level. The roof everybody fights on is y = 0, so this is how far down it goes. */
+/** Street level below the online roof. A roof is always y = 0, so this is how far down it goes. For lower buildings the whole city moves up by uLift. */
 export const GROUND = -72;
 
 /**
@@ -10,7 +10,8 @@ export const GROUND = -72;
 export const ATMOS = /* glsl */`
 #define LOOK_SAT ${LOOK.city.saturation.toFixed(3)}
 #define LOOK_FAR ${LOOK.city.farContrast.toFixed(3)}
-#define GROUND ${GROUND.toFixed(1)}
+uniform float uLift;
+#define GROUND (${GROUND.toFixed(1)} + uLift)
 vec3 s2l(vec3 c){ return pow(c, vec3(2.2)); }
 float h11(float p){ p = fract(p * .1031); p *= p + 33.33; return fract(p * (p + p)); }
 float h21(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -23,7 +24,7 @@ vec3 airColor(vec3 d){ return mix(s2l(vec3(.88,.40,.82)), s2l(vec3(1.,.70,.52)),
 /** Aerial perspective: distance takes colours towards the horizon, depth takes them into the glow of the streets. */
 vec3 air(vec3 c, vec3 wp, vec3 cam){
   vec3 v = wp - cam; float d = length(v); v /= d;
-  float low = smoothstep(-26., GROUND, wp.y);
+  float low = smoothstep(-26. + uLift, GROUND, wp.y);
   c = mix(c, s2l(vec3(.36,.13,.60)), low * .24);
   // violet to pink first, gold only at the very end: mixed directly they would turn brown
   c = mix(c, s2l(vec3(.90,.40,.76)), (1. - exp(-pow(d / 210., 1.7))) * .55);

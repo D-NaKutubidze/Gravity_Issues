@@ -4,10 +4,10 @@ import { MatchHost } from '../sim/MatchHost.js';
 import { FX } from '../render/Effects.js';
 import { STATE } from '../sim/Character.js';
 import { Predictor } from '../net/Predictor.js';
-import { GROUND } from '../render/city/atmosphere.js';
 import { BREAK } from '../render/city/cityPlan.js';
 import { isHidden } from '../render/Contour.js';
 import { ROOF } from '../render/liveRoof.js';
+import { castOf } from '../career/buildings.js';
 
 const card = (id) => ROSTER.find((r) => r.id === id);
 
@@ -21,7 +21,9 @@ const ACTS = ['swim', 'bird', 'wave', 'pray', 'run', 'starfish'];
 const FACE_UP = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2 + 0.25, 0, 0)), FACE_DOWN = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1, 0)));
 
 class Plunge {
-  constructor(c, view) {
+  /** @param roofs other roofs on the way down, see CareerBlock */
+  constructor(c, view, roofs = []) {
+    this.roofs = roofs;
     const v = view.lastVel, a = Math.random() * 6.28;
     this.ghost = Object.create(c);
     this.pos = { x: c.pos.x, y: c.pos.y, z: c.pos.z }; this.vel = { x: v.x * 0.55, y: Math.min(v.y, -11), z: v.z * 0.55 };
@@ -30,7 +32,10 @@ class Plunge {
     this.t = 0; this.act = ACTS[Math.floor(Math.random() * ACTS.length)]; this.roll = (Math.random() - 0.5) * 1.4;
   }
   /** The street, or whatever is left of our own building on the way there. */
-  get floor() { return Math.abs(this.pos.x) < 8.9 && Math.abs(this.pos.z) < 6.9 ? BREAK : GROUND; }
+  get floor() {
+    const { x, z } = this.pos, A = ROOF.arena; if (Math.abs(x) < A.halfX - 0.1 && Math.abs(z) < A.halfZ - 0.1) return BREAK;
+    return this.roofs.find((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && this.pos.y > r.y - 2)?.y ?? ROOF.ground;
+  }
   /** False once it has arrived. */
   step(dt) {
     this.t += dt; this.vel.y -= 26 * dt;
@@ -62,10 +67,10 @@ class MatchBase {
 
   get human() { return this.sim.characters[this.me]; }
   /** Seconds fought so far. */
-  get clock() { return CONFIG.match.duration - this.sim.timeLeft + this.sim.suddenT; }
+  get clock() { return this.sim.cfg.match.duration - this.sim.timeLeft + this.sim.suddenT; }
 
   /** Called on a knockout. */
-  plunge(id) { this.plunges[id] = new Plunge(this.actors[id], this.views[id]); }
+  plunge(id) { this.plunges[id] = new Plunge(this.actors[id], this.views[id], this.g.stage.city.career?.roofs); }
 
   _plunge(i, v, dt) {
     const p = this.plunges[i], { fx } = this.g.stage;
@@ -82,7 +87,7 @@ class MatchBase {
   render(dt, a) {
     const C = this.actors, { stage } = this.g;
     ROOF.follow(this.sim.roof);
-    ROOF.bumper = this.sim.bumper.up || (this.sim.phase === 'countdown' && this.sim.countdown < 1.6 && CONFIG.bumper.on); // blown up while everybody counts
+    ROOF.bumper = this.sim.bumper.up || (this.sim.phase === 'countdown' && this.sim.countdown < 1.6 && this.sim.cfg.bumper.on); // blown up while everybody counts
     const leak = this.sim.phase === 'fight' ? this.sim.bumper.leak : 0; if (leak > 0 && !ROOF.leak && !this.leaked) { this.leaked = true; this.g.director.handle({ type: 'bumperLeak' }); }
     ROOF.leak = leak;
     this.trail += dt;
@@ -117,11 +122,12 @@ class MatchBase {
 
 /** Offline: one human against three bots, everything computed here. */
 export class Match extends MatchBase {
-  constructor(game, humanId) {
-    const rest = ROSTER.filter((r) => r.id !== humanId);
-    const host = new MatchHost([{ rosterId: humanId }, ...rest.map((r) => ({ rosterId: r.id, ai: r.ai }))]);
+  /** @param building a career building; its roof has to be on stage already */
+  constructor(game, humanId, building = null) {
+    const bots = building ? castOf(building, humanId, ROSTER).map((id, i) => ({ ...card(id), level: building.bots[i] })) : ROSTER.filter((r) => r.id !== humanId);
+    const host = new MatchHost([{ rosterId: humanId }, ...bots.map((r) => ({ rosterId: r.id, ai: r.ai, level: r.level }))], undefined, { arena: building?.arena, rules: building?.rules });
     super(game, host.sim, 0);
-    this.online = false; this.host = host; this.acc = 0; this.external = [null, null, null, null];
+    this.building = building; this.online = false; this.host = host; this.acc = 0; this.external = [null, null, null, null];
   }
 
   /** @param dt seconds of match time: already slowed down when the picture is */

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { BUILDINGS } from '../career/buildings.js';
+import { ROOF } from '../render/liveRoof.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 /** Final knockout: real seconds of slow motion, how slow, and seconds to pick up speed again. */
@@ -8,6 +10,8 @@ export const SLOW_TIME = 0.5, SLOW_SPEED = 0.2, SLOW_OUT = 0.2;
 export const PARTY_TIME = 3.4;
 /** From this speed on a throw is worth a zoom: about half of the player's own, a quarter of everybody else's. */
 const STRONG_THROW = { mine: 8, other: 9 };
+/** Career: seconds the last fall takes, from any height, and how long to look at the result. */
+const FALL_TIME = 2.1, FALL_REST = 1.1;
 
 /**
  * The big moments of a match: heavy hits, strong throws, the last two, the final
@@ -21,10 +25,12 @@ export class Cinema {
     this.m = match; this.g.stage.rig.calm();
     /** The last toy to go, once nothing can bring them back. */
     this.victim = null;
-    this.slowT = -1; this.slowed = false; this.endT = null; this.partyT = -1; this.outId = this.outTick = -1;
+    this.slowT = -1; this.slowed = false; this.endT = null; this.partyT = -1; this.dropT = this.landT = -1; this.outId = this.outTick = -1;
   }
 
-  get over() { return this.partyT > PARTY_TIME || this.endT > 8; }
+  get over() { return this.landT > FALL_REST || (!this.falling && (this.partyT > PARTY_TIME || this.endT > 8)); }
+  /** Career: out of lives, on the way to the street. */
+  get falling() { return this.dropT >= 0; }
 
   /** How much of a moment belongs to the player. Spectators get all of it. */
   _mine(...ids) { return ids.includes(this.m.me) || !this.m.human.alive; }
@@ -56,9 +62,33 @@ export class Cinema {
     return c.active && c.lives === 1 && c.fallEmitted && !c.hanging && c.pos.y < (c.reached || c.ledgeCd > 0 ? L.bottom : L.reachBottom) && this.m.sim.gravity.kind !== 'flip';
   }
 
+  /** The career building has won. Nobody is left to root for, so the camera goes along, all the way down. */
+  drop() { this.dropT = 0; this.landT = -1; this.slowT = -1; this.victim = null; this.off = null; this.at = null; }
+
+  _drop(dt) {
+    const m = this.m, { rig } = this.g.stage, p = m.plunges[m.me]?.pos; this.dropT += dt; rig.duel = false; rig.fall = null;
+    if (p) {
+      const A = ROOF.arena, first = !this.off;
+      if (first) { // away from the wall it falls along; the street behind the building is narrower
+        const c = [[p.x - A.halfX, 1, 0], [-A.halfX - p.x, -1, 0], [p.z - A.halfZ, 0, 1], [-A.halfZ - p.z, 0, -1]].sort((a, b) => b[0] - a[0])[0], far = c[2] < 0 ? 5 : 7.5;
+        this.off = V(c[1] * far + c[2] * 1.6, 2.6, c[2] * far + c[1] * 1.6); this.from = p.y;
+      }
+      this.at = V(p.x, p.y, p.z);
+      const up = Math.max(0, p.y - ROOF.ground), h = BUILDINGS.filter((b) => b.height < -ROOF.ground && b.height >= up); this.g.ui.fall(Math.round(up), h.reverse());
+      this.view = { pos: this.at.clone().add(this.off), look: this.at.clone().add(V(0, -0.6, 0)), fov: 52, rate: 16 }; rig.setShot(this.view, first);
+    } else if (this.at) {
+      if (this.landT < 0) { this.landT = 0; this.g.ui.fall(0, BUILDINGS.filter((b) => b.height < -ROOF.ground).reverse()); rig.shake(0.8); this.g.audio.play('stomp'); }
+      this.landT += dt; rig.setShot(this.view);
+    } else if (this.dropT > 1) this.landT = FALL_REST + 1; // nothing to follow
+    if (this.landT >= 0) return 1;
+    const h = -ROOF.ground - 9, t = (Math.sqrt(121 + 52 * h) - 11) / 26; // what the fall would take: it starts nine metres down, at 11 m/s, see Plunge
+    return Math.min(1, t / FALL_TIME);
+  }
+
   /** Once per frame, before the match moves on. Returns how fast time passes in this frame. */
   frame(dt) {
     const m = this.m, { rig } = this.g.stage;
+    if (this.falling) return this._drop(dt);
     if (m.sim.phase === 'fight') this._lookout(m, rig);
     if (this.slowT >= 0) this.slowT += dt;
     if (this.endT !== null) {
@@ -72,7 +102,7 @@ export class Cinema {
 
   _lookout(m, rig) {
     const left = m.actors.filter((c) => c.alive);
-    rig.duel = left.length === 2;
+    rig.duel = left.length === 2 && m.actors.length > 2; // two from the start: that is just a small match
     if (this.victim && this.victim.pos.y > -1) this.victim = null; // the server knew better, or a miracle
     if (this.victim || left.length < 2) return;
     const lost = left.filter((c) => this._doomed(c));

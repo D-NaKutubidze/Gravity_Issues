@@ -1,6 +1,6 @@
 /**
  * Browser tests. Needs Playwright + Chromium and a running dev server (npm run dev).
- *   node tests/e2e.mjs [url] [flow|hud|cinema|drama|input|soak|audio|perf|online|onlineEnd ...]
+ *   node tests/e2e.mjs [url] [flow|career|careerFit|hud|cinema|drama|input|soak|audio|perf|online|onlineEnd ...]
  * The two online suites also need the game server (npm run server).
  * The tests step the match themselves, so results do not depend on GPU speed.
  */
@@ -60,6 +60,61 @@ const T = {
     await p.evaluate(() => __game.toMenu()); await p.locator('#menu .logo').waitFor({ state: 'visible' }); ok(true, 'back to menu');
     await p.reload(); await p.waitForFunction(() => window.__game?.state === 'menu', null, { timeout: 60000 }); ok(await p.evaluate(() => { const s = __game.settings; return s.character === 'zip' && s.muted && !s.shake && s.master === 0.5; }), 'settings survive a reload');
     await p.done('flow');
+  },
+
+  /** Career mode: up the stairs, down the front, and home again. */
+  async career() {
+    const p = await page();
+    await p.evaluate(() => { const g = __game; g.settings.set('matches', 3); g.stage.setQuality('low'); g.stage.adapt = () => false; const f = g._frame.bind(g); let t = 0;
+      window.hold = () => { g._frame = () => {}; t = performance.now(); g.last = t; }; window.free = () => { g.last = performance.now(); g._frame = f; }; window.go = (n) => { for (let i = 0; i < n; i++) f(t += 1000 / 30); };
+      window.gone = (c, by = null) => { const s = g.match.sim, A = s.arena; c.lives = 1; c.spawn(A.halfX + 2.4, -8.2, 2, 0); /* past every way back */ c.protectT = 0; c.ledgeCd = 9; if (by !== null) { c.lastHitBy = by; c.lastHitT = 0; } }; });
+    await p.click('#menu [data-act=career]'); await p.locator('#career.on').waitFor();
+    ok(await p.evaluate(() => __game.building.id === 'garage' && __game.stage.building.id === 'garage' && document.querySelectorAll('#career [data-build]:disabled').length === 2 && document.querySelector('#career .hats').hidden), 'career opens on the first building, the others are shut, no hats yet');
+    await p.evaluate(() => __game.pickBuilding('cinema')); ok(await p.evaluate(() => __game.building.id === 'garage'), 'a shut building stays shut');
+    await p.keyboard.press('ArrowRight'); await p.click('#career [data-pick=zip]'); ok(await p.evaluate(() => __game.settings.character === 'zip' && __game.scene.id === 'zip' && !document.querySelector('#career .foes img[alt=ZIP]')), 'pick a toy; it is not waiting up there as well');
+    await p.click('#career [data-act=fight]'); await p.locator('#hud.on').waitFor(); await p.evaluate(() => hold());
+    ok(await p.evaluate(() => { const m = __game.match; return m.actors.length === 2 && m.sim.arena === m.building.arena && document.querySelectorAll('.card').length === 2 && document.querySelectorAll('.card.me .lives i').length === 2 && /CAR PARK, 18 M/.test(document.querySelector('.intro').textContent); }), 'two toys, two lives, the name of the building');
+    await p.evaluate(() => { __game.match.sim.countdown = 0.05; go(30); }); ok(await p.evaluate(() => __game.match.sim.bumper.up && __game.stage.arena.bumper.group.visible), 'the bumpers are up');
+    await p.evaluate(() => free()); await p.keyboard.press('Escape'); ok(await p.locator('.sheet.pause .goals li').count() === 3 && await p.locator('.sheet.pause [data-seg=difficulty]').count() === 0, 'pause shows the stars, and no bot difficulty that would do nothing'); await p.click('[data-act=resume]'); await p.evaluate(() => hold());
+    // --- down
+    const fall = await p.evaluate(() => { const g = __game; g.match.sim.bumper.pop(); gone(g.match.human); const o = { seen: 0, off: 0, metres: [], shout: '' }; for (let i = 0; i < 400 && g.state === 'match'; i++) { go(1); if (!g.cinema.falling) continue; const P = g.match?.plunges[0]?.pos, b = document.querySelector('.fall b').textContent; if (b && b !== o.metres.at(-1)) o.metres.push(b); o.shout += document.querySelector('.shout.on')?.textContent ?? '';
+      if (P && g.cinema.dropT > 0.1) { o.seen++; const v = g.stage.camera.position.clone().set(P.x, P.y, P.z).project(g.stage.camera); if (Math.abs(v.x) > 0.8 || Math.abs(v.y) > 0.9 || v.z > 1) o.off++; } } o.state = g.state; return o; });
+    ok(fall.state === 'verdict' && fall.seen > 20 && fall.off === 0, 'out of lives: the camera goes along to the street', JSON.stringify(fall)); { const n = fall.metres.map((x) => parseInt(x)); ok(n.at(-1) === 0 && n.every((x, i) => !i || x < n[i - 1]), 'metres count down to 0', n.join(' ')); } ok(!/OUT/.test(fall.shout), 'and nothing is written across them');
+    ok(await p.evaluate(() => /STREET/.test(document.querySelector('#verdict h2').textContent) && __game.settings.career === '' && document.querySelector('#verdict [data-act=next]').hidden), 'lost: no star, no next roof');
+    await p.evaluate(() => free()); await p.click('#verdict [data-act=rematch]'); ok(await p.evaluate(() => __game.state === 'match' && __game.match.building.id === 'garage'), 'try again');
+    // --- up
+    const win = (id, how) => p.evaluate(({ id, how }) => { const g = __game; hold(); const s = g.match.sim; s.countdown = 0.05; go(10); s.bumper.pop(); go(2); if (how === 'all') g.match.goals.n.fill(9); if (how === 'fell') g.match.human.stats.falls = 1; for (const c of s.characters.slice(1)) { gone(c, 0); go(12); } let n = 0; while (g.state === 'match' && n++ < 500) go(1); return [g.state, id === g.building.id, g.settings.career]; }, { id, how });
+    ok((await win('garage', 'fell')).join() === 'verdict,true,garage:1', 'won, but fell on the way: one star'); await p.evaluate(() => free());
+    await p.click('#verdict [data-act=next]'); ok(await p.evaluate(() => __game.state === 'career' && __game.building.id === 'hotel' && document.querySelectorAll('#career [data-build]:disabled').length === 1), 'next roof: the hotel is open');
+    await p.keyboard.press('ArrowDown'); ok(await p.evaluate(() => __game.building.id === 'garage' && __game.stage.building.id === 'garage'), 'arrow keys walk between the open ones'); await p.keyboard.press('ArrowUp'); await p.keyboard.press('Enter');
+    ok(await p.evaluate(() => __game.state === 'match' && __game.match.building.id === 'hotel' && __game.match.actors.length === 3), 'enter starts');
+    ok((await win('hotel', 'all')).join() === 'verdict,true,garage:1,hotel:7', 'three stars at once'); ok(await p.locator('#verdict .prize').waitFor({ state: 'visible' }).then(() => true, () => false) && await p.evaluate(() => __game.settings.hat === 'bellhop'), 'and a hat, already on', await p.evaluate(() => `${__game.settings.hat} ${document.querySelector('#verdict .prize').outerHTML} ${getComputedStyle(document.querySelector('#verdict .prize')).visibility}`)); await p.evaluate(() => free());
+    await p.click('#verdict [data-act=next]'); ok(await p.evaluate(() => __game.building.id === 'cinema' && document.querySelectorAll('#career [data-hat]').length === 2), 'cinema open, one hat in the wardrobe');
+    const hat = () => p.evaluate(() => [...__game.views].map(([id, v]) => `${id}:${v.m.torso.children.length}`).join()), dressed = await hat(); await p.click('#career [data-hat=""]'); const bare = await hat(); ok(dressed !== bare && dressed.replace(/zip:\d+/, '') === bare.replace(/zip:\d+/, ''), 'only the own toy wears it, and it comes off', `${dressed} / ${bare}`);
+    await p.evaluate(() => __game.wear('cone')); ok(await p.evaluate(() => __game.settings.hat === ''), 'a hat that was not earned stays in the shop'); await p.click('#career [data-hat=bellhop]');
+    await p.click('#career [data-act=fight]'); { const r = (await win('cinema', '')).join(); ok(r === 'verdict,true,garage:1,hotel:7,cinema:3', 'highest roof won', r); } ok(await p.evaluate(() => document.querySelector('#verdict [data-act=next]').hidden), 'nothing above it yet'); await p.evaluate(() => free());
+    // --- and home
+    await p.click('#verdict [data-act=menu]'); await p.locator('#menu.on').waitFor();
+    const home = () => p.evaluate(async () => { const { ROOF } = await import('/src/render/liveRoof.js'), { ARENA } = await import('/src/sim/arenaLayout.js'), g = __game; return g.building === null && g.stage.building === null && ROOF.arena === ARENA && ROOF.ground === -72 && g.stage.city.block.position.y === 0 && g.stage.city.own.visible && g.stage.city.sides.visible; });
+    ok(await home(), 'the menu is back on the roof everybody knows'); await p.click('#menu [data-act=play]'); await p.click('#select [data-act=fight]'); ok(await p.evaluate(() => __game.match.actors.length === 4 && !__game.match.building && __game.match.sim.cfg.match.lives === 3) && await home(), 'PLAY is what it was: four toys, three lives, the same roof');
+    await p.evaluate(() => { __game.toMenu(); __game.toCareer(); __game.toOnline(); }); ok(await home() && await p.evaluate(() => [...__game.views.values()].every((v) => { v.m.wear(null); return true; })), 'from career to WITH FRIENDS: home as well');
+    await p.reload(); await p.waitForFunction(() => window.__game?.state === 'menu', null, { timeout: 60000 }); await p.click('#menu [data-act=career]'); ok(await p.evaluate(() => __game.settings.career === 'garage:1,hotel:7,cinema:3' && __game.building.id === 'cinema' && document.querySelectorAll('#career .stars u.yes').length === 6), 'everything is still there after a reload');
+    await p.done('career');
+  },
+
+  /** Every window: nothing cut off, nothing on top of each other, nothing too small to read. */
+  async careerFit() {
+    const p = await page(); await p.evaluate(() => { __game.settings.set('career', 'garage:7,hotel:7,cinema:3'); __game.toCareer(); });
+    {
+      await p.evaluate(() => { const g = __game; g.stage.setQuality('low'); g._frame = () => {}; window.trouble = (root, blocks) => { const R = document.querySelector(root), out = []; const t = document.createTreeWalker(R, NodeFilter.SHOW_TEXT); while (t.nextNode()) { const e = t.currentNode.parentElement; if (!t.currentNode.textContent.trim() || !e.getClientRects().length) continue; const f = parseFloat(getComputedStyle(e).fontSize); if (f < 10.9) out.push(`${f.toFixed(1)} px: ${t.currentNode.textContent.trim().slice(0, 20)}`); }
+        const B = blocks.map((s) => document.querySelector(s)).filter((e) => e?.getClientRects().length).map((e) => [e.className || e.tagName, e.getBoundingClientRect()]); for (const [n, r] of B) if (r.left < -2 || r.top < -2 || r.right > innerWidth + 2 || r.bottom > innerHeight + 2) out.push(`${n} ends at ${Math.round(r.right)}, ${Math.round(r.bottom)}`);
+        for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) { const a = B[i][1], b = B[j][1], w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); if (w > 6 && h > 6) out.push(`${B[i][0]} over ${B[j][0]}`); } return out.slice(0, 3).join('; '); }; });
+      const SIZES = [[640, 360], [800, 450], [850, 478], [907, 510], [1031, 580], [1280, 720], [1920, 1080], [820, 600], [700, 640], [480, 800], [390, 760]];
+      const tour = async (name, root, blocks) => { const bad = []; for (const [x, y] of SIZES) { await p.setViewportSize({ width: x, height: y }); await p.waitForTimeout(60); const t = await p.evaluate(([r, b]) => trouble(r, b), [root, blocks]); if (t) bad.push(`${x}x${y}: ${t}`); } ok(!bad.length, `${name}: fits ${SIZES.length} window sizes`, bad.join('\n      ')); };
+      for (const id of ['garage', 'cinema']) { await p.evaluate((i) => __game.pickBuilding(i), id); await tour(`career, ${id}`, '#career', ['#career .climb', '#career .plan']); }
+      await p.evaluate(async () => { const { Progress } = await import('/src/career/progress.js'), { buildingOf } = await import('/src/career/buildings.js'), u = __game.ui, P = new Progress('garage:7,hotel:7'); u.show('verdict'); u.verdict(buildingOf('hotel'), { won: true, fresh: 7, progress: P }); }); await tour('verdict', '#verdict', ['#verdict .right']);
+    }
+    await p.done('careerFit');
   },
 
   /** The screen stays quiet: controls once, hints when needed, full bars out of the way. */

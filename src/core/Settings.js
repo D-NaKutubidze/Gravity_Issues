@@ -3,7 +3,7 @@ import { Tutor } from '../ui/Tutor.js';
 const KEY = 'gravity-issues-v1';
 /** Bump when stored values change their meaning, and say below what happens to the old ones. */
 const REV = 1;
-const DEFAULTS = { master: 0.8, sfx: 1, muted: false, shake: true, quality: 'high', difficulty: 'normal', character: 'bonk', name: '', hints: true, matches: 0, learned: '', rev: 0 };
+const DEFAULTS = { master: 0.8, sfx: 1, muted: false, shake: true, quality: 'high', difficulty: 'normal', character: 'bonk', name: '', hints: true, matches: 0, learned: '', career: '', hat: '', rev: 0 };
 
 /** Small persisted preferences object. Works (without persistence) when storage is blocked. */
 export class Settings {

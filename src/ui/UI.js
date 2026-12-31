@@ -6,6 +6,8 @@ import { ONLINE } from '../net/NetClient.js';
 import { HINTS, Tutor } from './Tutor.js';
 import { PRIO, Shouts } from './Shouts.js';
 import { highlights, MOMENTS, tell } from './moments.js';
+import { BUILDINGS, castOf } from '../career/buildings.js';
+import { hatOf, Progress } from '../career/progress.js';
 import { cleanCode, cleanName, CODE_LENGTH, MAX_NAME } from '../net/protocol.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -29,8 +31,8 @@ const WHY = {
 };
 const icon = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="square">${ICON[k]}</svg>`;
 
-/** Seconds left on the clock when the first match stops showing the controls. */
-export const CONTROLS_UNTIL = 72;
+/** For so many seconds the first match shows the controls. */
+export const CONTROLS_FOR = 18;
 
 /** All DOM. Reads the simulation, never writes to it. */
 export class UI {
@@ -39,7 +41,7 @@ export class UI {
     this.root.innerHTML = `
       <section id="menu" class="screen">
         <div class="left">${LOGO}<p class="tag">It’s nothing personal. It’s physics.</p>
-          <div class="row go">${btn('play', 'PLAY', 'big')}${ONLINE ? btn('online', 'WITH FRIENDS', 'big alt') : ''}</div>
+          <div class="row go">${btn('play', 'PLAY', 'big')}${btn('career', 'CAREER', 'big alt rise')}${ONLINE ? btn('online', 'WITH FRIENDS', 'big alt') : ''}</div>
           <div class="row">${btn('how', 'HOW TO PLAY', 'dark')}${btn('settings', 'SETTINGS', 'dark')}${btn('mute', '', 'dark mute')}</div></div>
         <p class="touch">This prototype needs a keyboard</p><p class="dev">A <b>SquadPlayz</b> game<small>${BUILD}</small></p>
       </section>
@@ -48,6 +50,12 @@ export class UI {
         <div class="who"><h3></h3><p class="trait"></p><p class="line"></p></div>
         <div class="cast">${ROSTER.map((r) => `<button data-pick="${r.id}" style="--c:${r.color}"><img alt="" src="${game.portraits[r.id]}"><b>${r.name}</b></button>`).join('')}</div>
         <div class="row">${btn('menu', 'BACK', 'dark')}<label class="diff">Bots <span class="seg" data-seg="difficulty">${['easy', 'normal', 'hard'].map((d) => `<button data-val="${d}">${d}</button>`).join('')}</span></label>${btn('fight', 'FIGHT!', 'big')}</div>
+      </section>
+      <section id="career" class="screen">
+        <div class="climb"><h2>CAREER</h2><p class="tag">Every roof is higher than the last.</p><ol></ol></div>
+        <div class="plan"><div class="hats"><b>HATS</b><span></span></div>
+          <div class="cast">${ROSTER.map((r) => `<button data-pick="${r.id}" style="--c:${r.color}"><img alt="${r.name}" src="${game.portraits[r.id]}"></button>`).join('')}</div>
+          <div class="row">${btn('menu', 'BACK', 'dark')}${btn('fight', 'FIGHT!', 'big')}</div></div>
       </section>
       <section id="online" class="screen">
         <div class="panel"><h2>WITH FRIENDS</h2>
@@ -76,6 +84,7 @@ export class UI {
         <p class="keys"><span><kbd>WASD</kbd>move</span><span><kbd>SPACE</kbd>jump</span><span><kbd>LMB</kbd>/<kbd>J</kbd>punch</span><span><kbd>RMB</kbd>/<kbd>K</kbd>heavy</span><span><kbd>E</kbd>grab, throw</span><span><kbd>SHIFT</kbd>dash</span><span><kbd>Q</kbd>block</span></p>
         <p class="hint" role="status"><kbd></kbd><span></span></p>
         <svg class="way" viewBox="-50 -50 100 100" aria-hidden="true" hidden><path d="M0-44 40 0H17V42H-17V0H-40Z"/></svg>
+        <div class="fall" hidden><b></b><ul></ul></div>
         <div class="spec" hidden><p></p>${btn('rematch', 'RESTART', '')}${btn('ready', '', '')}${btn('menu', 'MENU', 'dark')}</div>
         <p class="ping" hidden></p>
         <div class="tint"></div>
@@ -84,6 +93,10 @@ export class UI {
         <div class="right"><h2></h2><table><thead><tr><th></th><th>Toy</th><th>KOs</th><th>Falls</th><th>Lives</th><th>Damage</th></tr></thead><tbody></tbody></table>
         <ol class="story"></ol>
         <div class="row">${btn('rematch', 'REMATCH', 'big')}${btn('ready', '', 'big')}${btn('select', 'CHANGE TOY', 'dark')}${btn('menu', 'MENU', 'dark')}<p class="wait"></p></div></div>
+      </section>
+      <section id="verdict" class="screen">
+        <div class="right"><h2></h2><p class="tag"></p><ul class="goals"></ul><p class="prize" hidden></p>
+        <div class="row">${btn('next', 'NEXT ROOF', 'big')}${btn('rematch', 'TRY AGAIN', 'big')}${btn('career', 'ALL ROOFS', 'dark')}${btn('menu', 'MENU', 'dark')}</div></div>
       </section>
       <p class="link" role="status" hidden></p>
       <div id="modal" hidden></div>`;
@@ -98,7 +111,7 @@ export class UI {
     this.root.addEventListener('input', (e) => { if (e.target.id === 'code') e.target.value = cleanCode(e.target.value); });
     this.root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && $('#online').classList.contains('on')) this._join(e.target.id === 'nick' && !$('#code').value); });
     this.root.addEventListener('change', (e) => { if (e.target.type === 'range') game.audio.play('light'); });
-    this.el = { clock: $('.clock b'), clockBox: $('.clock'), grav: $('.grav'), feed: $('.feed'), shout: $('.shout'), moment: $('.moment'), stam: $('.stam'), dash: $('.dash'), hang: $('.hang'), keys: $('.keys'), hint: $('.hint'), you: $('.you'), intro: $('.intro'), tint: $('.tint'), spec: $('.spec'), modal: $('#modal'), link: $('.link'), ping: $('.ping'), tags: $('.tags'), way: $('.way') };
+    this.el = { clock: $('.clock b'), clockBox: $('.clock'), grav: $('.grav'), feed: $('.feed'), shout: $('.shout'), moment: $('.moment'), stam: $('.stam'), dash: $('.dash'), hang: $('.hang'), keys: $('.keys'), hint: $('.hint'), you: $('.you'), intro: $('.intro'), tint: $('.tint'), spec: $('.spec'), modal: $('#modal'), link: $('.link'), fall: $('.fall'), ping: $('.ping'), tags: $('.tags'), way: $('.way') };
     this.tutor = new Tutor(game.settings.learned); this.busyT = 0;
     this.shouts = new Shouts(); this.moments = new Shouts(); this.modalKind = null; this.proj = new Vector3(); this.tagEls = [];
     this._mute(); this.syncSelect();
@@ -108,19 +121,24 @@ export class UI {
     for (const s of this.root.querySelectorAll('.screen')) s.classList.toggle('on', s.id === id);
     this.closeModal();
     if (id === 'select') this.syncSelect();
+    if (id === 'career') this.syncCareer();
     document.activeElement?.blur?.();
   }
 
   _click(e) {
     const b = e.target.closest('button'); if (!b) return;
-    const g = this.g, { act, pick, val } = b.dataset;
+    const g = this.g, { act, pick, val, build, hat } = b.dataset;
     b.blur();
+    if (build) { g.pickBuilding(build); return; }
+    if (hat !== undefined) { g.wear(hat); return; }
     if (pick) { g.pick(pick); return; }
     if (val) { const k = b.parentElement.dataset.seg; g.settings.set(k, val); g.applySettings(); if (k === 'quality') g.stage.setQuality(val); /* chosen again on purpose: full detail once more */ g.audio.play('click'); this._segs(); return; }
     g.audio.play('click');
     switch (act) {
       case 'play': case 'select': g.toSelect(); break;
       case 'fight': case 'rematch': g.startMatch(); break;
+      case 'career': g.toCareer(); break;
+      case 'next': g.toCareer(g.building ? BUILDINGS[BUILDINGS.indexOf(g.building) + 1]?.id : undefined); break;
       case 'ready': g.ready(); break;
       case 'menu': g.toMenu(); break;
       case 'online': g.toOnline(); break;
@@ -206,9 +224,42 @@ export class UI {
 
   syncSelect() {
     const id = this.g.settings.character, r = byId[id] ?? ROSTER[0];
-    for (const b of this.root.querySelectorAll('[data-pick]')) b.classList.toggle('on', b.dataset.pick === id);
+    for (const b of this.root.querySelectorAll('#select [data-pick]')) b.classList.toggle('on', b.dataset.pick === id);
     $('.who h3').textContent = r.name; $('.who').style.setProperty('--c', r.color); $('.who .trait').textContent = r.trait; $('.who .line').textContent = r.line;
     this._segs();
+  }
+
+  // --------------------------------------------------------------- career ---
+  /** The roofs, highest on top, and what is waiting on the chosen one. */
+  syncCareer() {
+    const g = this.g, P = new Progress(g.settings.career), b = g.building ?? BUILDINGS[0], S = $('#career'), top = BUILDINGS.at(-1).height, me = byId[g.settings.character];
+    $('.climb ol', S).innerHTML = BUILDINGS.map((x, i) => {
+      const open = P.open(x.id), stars = P.stars(x.id);
+      return `<li class="${x === b ? 'on' : ''}${open ? '' : ' shut'}"><button data-build="${x.id}"${open ? '' : ' disabled'} aria-pressed="${x === b}"><i style="--h:${x.height / top}"></i><span><b>${x.name}</b><em>${open ? x.rule : `Win the ${BUILDINGS[i - 1].name} first`}</em></span><small>${x.height} M</small><span class="stars" role="img" aria-label="${stars.filter(Boolean).length} of 3 stars">${stars.map((s) => `<u class="${s ? 'yes' : ''}">★</u>`).join('')}</span></button>${x === b ? `<div class="job"><ul class="goals">${this._goals(b, P.of(b.id))}</ul><div class="foes"><b>UP THERE</b>${castOf(b, me.id, ROSTER).map((id) => `<img alt="${byId[id].name}" src="${this.portraits[id]}" style="--c:${byId[id].color}">`).join('')}</div></div>` : ''}</li>`;
+    }).reverse().join('');
+    const hat = hatOf(g.settings);
+    $('.hats span', S).innerHTML = `<button data-hat="" class="${hat ? '' : 'on'}">NONE</button>${BUILDINGS.map((x) => { const got = P.hat(x.id); return got ? `<button data-hat="${x.hat.id}" class="${hat === x.hat.id ? 'on' : ''}">${x.hat.name}</button>` : ''; }).join('')}`;
+    $('.hats', S).hidden = !BUILDINGS.some((x) => P.hat(x.id)); // nothing to choose from yet
+    for (const c of S.querySelectorAll('[data-pick]')) c.classList.toggle('on', c.dataset.pick === me.id);
+  }
+  /** @param bits stars that are lit  @param fresh the ones that have just been won */
+  _goals(b, bits, fresh = 0) { return b.goals.map((x, i) => `<li class="${bits & (1 << i) ? 'yes' : ''}${fresh & (1 << i) ? ' new' : ''}" style="--d:${0.35 + i * 0.32}s"><u>★</u>${x.text}</li>`).join(''); }
+
+  /** After a career match. */
+  verdict(b, { won, fresh, progress }) {
+    const V = $('#verdict'), next = BUILDINGS[BUILDINGS.indexOf(b) + 1];
+    $('h2', V).innerHTML = won ? `${b.name}<br>IS YOURS!` : 'BACK ON<br>THE STREET'; V.classList.toggle('lost', !won);
+    $('.tag', V).textContent = won ? (next ? `Next: ${next.name}, ${next.height} metres. ${next.rule}` : 'That was the highest roof. For now.') : `${b.height} metres in one go. The lift is still going up.`;
+    $('.goals', V).innerHTML = this._goals(b, progress.of(b.id), fresh);
+    const prize = $('.prize', V); prize.hidden = !(fresh && progress.hat(b.id)); prize.innerHTML = `All three stars: the <b>${b.hat.name}</b> is yours. You’re wearing it.`;
+    $('[data-act=next]', V).hidden = !(won && next); $('[data-act=rematch] span', V).textContent = won ? 'AGAIN' : 'TRY AGAIN'; $('[data-act=rematch]', V).classList.toggle('big', !(won && next));
+  }
+
+  /** All the way down: metres to the street, and whose roof just went by. */
+  fall(metres, passed) {
+    const E = this.el.fall; E.hidden = metres === null; if (metres === null) { this.fell = null; return; }
+    if (this.fell !== metres) { this.fell = metres; E.firstElementChild.textContent = `${metres} M`; }
+    if (E.lastElementChild.childElementCount !== passed.length) E.lastElementChild.innerHTML = passed.map((b) => `<li>${b.name}<small>${b.height} M</small></li>`).join('');
   }
 
   // --------------------------------------------------------------- modals ---
@@ -217,13 +268,14 @@ export class UI {
     const seg = (k, vals) => `<span class="seg" data-seg="${k}">${vals.map((d) => `<button data-val="${d}">${d}</button>`).join('')}</span>`;
     const settings = `<div class="set"><label>Master volume<input type="range" min="0" max="100" value="${s.master * 100}" data-set="master"></label><label>Sound effects<input type="range" min="0" max="100" value="${s.sfx * 100}" data-set="sfx"></label>
       <div>Graphics ${seg('quality', ['low', 'medium', 'high'])}</div><div>Bot difficulty ${seg('difficulty', ['easy', 'normal', 'hard'])}</div><label>Camera shake and zoom<input type="checkbox" ${s.shake ? 'checked' : ''} data-set="shake"></label><label>Hints in a match<input type="checkbox" ${s.hints ? 'checked' : ''} data-set="hints"></label></div>`;
+    const alone = settings.replace(/<div>Bot difficulty.*?<\/span><\/div>/s, ''); // where it changes nothing, it is not offered
     const html = {
       how: `<h2>HOW TO PLAY</h2><p class="lead">Knock everyone off the roof. Hits drain <b>balance</b>: the lower it gets, the further you fly.</p>
         <div class="two"><dl><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd><dt><kbd>SPACE</kbd></dt><dd>Jump</dd><dt><kbd>LMB</kbd> <kbd>J</kbd></dt><dd>Punch. Three in a row launches</dd><dt><kbd>RMB</kbd> <kbd>K</kbd></dt><dd>Heavy punch. Slow, rude</dd><dt><kbd>E</kbd></dt><dd>Grab, then <kbd>E</kbd> again to throw. Beats blocking</dd><dt><kbd>SHIFT</kbd></dt><dd>Dash. Hold to sprint, but sprinting feet trip over cones, kerbs and people</dd><dt><kbd>Q</kbd></dt><dd>Block. Do it late to stun the attacker</dd><dt>Hanging?</dt><dd><kbd>SPACE</kbd> climbs. Falling past the edge, <kbd>E</kbd> stretches an arm out</dd><dt>They hang?</dt><dd><kbd>E</kbd> pulls them up, <kbd>J</kbd> pries a hand loose, <kbd>K</kbd> kicks. Helpers can be pulled over, too</dd></dl>
         <ul class="gl">${Object.entries(GRAVITY_INFO).map(([k, i]) => `<li style="--c:${i.color}"><span class="ic">${icon(k)}</span><div><b>${i.name}</b><p>${i.hint}</p></div></li>`).join('')}</ul></div>${btn('close', 'GOT IT')}`,
       settings: `<h2>SETTINGS</h2>${settings}${btn('close', 'DONE')}`,
-      pause: `<h2>PAUSED</h2>${settings}<div class="row">${btn('resume', 'RESUME', 'big')}${btn('how', 'CONTROLS', 'dark')}${btn('rematch', 'RESTART', 'dark')}${btn('menu', 'QUIT', 'dark')}</div>`,
-      net: `<h2>STILL RUNNING</h2><p class="lead">Your friends can’t be paused. Hurry back.</p>${settings.replace(/<div>Bot difficulty.*?<\/span><\/div>/s, '')}<div class="row">${btn('resume', 'BACK TO IT', 'big')}${btn('how', 'CONTROLS', 'dark')}${btn('menu', 'LEAVE ROOM', 'dark')}</div>`,
+      pause: `<h2>PAUSED</h2>${this.g.match?.building ? `<ul class="goals">${this._goals(this.g.match.building, new Progress(s.career).of(this.g.match.building.id))}</ul>${alone}` : settings}<div class="row">${btn('resume', 'RESUME', 'big')}${btn('how', 'CONTROLS', 'dark')}${btn('rematch', 'RESTART', 'dark')}${btn('menu', 'QUIT', 'dark')}</div>`,
+      net: `<h2>STILL RUNNING</h2><p class="lead">Your friends can’t be paused. Hurry back.</p>${alone}<div class="row">${btn('resume', 'BACK TO IT', 'big')}${btn('how', 'CONTROLS', 'dark')}${btn('menu', 'LEAVE ROOM', 'dark')}</div>`,
     }[kind];
     this.el.modal.innerHTML = `<div class="sheet ${kind}">${html}</div>`; this.el.modal.hidden = false; this._segs();
   }
@@ -237,8 +289,8 @@ export class UI {
   // ------------------------------------------------------------------ hud ---
   startHud(match) {
     const { sim, players, me } = match;
-    const card = (c) => `<div class="card${c.id === me ? ' me' : ''}" style="--c:${players[c.id].color}"><img alt="" src="${this.portraits[c.rosterId]}">${c.id === me ? '<small>YOU</small>' : ''}<div><b style="--fit:${Math.min(1, 7.9 / [...players[c.id].name].length).toFixed(2)}"><span>${esc(players[c.id].name)}</span></b><span class="lives">${'<i></i>'.repeat(CONFIG.match.lives)}</span><div class="bal"><i></i></div></div></div>`;
-    $('.cards.a').innerHTML = sim.characters.slice(0, 2).map(card).join(''); $('.cards.b').innerHTML = sim.characters.slice(2).map(card).join('');
+    const card = (c) => `<div class="card${c.id === me ? ' me' : ''}" style="--c:${players[c.id].color}"><img alt="" src="${this.portraits[c.rosterId]}">${c.id === me ? '<small>YOU</small>' : ''}<div><b style="--fit:${Math.min(1, 7.9 / [...players[c.id].name].length).toFixed(2)}"><span>${esc(players[c.id].name)}</span></b><span class="lives">${'<i></i>'.repeat(sim.cfg.match.lives)}</span><div class="bal"><i></i></div></div></div>`;
+    const half = Math.ceil(sim.characters.length / 2); $('.cards.a').innerHTML = sim.characters.slice(0, half).map(card).join(''); $('.cards.b').innerHTML = sim.characters.slice(half).map(card).join('');
     this.cards = [...this.root.querySelectorAll('.card')].map((el) => ({ el, bal: $('.bal i', el), lives: [...el.querySelectorAll('.lives i')], v: -1, l: -1, dead: null }));
     this.el.feed.innerHTML = ''; this.el.shout.className = 'shout'; this.el.shout.textContent = ''; this.el.moment.className = 'moment'; this.shouts.clear(); this.moments.clear(); this.shown = this.told = null;
     this.el.tags.innerHTML = players.map((p, i) => (match.online && p.human && i !== me ? `<b data-tag="${i}" style="--c:${p.color}">${esc(p.name)}</b>` : '')).join('');
@@ -246,7 +298,8 @@ export class UI {
     this.el.ping.hidden = !match.online;
     $('p', this.el.spec).textContent = match.online ? 'You’re out.' : 'You’re out. Enjoy the view, or go again.';
     $('[data-act=rematch]', this.el.spec).hidden = match.online; $('[data-act=ready]', this.el.spec).hidden = !match.online; if (this.g.net?.lobby) this._again(this.g.net.lobby); $('[data-act=menu] span', this.el.spec).textContent = match.online ? 'LEAVE ROOM' : 'MENU';
-    this.el.grav.hidden = true; this.el.spec.hidden = true; this.el.tint.style.opacity = 0;
+    const B = match.building; $('b', this.el.intro).textContent = B ? `${B.name}, ${B.height} M` : 'KNOCK ’EM OFF THE ROOF!'; $('p', this.el.intro).textContent = B ? B.intro : 'Last toy standing wins';
+    this.fall(null); this.el.grav.hidden = true; this.el.spec.hidden = true; this.el.tint.style.opacity = 0;
     this.el.keys.classList.add('off'); this.el.hint.classList.remove('on'); this.el.you.classList.add('off'); this.el.intro.classList.remove('off'); this.last = {}; this.grav = null;
     this.tutor.begin(); this.busyT = 0;
   }
@@ -275,9 +328,9 @@ export class UI {
     }
     this._once('t', sim.suddenDeath ? 'SD' : Math.ceil(sim.timeLeft), (t) => { E.clock.textContent = t === 'SD' ? '∞' : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; E.clockBox.classList.toggle('hot', t === 'SD' || t <= 10); });
     if (match.online && !this.el.spec.hidden) this._once('left', sim.suddenDeath ? -1 : Math.ceil(sim.timeLeft), (t) => { $('p', this.el.spec).textContent = t < 0 ? 'You’re out. Sudden death: any moment now.' : `You’re out. ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} left on the clock.`; });
-    this._once('intro', sim.phase === 'countdown' && sim.countdown > CONFIG.match.countdown + 0.1, (v) => E.intro.classList.toggle('off', !v));
+    this._once('intro', sim.phase === 'countdown' && sim.countdown > sim.cfg.match.countdown + 0.1, (v) => E.intro.classList.toggle('off', !v));
     // Bottom line: the full list of controls in the very first match, after that one hint at a time and only when it helps.
-    const S = this.g.settings, lesson = S.matches === 0 && sim.phase !== 'over' && sim.timeLeft > CONTROLS_UNTIL;
+    const S = this.g.settings, lesson = S.matches === 0 && sim.phase !== 'over' && match.clock < CONTROLS_FOR;
     const hint = S.hints ? this.tutor.step(dt, match, lesson || this._busy(sim)) : null;
     if (this.tutor.dirty) { this.tutor.dirty = false; S.set('learned', this.tutor.serialize()); }
     this._once('hint', hint, (h) => {

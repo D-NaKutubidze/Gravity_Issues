@@ -73,7 +73,7 @@ export class CityKit {
 /** Facades, roofs and neon. All of it is computed, nothing is a texture. */
 export function cityMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { uTime: SHARED.uTime, uPx: SHARED.uPx },
+    uniforms: { uTime: SHARED.uTime, uPx: SHARED.uPx, uLift: SHARED.uLift },
     vertexShader: /* glsl */`
       attribute vec2 aUv, aDim; attribute vec3 aInfo, aCol;
       varying vec2 vUv2; flat varying vec2 vDim; flat varying vec3 vInfo; varying vec3 vCol, vW, vN;
@@ -102,10 +102,10 @@ export function cityMaterial() {
         }
 
         // --- light: cool sky from above, the low sun on everything that faces the boulevard
-        float down = smoothstep(-4., GROUND, vW.y);
+        float down = smoothstep(-4. + uLift, GROUND, vW.y);
         vec3 toSun = normalize(vec3((62. - vW.x) * 3., 85., -300.));
         float edge = mix(-52., -13., h11(seed * 91.7 + 3.)) + (abs(N.x) > .5 ? vW.z : vW.x) * .55 * (h11(seed * 17.) - .5);
-        float sun = max(0., dot(N, toSun)) * smoothstep(-.7, .7, vW.y - edge);
+        float sun = max(0., dot(N, toSun)) * smoothstep(-.7, .7, vW.y - uLift - edge);
         vec3 cool = mix(s2l(vec3(.76,.64,.96)), s2l(vec3(.42,.28,.74)), down) * (.62 + .38 * N.y);
         vec3 light = cool + s2l(vec3(1.,.66,.44)) * sun * 1.35;
         vec3 base = vCol, glow = vec3(0.);

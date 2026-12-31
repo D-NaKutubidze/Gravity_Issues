@@ -1,5 +1,3 @@
-import { CONFIG } from '../config.js';
-import { ARENA } from './arenaLayout.js';
 
 /** Sides a strip can break off from: outward direction. The index is what travels over the network. */
 export const ROOF_SIDES = [{ x: 1, z: 0 }, { x: -1, z: 0 }, { x: 0, z: 1 }, { x: 0, z: -1 }];
@@ -14,7 +12,8 @@ export class RoofSystem {
   constructor(sim) {
     this.sim = sim;
     const r = sim.rng, mix = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r.next() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-    this.order = [...mix([0, 1, 2, 3]), ...mix([0, 1])];
+    this.A = sim.arena; this.C = sim.cfg.crumble;
+    this.order = [...mix([0, 1, 2, 3]), ...mix([0, 1])].slice(0, this.A.strips);
     this.phase = 'whole'; // whole | wait | warn
     this.n = 0;           // strips gone
     this.t = 0;
@@ -26,8 +25,9 @@ export class RoofSystem {
 
   /** The rectangle after the first n strips. */
   boundsAfter(n, out = {}) {
-    out.x0 = -ARENA.halfX; out.x1 = ARENA.halfX; out.z0 = -ARENA.halfZ; out.z1 = ARENA.halfZ;
-    for (let i = 0; i < n; i++) { const s = this.order[i]; if (s === 0) out.x1 -= ARENA.slabX; else if (s === 1) out.x0 += ARENA.slabX; else if (s === 2) out.z1 -= ARENA.slabZ; else out.z0 += ARENA.slabZ; }
+    const { A } = this;
+    out.x0 = -A.halfX; out.x1 = A.halfX; out.z0 = -A.halfZ; out.z1 = A.halfZ;
+    for (let i = 0; i < n; i++) { const s = this.order[i]; if (s === 0) out.x1 -= A.slabX; else if (s === 1) out.x0 += A.slabX; else if (s === 2) out.z1 -= A.slabZ; else out.z0 += A.slabZ; }
     return out;
   }
 
@@ -45,14 +45,14 @@ export class RoofSystem {
   has(x, z, margin = 0) { return x > this.x0 + margin && x < this.x1 - margin && z > this.z0 + margin && z < this.z1 - margin; }
 
   /** Seconds since the last strip fell. */
-  get rest() { const C = CONFIG.crumble; return (this.sim.suddenDeath ? C.suddenInterval : C.interval) - C.warning - this.t; }
+  get rest() { const { C } = this; return (this.sim.suddenDeath ? C.suddenInterval : C.interval) - C.warning - this.t; }
 
   /** One warning at a time: gravity may finish its sentence first. */
-  get _clear() { const g = this.sim.gravity; return g.phase !== 'warn' && !(g.phase === 'active' && g.duration - g.t < CONFIG.crumble.breather); }
+  get _clear() { const g = this.sim.gravity; return g.phase !== 'warn' && !(g.phase === 'active' && g.duration - g.t < this.C.breather); }
 
   _due() {
-    const s = this.sim, C = CONFIG.crumble;
-    return s.suddenDeath || s.timeLeft <= C.startAt || (s.timeLeft <= CONFIG.match.duration - C.duelFrom && s.characters.filter((c) => c.alive).length === 2);
+    const s = this.sim, { C } = this;
+    return s.suddenDeath || s.timeLeft <= C.startAt || (s.timeLeft <= s.cfg.match.duration - C.duelFrom && s.characters.filter((c) => c.alive).length === 2);
   }
 
   step(dt) {
@@ -65,12 +65,12 @@ export class RoofSystem {
 
   _warn() {
     this.sim.bumper.pop();
-    this.phase = 'warn'; this.t = CONFIG.crumble.warning; this._measure();
+    this.phase = 'warn'; this.t = this.C.warning; this._measure();
     this.sim.emit('crumbleWarn', { n: this.n, ...this.strip() });
   }
 
   _fall() {
-    const strip = this.strip(), C = CONFIG.crumble, { sim } = this;
+    const strip = this.strip(), { sim, C } = this;
     this.n++; this.phase = 'wait'; this.t = (sim.suddenDeath ? C.suddenInterval : C.interval) - C.warning;
     this.apply();
     for (const p of sim.props) if (p.body.isEnabled()) p.body.wakeUp();

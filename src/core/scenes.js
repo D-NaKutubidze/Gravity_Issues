@@ -141,3 +141,26 @@ export class ResultsScene extends Scene {
     });
   }
 }
+
+/** One of the career buildings from outside: how high it is, and who is about to go up there. */
+export class CareerScene extends Scene {
+  enter(cut) {
+    this.b = this.g.building; this.g.stage.arena.showProps(true);
+    this.pick(this.g.settings.character); this.aim(cut);
+  }
+  pick(id) {
+    this.show([id]); this.id = id; const A = this.b.arena, k = this.g.stage.camera.aspect < 1.2 ? 0.2 : 1;
+    this.p = makePuppet(A.halfX * 0.3 * k, 0.8, A.halfZ - 1.5, -0.12); this.g.views.get(id).onLand(9);
+  }
+  aim(cut) {
+    const a = this.g.stage.camera.aspect, A = this.b.arena, narrow = a < 1.2, k = narrow ? 1.25 : 1; // the building stands right of the list, or above it
+    const low = this.b.height < 30; // down there the houses across the street are in the way: closer, and a wider lens
+    this.fov = low ? 62 : 54; const z = (low ? 19 : 27) * k;
+    this.base = narrow ? { pos: v(A.halfX * 0.6, 6, z), look: v(0, -6, 0) } : { pos: v(-A.halfX * 0.2, 8.5, z), look: v(-A.halfX - (low ? 0.6 : 3.4), -5, 0) };
+    this.g.stage.rig.setShot({ ...this.base, fov: this.fov, rate: 2 }, cut);
+  }
+  update(dt) {
+    this.t += dt; const s = Math.sin(this.t * 0.22), { pos, look } = this.base; this.g.stage.rig.setShot({ pos: v(pos.x + s * 1.6, pos.y + Math.sin(this.t * 0.31) * 0.5, pos.z), look, fov: this.fov, rate: 2 });
+    const view = this.g.views.get(this.id); view.emote = 'victory'; view.lookAt = { x: 0, y: 0.1 }; view.update(this.p, 1, dt, this.t, null);
+  }
+}

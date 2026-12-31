@@ -23,9 +23,16 @@ export const initPhysics = () => (ready ??= RAPIER.init());
  * a queue of events that the presentation layer drains once per frame.
  */
 export class Simulation {
-  /** @param {{seed?: number, roster: string[]}} opts one roster id per slot */
-  constructor({ seed = (Math.random() * 2 ** 32) >>> 0, roster }) {
+  /**
+   * @param {{seed?: number, roster: string[], arena?: object, rules?: object}} opts one roster id per slot. `arena` is a layout like
+   *   ARENA; `rules` replaces single values of the CONFIG sections match, gravity, bumper and crumble. Online matches use neither.
+   */
+  constructor({ seed = (Math.random() * 2 ** 32) >>> 0, roster, arena = ARENA, rules = null }) {
     this.seed = seed;
+    this.arena = arena;
+    // Whatever a rule does not mention is still read live from CONFIG.
+    const with_ = (k) => (rules?.[k] ? Object.assign(Object.create(CONFIG[k]), rules[k]) : CONFIG[k]);
+    this.cfg = { match: with_('match'), gravity: with_('gravity'), bumper: with_('bumper'), crumble: with_('crumble') };
     this.rng = createRng(seed);
     this.tick = 0;
     this.events = [];
@@ -42,15 +49,15 @@ export class Simulation {
     this.gravity = new GravityDirector(this);
     this.characters = roster.map((r, i) => {
       const c = new Character(this, i, r);
-      const s = ARENA.starts[i % ARENA.starts.length];
+      const s = arena.starts[i % arena.starts.length];
       c.spawn(s.x, 0.82, s.z, yawOf(-s.x, -s.z));
       this.colliderMap.set(c.collider.handle, c);
       return c;
     });
 
     this.phase = 'countdown'; // countdown | fight | over
-    this.countdown = CONFIG.match.introTime + CONFIG.match.countdown;
-    this.timeLeft = CONFIG.match.duration;
+    this.countdown = this.cfg.match.introTime + this.cfg.match.countdown;
+    this.timeLeft = this.cfg.match.duration;
     this.suddenDeath = false;
     this.suddenT = 0;
     this.winner = null;
@@ -70,19 +77,19 @@ export class Simulation {
   }
 
   _buildArena() {
-    const w = this.world;
+    const w = this.world, A = this.arena;
     const fixed = w.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     const g = groups(GROUP_WORLD, GROUP_CHAR | GROUP_PROP);
     const box = (x, y, z, hx, hy, hz) => w.createCollider(
       RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(0.6).setCollisionGroups(g), fixed);
     const { roof } = this;
-    roof.floor = box(0, -20, 0, ARENA.halfX, 20, ARENA.halfZ);
-    roof.solids = ARENA.solids.map((def) => ({ def, col: box(def.x, def.y, def.z, def.hx, def.hy, def.hz) }));
-    roof.barriers = ARENA.barriers.map((def) => ({ def, col: box(def.x, def.hy, def.z, def.hx, def.hy, def.hz) }));
+    roof.floor = box(0, -20, 0, A.halfX, 20, A.halfZ);
+    roof.solids = A.solids.map((def) => ({ def, col: box(def.x, def.y, def.z, def.hx, def.hy, def.hz) }));
+    roof.barriers = A.barriers.map((def) => ({ def, col: box(def.x, def.hy, def.z, def.hx, def.hy, def.hz) }));
     roof.apply();
     this.bumper.build(fixed, g);
 
-    this.props = ARENA.props.map((p, i) => {
+    this.props = A.props.map((p, i) => {
       const s = PROP_SPECS[p.type];
       const half = s.half;
       const body = w.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
@@ -113,7 +120,7 @@ export class Simulation {
     for (const p of this.props) { Object.assign(p.prevPos, p.pos); Object.assign(p.prevRot, p.rot); }
 
     this._stepMatch(dt);
-    if (this.phase === 'fight') { this.gravity.step(dt); this.roof.step(dt); }
+    if (this.phase === 'fight') { this.gravity.step(dt); this.roof.step(dt); this.bumper.watch(); }
     const v = this.gravity.vector, wg = this.world.gravity;
     wg.x = v.x; wg.y = v.y; wg.z = v.z;
 
@@ -145,9 +152,9 @@ export class Simulation {
       if (this.gravity.rising) { const v = p.body.linvel(), m = CONFIG.gravity.flip.rise * 1.15; if (v.y > m) p.body.setLinvel({ x: v.x, y: m, z: v.z }, true); }
       if (this.gravity.hole.w > 0 && p.body.isEnabled() && this.gravity.tug(p.body, p.body.mass(), CONFIG.gravity.hole.props, dt) < 0.7) { // gulp
         this.emit('swallow', { x: t.x, z: t.z, what: p.type });
-        p.body.setTranslation({ x: t.x, y: ARENA.killY - 11, z: t.z }, true); p.body.setLinvel({ x: 0, y: 0, z: 0 }, true); this.readProp(p); Object.assign(p.prevPos, p.pos);
+        p.body.setTranslation({ x: t.x, y: this.arena.killY - 11, z: t.z }, true); p.body.setLinvel({ x: 0, y: 0, z: 0 }, true); this.readProp(p); Object.assign(p.prevPos, p.pos);
       }
-      if (t.y < ARENA.killY) {
+      if (t.y < this.arena.killY) {
         p.lostT += dt;
         if (p.lostT > 6 && this.roof.has(p.home.x, p.home.z)) { // a fresh one drops back in
           p.lostT = 0;
@@ -158,7 +165,7 @@ export class Simulation {
           p.body.setEnabled(true);
           p.body.setGravityScale(1, true);
           p.pos.x = p.prevPos.x = p.home.x; p.pos.y = p.prevPos.y = 5; p.pos.z = p.prevPos.z = p.home.z;
-        } else if (t.y < ARENA.killY - 12) p.body.setEnabled(false);
+        } else if (t.y < this.arena.killY - 12) p.body.setEnabled(false);
       }
     }
   }
@@ -170,7 +177,7 @@ export class Simulation {
       const before = Math.ceil(this.countdown);
       this.countdown -= dt;
       const now = Math.ceil(this.countdown);
-      if (now !== before && now >= 1 && now <= CONFIG.match.countdown) this.emit('count', { n: now });
+      if (now !== before && now >= 1 && now <= this.cfg.match.countdown) this.emit('count', { n: now });
       if (this.countdown <= 0) { this.phase = 'fight'; this.bumper.inflate(); this.emit('fight'); }
       return;
     }
@@ -191,7 +198,7 @@ export class Simulation {
   }
 
   _checkFalls() {
-    const down = this.characters.filter((c) => c.active && c.pos.y < ARENA.killY);
+    const down = this.characters.filter((c) => c.active && c.pos.y < this.arena.killY);
     if (!down.length) return;
     if (this.phase === 'over') { for (const c of down) { c.respawnT = 0.6; c.disable(); } return; }
     for (const c of down) this._knockout(c);
@@ -214,13 +221,13 @@ export class Simulation {
     const out = c.lives <= 0;
     this.emit('ko', { id: c.id, by: by ? by.id : null, lives: c.lives, out, x: c.pos.x, z: c.pos.z, gravity: this.gravity.kind });
     if (out) { c.alive = false; c.state = 'out'; c.eliminatedAt = ++this.outOrder; }
-    else { c.state = 'dead'; c.respawnT = CONFIG.match.respawnDelay; }
+    else { c.state = 'dead'; c.respawnT = this.cfg.match.respawnDelay; }
   }
 
   _respawn(c) {
     let best = null, bs = -Infinity;
     const { x0, x1, z0, z1 } = this.roof.safe;
-    for (const s of ARENA.respawns) {
+    for (const s of this.arena.respawns) {
       if (s.x < x0 + 1 || s.x > x1 - 1 || s.z < z0 + 1 || s.z > z1 - 1) continue;
       let near = 6;
       for (const o of this.characters) if (o !== c && o.active) near = Math.min(near, Math.hypot(o.pos.x - s.x, o.pos.z - s.z));
@@ -233,7 +240,7 @@ export class Simulation {
     }
     c.spawn(best.x, 3.4, best.z, yawOf(-best.x, -best.z || 0.01));
     if (this.suddenDeath) c.balance = 0;
-    c.protectT = CONFIG.match.spawnProtection;
+    c.protectT = this.cfg.match.spawnProtection;
     this.emit('respawn', { id: c.id, x: best.x, z: best.z });
   }
 
@@ -269,7 +276,7 @@ export class Simulation {
       if (c.holding) this.combat.release(c, 'gone');
       if (!pool.includes(c)) { c.alive = false; c.state = 'out'; c.eliminatedAt = ++this.outOrder; c.disable(); continue; }
       c.lives = 1;
-      const s = ARENA.starts[i++];
+      const s = this.arena.starts[i++];
       c.respawnT = 0;
       c.spawn(s.x, 1.6, s.z, yawOf(-s.x, -s.z));
       c.balance = 0;
@@ -281,7 +288,7 @@ export class Simulation {
   /** The roof itself starts to tilt until somebody loses. Guarantees an ending. */
   _stepSuddenDeath(dt) {
     this.suddenT += dt;
-    const t = this.suddenT - CONFIG.match.suddenDeathTiltAfter;
+    const t = this.suddenT - this.cfg.match.suddenDeathTiltAfter;
     if (t < 0) return;
     if (!this.gravity.tilt) {
       const a = this.rng.range(0, Math.PI * 2);

@@ -1,4 +1,4 @@
-/** Collision layout of the Sunset Rooftop. Shared by physics, AI and rendering. */
+/** Collision layout of the Sunset Rooftop, where everybody meets online. Shared by physics, AI and rendering. Career mode has more: career/buildings.js. */
 export const ARENA = {
   halfX: 9,
   halfZ: 7,
@@ -7,6 +7,8 @@ export const ARENA = {
   slabZ: 2.8,
   fallY: -0.7,
   killY: -9,
+  /** How many strips can break off before nothing sensible is left. */
+  strips: 6,
 
   /** Static boxes: centre + half extents. */
   solids: [
@@ -52,7 +54,7 @@ export function edgeDistance(x, z, r = WHOLE_ROOF) {
 }
 
 /** Nearest edge as an outward unit direction, its distance and whether a kerb covers it. */
-export function nearestEdge(x, z, r = WHOLE_ROOF) {
+export function nearestEdge(x, z, r = WHOLE_ROOF, arena = ARENA) {
   const c = [
     { d: r.x1 - x, nx: 1, nz: 0 }, { d: x - r.x0, nx: -1, nz: 0 },
     { d: r.z1 - z, nx: 0, nz: 1 }, { d: z - r.z0, nx: 0, nz: -1 },
@@ -60,7 +62,7 @@ export function nearestEdge(x, z, r = WHOLE_ROOF) {
   let best = null;
   for (const e of c) {
     const ex = e.nx ? (e.nx > 0 ? r.x1 : r.x0) : x, ez = e.nz ? (e.nz > 0 ? r.z1 : r.z0) : z;
-    e.kerb = ARENA.barriers.some((b) => Math.abs(ex - b.x) <= b.hx + 0.4 && Math.abs(ez - b.z) <= b.hz + 0.4);
+    e.kerb = arena.barriers.some((b) => Math.abs(ex - b.x) <= b.hx + 0.4 && Math.abs(ez - b.z) <= b.hz + 0.4);
     e.score = e.d + (e.kerb ? 1.6 : 0);
     if (!best || e.score < best.score) best = e;
   }

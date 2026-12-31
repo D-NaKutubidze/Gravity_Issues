@@ -1,5 +1,8 @@
 import { ARENA } from '../sim/arenaLayout.js';
 
+/** How high the roof is that everybody meets on online, in metres above the street. */
+export const HOME_HEIGHT = 72;
+
 const boxOf = (b, on = true) => ({ x: b.x, y: b.hy, z: b.z, hx: b.hx, hy: b.hy, hz: b.hz, on });
 
 /**
@@ -7,6 +10,8 @@ const boxOf = (b, on = true) => ({ x: b.x, y: b.hy, z: b.z, hx: b.hx, hy: b.hy, 
  * one; a match copies its own state in before every frame.
  */
 export const ROOF = {
+  /** Layout of this roof, and where the street is. The roof itself is always y = 0. */
+  arena: ARENA, ground: -HOME_HEIGHT,
   x0: 0, x1: 0, z0: 0, z1: 0, n: 0, phase: 'whole', t: 0,
   /** The inflatable ring is up. */
   bumper: false,
@@ -14,9 +19,12 @@ export const ROOF = {
   leak: 0,
   /** Things limbs bump into. */
   boxes: [],
+  /** Move to another building. */
+  use(arena = ARENA, height = HOME_HEIGHT) { this.arena = arena; this.ground = -height; this.reset(); },
   reset() {
-    Object.assign(this, { x0: -ARENA.halfX, x1: ARENA.halfX, z0: -ARENA.halfZ, z1: ARENA.halfZ, n: 0, phase: 'whole', t: 0, strip: null, bumper: false, leak: 0 });
-    this.boxes = [...ARENA.solids.map((s) => ({ ...s, on: true })), ...ARENA.barriers.map((b) => boxOf(b))];
+    const { arena } = this;
+    Object.assign(this, { x0: -arena.halfX, x1: arena.halfX, z0: -arena.halfZ, z1: arena.halfZ, n: 0, phase: 'whole', t: 0, strip: null, bumper: false, leak: 0 });
+    this.boxes = [...arena.solids.map((s) => ({ ...s, on: true })), ...arena.barriers.map((b) => boxOf(b))];
   },
   follow(roof) {
     if (roof.phase === 'warn' && (this.phase !== 'warn' || this.n !== roof.n)) this.strip = roof.strip();

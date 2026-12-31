@@ -10,6 +10,9 @@ import { buildCity } from './city/cityPlan.js';
 import { buildStreets } from './city/streets.js';
 import { CityLife } from './city/CityLife.js';
 import { TowerTop } from './TowerTop.js';
+import { BUILDINGS } from '../career/buildings.js';
+import { CareerBlock, TOWERS } from './city/CareerBlock.js';
+import { HOME_HEIGHT } from './liveRoof.js';
 
 /** Sky dome, sun, layered skyline, birds and one very slow blimp. */
 export class CityView {
@@ -64,13 +67,16 @@ export class CityView {
 
   _city() {
     this.material = cityMaterial();
-    const { mesh, spots, units } = buildCity(this.material);
+    const { mesh, own, sides, spots, units } = buildCity(this.material);
+    this.own = own; this.sides = sides; this.career = null;
     this.tower = new TowerTop(this.material, units);
     this.city = mesh; this.spots = spots; this.streets = buildStreets();
     this.life = new CityLife(this.material, spots);
     mesh.renderOrder = 1; this.streets.renderOrder = 3; // nearest first: the arena hides much of the city
     for (const m of [this.life.train, this.life.crane, this.life.wheel, this.life.copter]) m.renderOrder = 2;
-    this.group.add(this.tower.group, mesh, this.streets, this.life.group);
+    /** Everything that stands on the street: goes up and down with it. */
+    this.block = new THREE.Group(); this.block.add(mesh, own, sides, this.streets, this.life.group);
+    this.group.add(this.tower.group, this.block);
   }
 
   _birds() {
@@ -104,6 +110,15 @@ export class CityView {
   }
 
   setQuality(name) { this.life.setQuality(name); }
+
+  /** Around another roof: a career building, or none for the one everybody meets on. Career buildings already climbed stand next door. */
+  move(building = null) {
+    const h = building?.height ?? HOME_HEIGHT, lift = SHARED.uLift.value = HOME_HEIGHT - h, known = building ? BUILDINGS.slice(0, BUILDINGS.indexOf(building)) : [];
+    this.block.position.y = lift; this.own.visible = !building; this.sides.visible = !known.length; this.life.setHeight(h);
+    if (this.career) { this.group.remove(this.career.group); this.career.dispose(); this.career = null; }
+    if (building) { this.career = new CareerBlock(this.material, building, known); this.group.add(this.career.group); }
+    this.tower.move(building?.arena, building ? TOWERS[building.theme] : null);
+  }
 
   update() {
     const t = SHARED.uTime.value;

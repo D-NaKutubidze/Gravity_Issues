@@ -1,16 +1,15 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
-import { ARENA } from '../sim/arenaLayout.js';
 import { PALETTE as P } from './palette.js';
 
 const N = 168, M = 10, FLY = 1.5, STEP = 1 / 90; // pieces along and around, seconds until all the air is out
 
 /** The inflatable ring around the roof: wobbles where somebody hits it, blinks and sags while it leaks, and flops over the edge once the air is out. */
 export class Bumper {
-  constructor(material) {
+  constructor(material, layout) {
     this.group = new THREE.Group(); this.r = CONFIG.bumper.radius;
     // rounded rectangle, by arc length
-    const X = ARENA.halfX - this.r, Z = ARENA.halfZ - this.r, R = 1.3, a = 2 * (X - R), b = 2 * (Z - R), q = Math.PI / 2 * R, total = 2 * a + 2 * b + 4 * q;
+    const X = layout.halfX - this.r, Z = layout.halfZ - this.r, R = 1.3, a = 2 * (X - R), b = 2 * (Z - R), q = Math.PI / 2 * R, total = 2 * a + 2 * b + 4 * q;
     this.at = Array.from({ length: N }, (_, i) => {
       let s = (i / N) * total; const turn = (cx, cz, from) => { const w = from + s / R; return { x: cx + Math.sin(w) * R, z: cz + Math.cos(w) * R, nx: Math.sin(w), nz: Math.cos(w) }; }, H = Math.PI / 2;
       if (s < a) return { x: -X + R + s, z: Z, nx: 0, nz: 1 }; s -= a; if (s < q) return turn(X - R, Z - R, 0); s -= q;
