@@ -7,7 +7,7 @@ import { HINTS, Tutor } from './Tutor.js';
 import { PRIO, Shouts } from './Shouts.js';
 import { highlights, MOMENTS, tell } from './moments.js';
 import { BUILDINGS, castOf } from '../career/buildings.js';
-import { hatOf, Progress } from '../career/progress.js';
+import { glovesOf, Progress } from '../career/progress.js';
 import { cleanCode, cleanName, CODE_LENGTH, MAX_NAME } from '../net/protocol.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -53,7 +53,7 @@ export class UI {
       </section>
       <section id="career" class="screen">
         <div class="climb"><h2>CAREER</h2><p class="tag">Every roof is higher than the last.</p><ol></ol></div>
-        <div class="plan"><div class="hats"><b>HATS</b><span></span></div>
+        <div class="plan"><div class="gear"><b>GLOVES</b><span></span></div>
           <div class="cast">${ROSTER.map((r) => `<button data-pick="${r.id}" style="--c:${r.color}"><img alt="${r.name}" src="${game.portraits[r.id]}"></button>`).join('')}</div>
           <div class="row">${btn('menu', 'BACK', 'dark')}${btn('fight', 'FIGHT!', 'big')}</div></div>
       </section>
@@ -127,10 +127,10 @@ export class UI {
 
   _click(e) {
     const b = e.target.closest('button'); if (!b) return;
-    const g = this.g, { act, pick, val, build, hat } = b.dataset;
+    const g = this.g, { act, pick, val, build, gloves } = b.dataset;
     b.blur();
     if (build) { g.pickBuilding(build); return; }
-    if (hat !== undefined) { g.wear(hat); return; }
+    if (gloves !== undefined) { g.wear(gloves); return; }
     if (pick) { g.pick(pick); return; }
     if (val) { const k = b.parentElement.dataset.seg; g.settings.set(k, val); g.applySettings(); if (k === 'quality') g.stage.setQuality(val); /* chosen again on purpose: full detail once more */ g.audio.play('click'); this._segs(); return; }
     g.audio.play('click');
@@ -237,9 +237,9 @@ export class UI {
       const open = P.open(x.id), stars = P.stars(x.id);
       return `<li class="${x === b ? 'on' : ''}${open ? '' : ' shut'}"><button data-build="${x.id}"${open ? '' : ' disabled'} aria-pressed="${x === b}"><i style="--h:${x.height / top}"></i><span><b>${x.name}</b><em>${open ? x.rule : `Win the ${BUILDINGS[i - 1].name} first`}</em></span><small>${x.height} M</small><span class="stars" role="img" aria-label="${stars.filter(Boolean).length} of 3 stars">${stars.map((s) => `<u class="${s ? 'yes' : ''}">★</u>`).join('')}</span></button>${x === b ? `<div class="job"><ul class="goals">${this._goals(b, P.of(b.id))}</ul><div class="foes"><b>UP THERE</b>${castOf(b, me.id, ROSTER).map((id) => `<img alt="${byId[id].name}" src="${this.portraits[id]}" style="--c:${byId[id].color}">`).join('')}</div></div>` : ''}</li>`;
     }).reverse().join('');
-    const hat = hatOf(g.settings);
-    $('.hats span', S).innerHTML = `<button data-hat="" class="${hat ? '' : 'on'}">NONE</button>${BUILDINGS.map((x) => { const got = P.hat(x.id); return got ? `<button data-hat="${x.hat.id}" class="${hat === x.hat.id ? 'on' : ''}">${x.hat.name}</button>` : ''; }).join('')}`;
-    $('.hats', S).hidden = !BUILDINGS.some((x) => P.hat(x.id)); // nothing to choose from yet
+    const pair = glovesOf(g.settings), got = BUILDINGS.filter((x) => P.gloves(x.id)), chip = (id, name) => `<button data-gloves="${id}" class="${(pair ?? '') === id ? 'on' : ''}">${name}</button>`;
+    $('.gear', S).hidden = !got.length; // nothing to choose from yet
+    $('.gear span', S).innerHTML = chip('', 'OWN') + got.map((x) => chip(x.gloves.id, x.gloves.name.replace(' GLOVES', ''))).join('');
     for (const c of S.querySelectorAll('[data-pick]')) c.classList.toggle('on', c.dataset.pick === me.id);
   }
   /** @param bits stars that are lit  @param fresh the ones that have just been won */
@@ -251,7 +251,7 @@ export class UI {
     $('h2', V).innerHTML = won ? `${b.name}<br>IS YOURS!` : 'BACK ON<br>THE STREET'; V.classList.toggle('lost', !won);
     $('.tag', V).textContent = won ? (next ? `Next: ${next.name}, ${next.height} metres. ${next.rule}` : 'That was the highest roof. For now.') : `${b.height} metres in one go. The lift is still going up.`;
     $('.goals', V).innerHTML = this._goals(b, progress.of(b.id), fresh);
-    const prize = $('.prize', V); prize.hidden = !(fresh && progress.hat(b.id)); prize.innerHTML = `All three stars: the <b>${b.hat.name}</b> is yours. You’re wearing it.`;
+    const prize = $('.prize', V); prize.hidden = !(fresh && progress.gloves(b.id)); prize.innerHTML = `All three stars: the <b>${b.gloves.name}</b> are yours. You’re wearing them.`;
     $('[data-act=next]', V).hidden = !(won && next); $('[data-act=rematch] span', V).textContent = won ? 'AGAIN' : 'TRY AGAIN'; $('[data-act=rematch]', V).classList.toggle('big', !(won && next));
   }
 

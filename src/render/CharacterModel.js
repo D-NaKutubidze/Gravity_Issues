@@ -4,7 +4,7 @@ import { at, ball, box, hull, merge, paint, Profile } from './geometry.js';
 import { Contour } from './Contour.js';
 import { comicMaterial, INK, INK_THIN, outlineMaterial } from './materials.js';
 import { Jelly } from './Jelly.js';
-import { hatGeometry } from './hats.js';
+import { prizeGlove } from './prizeGloves.js';
 import { CELL, createMouthAtlas, createSpiral } from './faceAtlas.js';
 import { LOOK } from './look.js';
 import { PALETTE as P } from './palette.js';
@@ -142,34 +142,6 @@ function trim(id, prof, L, skin) {
   return parts;
 }
 
-/** Earned in career mode: the same gloves, other paint. */
-const GLOVES = {
-  hazard: { cuff: P.black, skin: ['#ffd800', P.black] },
-  velvet: { cuff: '#ffcf52', skin: ['#d3163f'], knob: '#ffcf52' },
-  gold: { cuff: P.ivory, skin: ['#ffb300'], star: '#e3204c' },
-};
-const TILT = new THREE.Vector3(0.18, 0.72, 0.68).normalize(), TURN = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), TILT);
-/** A ball in slices, every other one in the other colour. The cuts are the same planes for every ball, so stripes run on from one to the next. */
-function sliced(r, sx, sy, sz, x, y, z, skin, turn = 0) {
-  const whole = () => ball(r, sx, sy, sz, 26); if (skin.length < 2) return [paint(at(turn ? whole().rotateY(turn) : whole(), x, y, z), skin[0])];
-  const mid = TILT.x * x + TILT.y * y + TILT.z * z, W = 0.082, out = []; let k = Math.floor((mid - r) / W);
-  for (; k * W < mid + r; k++) {
-    const a = Math.acos(Math.max(-1, Math.min(1, ((k + 1) * W - mid) / r))), b = Math.acos(Math.max(-1, Math.min(1, (k * W - mid) / r))); if (b - a < 0.02) continue;
-    const g = new THREE.SphereGeometry(r, 30, Math.max(2, Math.round((b - a) * 8)), 0, Math.PI * 2, a, b - a).applyQuaternion(TURN); g.scale(sx, sy, sz); out.push(paint(at(turn ? g.rotateY(turn) : g, x, y, z), skin[((k % 2) + 2) % 2]));
-  }
-  return out;
-}
-function earnedGlove(id, side, k) {
-  const S = GLOVES[id], roll = new THREE.TorusGeometry(0.122, 0.034, 10, 22), parts = [paint(at(new THREE.CylinderGeometry(0.128, 0.118, 0.13, 20, 1).rotateX(Math.PI / 2), 0, 0, 0.03), S.cuff), paint(at(roll.clone(), 0, 0, -0.03), S.cuff), paint(at(roll, 0, 0, 0.085), S.cuff),
-    ...sliced(0.222, 1.02, 0.94, 1.08, 0, 0.01, 0.285, S.skin), ...sliced(0.17, 1.12, 0.8, 0.85, 0, -0.055, 0.375, S.skin), ...sliced(0.1, 0.9, 0.9, 1.45, -side * 0.175, 0.075, 0.27, S.skin, side * 0.35)];
-  if (S.knob) for (const a of [-0.55, 0, 0.55]) parts.push(paint(at(ball(0.032), Math.sin(a) * 0.15, Math.cos(a) * 0.15, 0.03), S.knob));
-  if (S.star) { // on the back of the hand, facing whoever is about to meet it
-    const shape = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.2832 - Math.PI / 2, q = i % 2 ? 0.055 : 0.12; shape[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); }
-    parts.push(paint(at(new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false }).rotateX(-Math.PI / 2), 0, 0.185, 0.27), S.star));
-  }
-  return merge(parts).scale(k, k, k);
-}
-
 /** Everything that is identical for all instances of one roster entry. */
 const cache = new Map();
 function bodyAssets(id) {
@@ -280,10 +252,6 @@ export function buildCharacter(id) {
   root.add(torso);
   torso.add(inked(A.body, A.bodyHull, bodyInk, bodyMat));
 
-  /** Earned in career mode. Part of the head, so it wobbles with it. */
-  let hat = null, hatId = null;
-  const wear = (id) => { if (id === hatId) return; hatId = id; if (hat) torso.remove(hat); hat = null; if (id) { const h = hatGeometry(id, R.id, prof); hat = inked(h.geo, h.ink, bodyInk, bodyMat); torso.add(hat); } };
-
   const lidMat = comicMaterial({ color: R.color, halftone: 0.1, gloss: 0.4, rim: 0, side: THREE.DoubleSide });
   const browMat = S.black;
   const eyes = [-1, 1].map((s) => {
@@ -326,9 +294,11 @@ export function buildCharacter(id) {
     return { side: s, limb, shoe, anchor: new THREE.Vector3(s * L.hip, -0.36, 0) };
   });
   const contour = new Contour([[torso, A.bodyHull], ...arms.map((a, i) => [a.glove, A.gloveHulls[i]]), ...arms.map((a) => [a.limb.mesh, a.limb.geo]), ...legs.map((l) => [l.shoe, A.shoeHull]), ...legs.map((l) => [l.limb.mesh, l.limb.geo])], jelly, id === 'bruiser' ? '#C58BFF' : R.color);
-  const gloves = (id) => arms.forEach((a, i) => { const g = id ? earnedGlove(id, a.side, L.glove) : A.gloves[i]; a.glove.geometry = g; a.glove.children[0].geometry = id ? hull(g) : A.gloveHulls[i]; });
+  let worn = null;
+  /** Own gloves, or a pair earned in career mode. The same size and the same punch. */
+  const gloves = (id) => { if (id === worn) return; worn = id; arms.forEach((a, i) => { const p = id && prizeGlove(id, a.side, L.glove); a.glove.geometry = p ? p.geo : A.gloves[i]; a.glove.children[0].geometry = p ? p.ink : A.gloveHulls[i]; }); };
   return {
-    contour, root, torso, wear, gloves, eyes, mouth, atlas, arms, legs, mat, jelly, look: L, roster: R,
+    contour, root, torso, gloves, eyes, mouth, atlas, arms, legs, mat, jelly, look: L, roster: R,
     dispose() { for (const l of [...arms, ...legs]) l.limb.dispose(); atlas.dispose(); mat.dispose(); bodyMat.dispose(); bodyInk.dispose(); lidMat.dispose(); mouth.material.dispose(); contour.dispose(); },
   };
 }

@@ -79,9 +79,10 @@ node tests/e2e.mjs http://localhost:5173/ flow career careerFit hud cinema drama
 | Path | Responsibility |
 | --- | --- |
 | `src/config.js` | Every balancing value, bot difficulty levels, the roster |
-| `src/career/buildings.js` | Career mode as data: roof layout, rules, opponents, stars and hat of every building. A new building starts here |
-| `src/career/{Goals,progress}.js` | Counts the stars of a match; which doors are open and which hats are earned |
+| `src/career/buildings.js` | Career mode as data: roof layout, rules, opponents, stars and gloves of every building. A new building starts here |
+| `src/career/{Goals,progress}.js` | Counts the stars of a match; which doors are open and which gloves are earned |
 | `src/render/{roofStyles,roofDecor}.js` | What is painted on each roof and what stands on it |
+| `src/render/prizeGloves.js` | The gloves that can be earned |
 | `src/sim/Simulation.js` | Fixed 1/60 s tick, arena, lives, scoring, sudden death |
 | `src/sim/Character.js` | Active rigid-body controller: movement, balance, tumbling, recovery |
 | `src/sim/CombatSystem.js` | Attacks, hit detection, knockback, block, grab, throw, pulse |

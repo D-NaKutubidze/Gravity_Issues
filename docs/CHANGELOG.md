@@ -6,7 +6,7 @@ The version and the commit are shown in the corner of the menu, in the F3 panel,
 
 - Career mode, the first three buildings: Car Park (18 m, the bumpers stay up for most of the match), Grand Hotel (42 m, low gravity), Movie Palace (66 m, heavy gravity on a narrow roof)
 - Each has its own roof, rule, opponents and three stars; a building opens once the one below it is won, stars add up over several matches
-- All three stars of a building earn a hat: traffic cone, bellhop cap, popcorn bucket. Looks only, and only offline, because online nobody else would see it
+- All three stars of a building earn a pair of gloves in its colours: hazard stripes, hotel red, gold. Looks only, and only offline, because online nobody else would see them
 - Out of lives in career mode: the camera goes along to the street, past the buildings already climbed
 - Online and PLAY are unchanged: 240 recorded matches of 1.4.0 replay event for event
 

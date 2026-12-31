@@ -37,7 +37,7 @@ export const BUILDINGS = [
       { id: 'clean', text: 'Win without falling' },
       { id: 'boing', text: 'Bounce a toy off the bumpers 4 times', count: 4 },
     ],
-    hat: { id: 'cone', name: 'TRAFFIC CONE' },
+    gloves: { id: 'hazard', name: 'HAZARD GLOVES' },
   },
   {
     id: 'hotel', name: 'GRAND HOTEL', height: 42, theme: 'hotel',
@@ -65,7 +65,7 @@ export const BUILDINGS = [
       { id: 'clean', text: 'Win without falling' },
       { id: 'lowko', text: 'Knock a toy off in low gravity', count: 1 },
     ],
-    hat: { id: 'bellhop', name: 'BELLHOP CAP' },
+    gloves: { id: 'velvet', name: 'HOTEL GLOVES' },
   },
   {
     id: 'cinema', name: 'MOVIE PALACE', height: 66, theme: 'cinema',
@@ -91,7 +91,7 @@ export const BUILDINGS = [
       { id: 'spare', text: 'Win with 2 lives left' },
       { id: 'throwko', text: 'Throw a toy off the roof', count: 1 },
     ],
-    hat: { id: 'popcorn', name: 'POPCORN BUCKET' },
+    gloves: { id: 'gold', name: 'GOLDEN GLOVES' },
   },
 ];
 

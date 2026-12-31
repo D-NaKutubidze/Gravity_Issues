@@ -17,8 +17,8 @@ export class Progress {
   won(id) { return !!(this.of(id) & WIN); }
   /** The first building is open, every other one once the one before it is won. */
   open(id) { const i = BUILDINGS.findIndex((b) => b.id === id); return i === 0 || (i > 0 && this.won(BUILDINGS[i - 1].id)); }
-  /** A hat for all three stars. They may come from different matches. */
-  hat(id) { return this.of(id) === ALL; }
+  /** A pair of gloves for all three stars. They may come from different matches. */
+  gloves(id) { return this.of(id) === ALL; }
   /** Where to go on: the highest open building. */
   get next() { return BUILDINGS.filter((b) => this.open(b.id)).at(-1); }
 
@@ -26,5 +26,5 @@ export class Progress {
   add(id, bits) { const fresh = bits & ~this.of(id); if (fresh) this.bits[id] = this.of(id) | fresh; return fresh; }
 }
 
-/** May this hat be worn? Settings can be edited by hand, and hats have to be earned. */
-export const hatOf = (settings) => { const b = BUILDINGS.find((x) => x.hat.id === settings.hat); return b && new Progress(settings.career).hat(b.id) ? b.hat.id : null; };
+/** May these gloves be worn? Settings can be edited by hand, and gloves have to be earned. */
+export const glovesOf = (settings) => { const b = BUILDINGS.find((x) => x.gloves.id === settings.gloves); return b && new Progress(settings.career).gloves(b.id) ? b.gloves.id : null; };

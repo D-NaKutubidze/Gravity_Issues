@@ -8,7 +8,7 @@ import { AIController } from '../src/sim/AIController.js';
 import { ARENA, PROP_SPECS } from '../src/sim/arenaLayout.js';
 import { BUILDINGS, buildingOf, castOf } from '../src/career/buildings.js';
 import { Goals } from '../src/career/Goals.js';
-import { hatOf, Progress } from '../src/career/progress.js';
+import { glovesOf, Progress } from '../src/career/progress.js';
 
 await initPhysics();
 const bot = (id, level) => ({ rosterId: id, ai: ROSTER.find((r) => r.id === id).ai, level });
@@ -99,9 +99,9 @@ test('stars: every one of them can be won', () => {
 
 test('progress: doors open one after the other, stars add up, nonsense is ignored', () => {
   const p = new Progress(); assert.ok(p.open('garage') && !p.open('hotel') && !p.open('cinema')); assert.equal(p.next.id, 'garage');
-  assert.equal(p.add('garage', 6), 6); assert.ok(!p.open('hotel'), 'stars alone do not open a door'); assert.equal(p.add('garage', 5), 1, 'only what is new'); assert.ok(p.open('hotel') && !p.open('cinema') && p.hat('garage')); assert.equal(p.next.id, 'hotel');
+  assert.equal(p.add('garage', 6), 6); assert.ok(!p.open('hotel'), 'stars alone do not open a door'); assert.equal(p.add('garage', 5), 1, 'only what is new'); assert.ok(p.open('hotel') && !p.open('cinema') && p.gloves('garage')); assert.equal(p.next.id, 'hotel');
   assert.equal(new Progress(p.toString()).toString(), p.toString());
   for (const bad of ['garage:x,moon:7,hotel:-1,,:', 'hotel', 'garage:0', '9', undefined]) assert.equal(new Progress(bad).toString(), '', String(bad));
   assert.equal(new Progress('garage:255').of('garage'), 7);
-  assert.equal(hatOf({ career: 'garage:7', hat: 'cone' }), 'cone'); assert.equal(hatOf({ career: 'garage:3', hat: 'cone' }), null, 'not earned'); assert.equal(hatOf({ career: '', hat: '' }), null);
+  assert.equal(glovesOf({ career: 'garage:7', gloves: 'hazard' }), 'hazard'); assert.equal(glovesOf({ career: 'garage:3', gloves: 'hazard' }), null, 'not earned'); assert.equal(glovesOf({ career: 'garage:7', gloves: 'gold' }), null, 'not from here'); assert.equal(glovesOf({ career: '', gloves: '' }), null);
 });

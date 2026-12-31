@@ -101,6 +101,7 @@
 - [x] Three buildings of 18, 42 and 66 m, each with its own roof, collision layout, rule, opponents and strength of bots
 - [x] The city around them stands as high as it should; buildings already climbed are next door and further down
 - [x] Three stars each: the win, a clean win, and something only this roof asks for. The third counts even if the match is lost
-- [x] Progress and the chosen hat are kept in the browser
+- [x] All three stars of a building earn a pair of gloves in its colours: other paint, the same punch. Offline only
+- [x] Progress and the chosen gloves are kept in the browser
 - [x] The last fall goes all the way to the street, with the height counting down
 - [ ] More buildings. `src/career/buildings.js` takes them as data; a new look also needs an entry in `roofStyles.js`, `roofDecor.js` and `CareerBlock.js`
