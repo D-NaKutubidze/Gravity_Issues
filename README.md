@@ -61,7 +61,7 @@ the Worker variable `ALLOWED_ORIGINS`.
 ## Tests
 
 ```bash
-npm test                          # 83 tests of rules, physics, online play, hints, camera, light mode and builds, headless, about 45 s
+npm test                          # 94 tests of rules, physics, online play, hints, camera, light mode, builds and career mode, headless, about 45 s
 npm run sim:matches -- 40 hard    # bot-only soak test with balance statistics
 ```
 
@@ -69,7 +69,7 @@ Browser tests (`tests/e2e.mjs`) need Playwright with Chromium (`npm i -D playwri
 and a running dev server. The `online` suites also need `npm run server`:
 
 ```bash
-node tests/e2e.mjs http://localhost:5173/ flow hud cinema drama input soak audio perf online onlineEnd onlineAgain
+node tests/e2e.mjs http://localhost:5173/ flow career careerFit hud cinema drama input soak audio perf online onlineEnd onlineAgain
 ```
 
 `/tests/lineup.html` and `/tests/arena.html?t=640&seed=3&g=side` are visual harnesses on the dev server.
@@ -79,6 +79,9 @@ node tests/e2e.mjs http://localhost:5173/ flow hud cinema drama input soak audio
 | Path | Responsibility |
 | --- | --- |
 | `src/config.js` | Every balancing value, bot difficulty levels, the roster |
+| `src/career/buildings.js` | Career mode as data: roof layout, rules, opponents, stars and hat of every building. A new building starts here |
+| `src/career/{Goals,progress}.js` | Counts the stars of a match; which doors are open and which hats are earned |
+| `src/render/{roofStyles,roofDecor}.js` | What is painted on each roof and what stands on it |
 | `src/sim/Simulation.js` | Fixed 1/60 s tick, arena, lives, scoring, sudden death |
 | `src/sim/Character.js` | Active rigid-body controller: movement, balance, tumbling, recovery |
 | `src/sim/CombatSystem.js` | Attacks, hit detection, knockback, block, grab, throw, pulse |
