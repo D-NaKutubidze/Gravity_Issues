@@ -176,7 +176,7 @@ export const DECOR = {
       // a clock that is in more of a hurry than anybody else
       const face = v._add(merge([paint(cyl(1.02, 1.02, 0.22, 34).rotateX(Math.PI / 2), P.black), paint(at(cyl(0.88, 0.88, 0.24, 34).rotateX(Math.PI / 2), 0, 0, 0.02), P.ivory), ...Array.from({ length: 12 }, (_, i) => paint(box(i % 3 ? 0.05 : 0.09, i % 3 ? 0.1 : 0.18, 0.05, 0.01, 1).translate(0, 0.72, 0.15).rotateZ(-i * Math.PI / 6), i % 3 ? '#2b3a94' : '#ff3d5e')), paint(at(cyl(0.08, 0.08, 3, 10), 0, -2.4, -0.05), P.black)]), mat); face.position.set(-5.2, 3.1, -v.layout.halfZ - 0.75);
       v.hands = [[0.075, 0.46], [0.05, 0.68]].map(([w, l]) => { const m = new THREE.Mesh(paint(box(w, l, 0.04, 0.015, 1).translate(0, l / 2 - 0.06, 0), P.black), mat); m.position.copy(face.position); m.position.z += 0.19; v.group.add(m); return m; });
-      v.pieces.push({ sides: [3], objects: [face, ...v.hands] });
+      v.pieces.push({ sides: [3], objects: [face, ...v.hands] }); v.back.push(face, ...v.hands);
       // paper on the wind
       const n = 16; v.paper = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.34, 0.46), new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide, emissive: '#6d64a8' }), n); v.paper.frustumCulled = false; v.group.add(v.paper);
       v.sheets = Array.from({ length: n }, (_, i) => ({ k: i / n, z: -9 + ((i * 7.3) % 18), y: 1.1 + ((i * 2.7) % 4), s: 0.7 + ((i * 1.9) % 1) * 0.6, r: i * 1.7 })); v._o = new THREE.Object3D();

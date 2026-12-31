@@ -9,7 +9,8 @@ The version and the commit are shown in the corner of the menu, in the F3 panel,
 - When the clock runs out in career mode, whoever has lost the fewest lives wins, so the boss's extra life is no head start; losing that way no longer talks about the street
 - The boss is Zip, or Bruiser if the player is Zip. Three stars earn the boss gloves
 - Career screen: only the chosen building is shown in full, the others are one line each
-- Online, PLAY and the first three buildings are unchanged: 64 recorded matches of 1.5.0 replay event for event
+- Everywhere: the last knockout over the far edge can be seen. A slow fall there used to vanish behind the roof; now the camera follows it from outside, along the windows. Signs step aside
+- The rules of online, PLAY and the first three buildings are unchanged: 64 recorded matches of 1.5.0 replay event for event
 
 ## 1.5.0
 

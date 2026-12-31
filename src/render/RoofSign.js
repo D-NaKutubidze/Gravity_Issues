@@ -34,7 +34,7 @@ export class RoofSign {
         fragmentShader: 'varying float vI; void main(){ gl_FragColor = vec4(mix(vec3(.62, .30, .10), vec3(1., .93, .62), vI), 1.);\n#include <colorspace_fragment>\n}' });
       const b = new THREE.InstancedMesh(geo, mat, spots.length), M = new THREE.Matrix4(); spots.forEach(([a, e], i) => b.setMatrixAt(i, M.makeTranslation(a, e, 0))); b.frustumCulled = false; b.position.set(x, y, z + 0.2); v.group.add(b); objects.push(b);
     }
-    v.pieces.push({ sides: [3], objects });
+    v.pieces.push({ sides: [3], objects }); v.back.push(...objects);
   }
 
   /** Neon tubes have moods. */

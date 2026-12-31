@@ -202,6 +202,19 @@ const T = {
       ok(r.near && r.y0 < -1.7 && r.y0 > -3 && Math.abs(r.real - 0.5) < 0.05 && r.ticks < 10 && r.shot, `${id}: last knockout in slow motion, seen from above`, JSON.stringify(r));
       ok(r.front > 0.9 && r.poses > 12 && r.others && /low/.test(r.shout) && r.state === 'results', `${id}: turns to the audience and dances, then the results`, JSON.stringify(r));
     }
+    // --- wherever the last one goes over: nothing between them and the camera
+    for (const [name, id] of [['the roof everybody knows', null], ['the office', 'office']]) {
+      const t = await p.evaluate(async (id) => { const { BUILDINGS } = await import('/src/career/buildings.js'), g = __game, bad = [];
+        for (const [x, z, vx, vz] of [[-1, -7.5, 0, -1], [2.6, -7.7, -3, -2], [-1, -9, 0, -7], [1, 7.6, 0, 2], [9.6, -2, 2, 0], [-9.6, -6.4, -2, 0], [-6, -7.6, -5, -1]]) {
+          if (id) { g.toCareer(id); g.building = BUILDINGS.find((b) => b.id === id); g.stage.move(g.building); } else g.toMenu(); g.settings.set('character', 'bonk'); g.startMatch();
+          const s = g.match.sim, A = s.arena, c = s.characters[1]; s.phase = 'fight'; s.gravity.scheduling = false; s.bumper.up = false; s.bumper.apply(); g.match.host.bots.fill(null); s.characters.forEach((q, i) => { q.spawn(i ? 3 : 0, 0.82, 2, 0); if (i) q.lives = 1; if (i > 1) { q.alive = false; q.disable(); } }); run(30);
+          c.spawn(x, -0.6, z, 0); c.ledgeCd = 9; c.body.setLinvel({ x: vx, y: -3, z: vz }, true); let seen = 0, hidden = 0, off = 0, jump = 0, last = null;
+          run(400, () => { if (g.cinema.partyT >= 0) return true; if (!g.cinema.victim) return false; const C = g.stage.camera.position, o = g.match.plunges[1]?.pos ?? g.match.views[1].pos, P = C.clone().set(o.x, o.y, o.z); seen++;
+            for (let k = 1; k < 60; k++) { const q = C.clone().lerp(P, k / 60); if (q.y < -0.1 && Math.abs(q.x) < A.halfX - 0.05 && Math.abs(q.z) < A.halfZ - 0.05) { hidden++; break; } if (id && g.stage.arena.back.some((o) => o.layers.isEnabled(0)) && Math.abs(q.z + A.halfZ + 0.75) < 0.2 && q.y > 2 && q.y < 4.4 && Math.abs(q.x - 0.9) < 3.9) { hidden++; break; } }
+            const n = P.project(g.stage.camera); if (Math.abs(n.x) > 0.95 || Math.abs(n.y) > 0.95 || n.z > 1) off++; return false; });
+          if (seen < 30 || hidden > 6 /* on the way there */ || off > seen * 0.15) bad.push(`${x}, ${z}: ${hidden} hidden, ${off} outside of ${seen}`); } g.toMenu(); return bad; }, id);
+      ok(!t.length, `${name}: the last fall can be seen from start to finish, on all sides`, t.join('\n      '));
+    }
     await p.evaluate(() => { __game.settings.set('shake', false); __game.applySettings(); last2('bonk'); run(90); const m = __game.match, f = __game.stage.camera.fov; __game.cinema.hit({ id: 1, by: 0, kind: 'heavy', x: 7, z: 1 }); __game.cinema.threw({ id: 0, target: 1, power: 11 }); run(4); window.same = Math.abs(__game.stage.camera.fov - f) < 0.1; });
     ok(await p.evaluate(() => window.same), 'no zooms with the setting off'); await p.done('cinema');
   },

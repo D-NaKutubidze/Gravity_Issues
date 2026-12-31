@@ -48,6 +48,8 @@ export class ArenaView {
 
     /** What stands on the roof, and which sides have to hold for it to stay: 0 right, 1 left, 2 front, 3 back. */
     this.pieces = []; this.intact = [];
+    /** What stands tall along the far edge. Out of the picture while somebody is watched falling behind it. */
+    this.back = []; this.clear = false;
     this._decor(solid);
     this.decor.extras(this, solid);
     this._props();
@@ -165,6 +167,12 @@ export class ArenaView {
       this.propSets[p.type].setMatrixAt(n[p.type]++, this._m.compose(this._p, this._q, this._s));
     }
     for (const k in this.propSets) this.propSets[k].instanceMatrix.needsUpdate = true;
+  }
+
+  /** @param p who is falling, or null */
+  clearBack(p) {
+    const on = !!p && p.z < -this.layout.halfZ && p.y < 1; if (on === this.clear) return;
+    this.clear = on; for (const o of this.back) o.traverse((x) => x.layers.set(on ? 1 : 0)); // the camera only sees layer 0
   }
 
   update(dt) {
