@@ -2,6 +2,15 @@
 
 The version and the commit are shown in the corner of the menu, in the F3 panel, in the browser console and by `/api/health`.
 
+## 1.7.0
+
+- Career mode, three more buildings: Sky Site (120 m, the roof falls apart from the start, where the dashed lines are), Mad Lab (160 m, black holes) and SquadPlayz HQ (220 m, the big boss and every gravity there is)
+- The big boss is Bruiser, or Zip if the player is Bruiser: five lives, and every fall takes a side of the roof along
+- Three more pairs of gloves: builder, toxic, champion. Gloves are now chosen with arrows, one pair at a time
+- The list of buildings shows four at a time, arrows turn the page
+- What stands in the middle of a roof goes down with the slab under it, not with the first piece on that side
+- The rules of online, PLAY and the first four buildings are unchanged: 72 recorded matches of 1.6.0 replay event for event
+
 ## 1.6.0
 
 - Career mode, fourth building: Head Office (90 m) and the first boss. Four lives, a dash twice as often, a tie and a pink ring on the floor

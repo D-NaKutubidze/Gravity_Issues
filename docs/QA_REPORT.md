@@ -133,16 +133,16 @@ a character name that slipped past validation, a closing handshake the server le
   the free plan treats it.
 - Firefox, Safari and Edge, high-refresh monitors, long sessions.
 
-## Career mode (1.6.0)
+## Career mode (1.7.0)
 
 Checked by program, not yet by hand:
 
 - The online roof did not change: 240 matches recorded with 1.4.0 replay event for event; four views of roof and city are identical
   pixel by pixel except for the flicker of the billboard and birds, which are random.
 - Balance with a normal bot in the player's seat, 60 matches each: Car Park 78 % won, 47 s, first fall after 31 s; Grand Hotel 62 %, 67 s, 15 s;
-  Movie Palace 47 %, 61 s, 10 s; Head Office with the boss 30 %, 68 s, 10 s. An easy bot wins 48 %, 10 %, 5 % and 8 % (40 matches each, 60 in the office), a hard one 92 % in the office. What real beginners do is not known yet.
-- Online, PLAY and the first three buildings did not change with 1.6.0: 64 matches of 1.5.0 replay event for event.
-- Every star of every building can be won. Going up and down all buildings six times, with a boss fight each time, leaves nothing behind on the GPU.
+  Movie Palace 47 %, 61 s, 10 s; Head Office with the boss 30 %, 68 s, 10 s. Over 80 matches each: Sky Site 49 %, 59 s, 16 s; Mad Lab 40 %, 80 s, 11 s; SquadPlayz HQ with the big boss 20 %, 85 s, 10 s. An easy bot wins 48 %, 10 %, 5 %, 8 %, 15 %, 13 % and 3 % (40 matches each, 60 in the office). What real beginners do is not known yet.
+- Online, PLAY and the first three buildings did not change with 1.6.0 (64 matches of 1.5.0 replay event for event), nor with the office in 1.7.0 (72 matches of 1.6.0).
+- Every star of every building can be won. Going up and down all seven buildings five times, with a boss fight each time, leaves nothing behind on the GPU.
 - Career screens fit eleven window sizes from 390 x 760 to 1920 x 1080.
 
 ## Known limitations
