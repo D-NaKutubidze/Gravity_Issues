@@ -8,6 +8,9 @@ const GLOVES = {
   velvet: { cuff: '#ffcf52', skin: ['#d3163f'], knob: '#ffcf52' },
   gold: { cuff: P.ivory, skin: ['#ffb300'], star: '#e3204c' },
   suit: { cuff: P.ivory, skin: ['#2b3a94', '#3f55c8'], knob: '#ffcf52' },
+  steel: { cuff: '#dfe4ff', skin: ['#ff7a1f', '#ff7a1f', '#eef1ff'] },
+  toxic: { cuff: '#3a2a66', skin: ['#39e86f'], knob: '#ff4f9e' },
+  champ: { cuff: '#ffc21f', skin: [P.purple], star: P.yellow, knob: P.ivory },
 };
 const TILT = new THREE.Vector3(0.18, 0.72, 0.68).normalize(), TURN = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), TILT);
 /** A ball in slices, every other one in the other colour. The cuts are the same planes for every ball, so stripes run on from one to the next. */
@@ -16,7 +19,7 @@ function sliced(r, sx, sy, sz, x, y, z, skin, turn = 0) {
   const mid = TILT.x * x + TILT.y * y + TILT.z * z, W = 0.082, out = []; let k = Math.floor((mid - r) / W);
   for (; k * W < mid + r; k++) {
     const a = Math.acos(Math.max(-1, Math.min(1, ((k + 1) * W - mid) / r))), b = Math.acos(Math.max(-1, Math.min(1, (k * W - mid) / r))); if (b - a < 0.02) continue;
-    const g = new THREE.SphereGeometry(r, 30, Math.max(2, Math.round((b - a) * 8)), 0, Math.PI * 2, a, b - a).applyQuaternion(TURN); g.scale(sx, sy, sz); out.push(paint(at(turn ? g.rotateY(turn) : g, x, y, z), skin[((k % 2) + 2) % 2]));
+    const g = new THREE.SphereGeometry(r, 30, Math.max(2, Math.round((b - a) * 8)), 0, Math.PI * 2, a, b - a).applyQuaternion(TURN); g.scale(sx, sy, sz); out.push(paint(at(turn ? g.rotateY(turn) : g, x, y, z), skin[((k % skin.length) + skin.length) % skin.length]));
   }
   return out;
 }

@@ -113,7 +113,7 @@ export class EventDirector {
       case 'bumperPop': audio.play('deflate'); break; // said already, and gravity wants the floor
       case 'swallow': fx.sprite(FX.BURST2, e.x, 1.5, e.z, { size: 1.1, life: 0.18, pop: 1 }); audio.play('gulp', { x: e.x }); break;
       // --- the roof
-      case 'crumbleWarn': if (!match.crumbled) { match.crumbled = true; ui.announce('THE ROOF IS FALLING APART!', 1.8, 'pink', { note: true, prio: PRIO.WARNING }); } audio.play('crack', { x: (e.x0 + e.x1) / 2 }); rig.shake(0.22); break;
+      case 'crumbleWarn': if (!match.crumbled) { match.crumbled = true; if (!match.sim.boss?.breaks || match.sim.suddenDeath) ui.announce('THE ROOF IS FALLING APART!', 1.8, 'pink', { note: true, prio: PRIO.WARNING }); /* the boss has already said so */ } audio.play('crack', { x: (e.x0 + e.x1) / 2 }); rig.shake(0.22); break;
       case 'crumble': audio.play('crumble', { x: (e.x0 + e.x1) / 2 }); rig.shake(0.7); break;
       case 'moment': match.story.push({ ...e, t: match.clock }); if (ui.moment(e, match)) audio.play('moment', { kind: e.kind, chain: e.chain }); break;
       case 'slip': if (e.why === 'slip') audio.play('slip', { x: px, id: rid(e.id) }); break;
@@ -131,7 +131,7 @@ export class EventDirector {
       case 'gravityEnd': ui.gravityEnd(); if (e.kind === 'flip') audio.play('gravDrop'); else if (e.kind === 'hole') audio.play('holeEnd'); else if (e.kind !== 'pulse') audio.play('gravEnd'); break;
       case 'count': ui.announce(String(e.n), 0.8, 'yellow', { big: true, prio: PRIO.RULES }); audio.play('count'); break;
       case 'fight': ui.announce('FIGHT!', 0.9, 'pink', { big: true, prio: PRIO.RULES }); audio.play('go'); break;
-      case 'grudge': ui.announce(`${match.players[e.id].name.toUpperCase()} TILTS THE OFFICE!`, 1.7, 'pink', { note: true, prio: PRIO.WARNING }); audio.play('gravSide'); rig.shake(0.3); break;
+      case 'grudge': ui.announce(`${match.players[e.id].name.toUpperCase()} ${match.building.grudge}`, 1.7, 'pink', { note: true, prio: PRIO.WARNING }); audio.play(match.sim.boss.breaks ? 'stomp' : 'gravSide'); rig.shake(0.3); break;
       case 'timeTick': audio.play('tick'); break;
       case 'suddenDeath': ui.announce('SUDDEN DEATH!', 1.8, 'pink', { big: true, prio: PRIO.RULES }); audio.play('gravHeavy'); break;
       case 'tilt': ui.announce('THE ROOF IS TILTING!', 1.8, 'yellow', { note: true, prio: PRIO.WARNING }); audio.play('gravSide'); break;

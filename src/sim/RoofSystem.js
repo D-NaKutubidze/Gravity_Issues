@@ -1,7 +1,6 @@
 
 /** Sides a strip can break off from: outward direction. The index is what travels over the network. */
 export const ROOF_SIDES = [{ x: 1, z: 0 }, { x: -1, z: 0 }, { x: 0, z: 1 }, { x: 0, z: -1 }];
-const EVEN = 4; // every side once, then only the long ones, in sudden death
 
 /**
  * What is left of the roof. It starts whole; towards the end one strip of slabs
@@ -17,6 +16,8 @@ export class RoofSystem {
     this.phase = 'whole'; // whole | wait | warn
     this.n = 0;           // strips gone
     this.t = 0;
+    /** Strips somebody has earned on top of the schedule: a boss who falls hard enough. */
+    this.owed = 0;
     /** Where it is still safe to stand, the strip that is about to go already excluded. */
     this.safe = { x0: 0, x1: 0, z0: 0, z1: 0 };
     this.solids = []; this.barriers = []; this.floor = null; // colliders, set by the simulation
@@ -55,12 +56,16 @@ export class RoofSystem {
     return s.suddenDeath || s.timeLeft <= C.startAt || (s.timeLeft <= s.cfg.match.duration - C.duelFrom && s.characters.filter((c) => c.alive).length === 2);
   }
 
+  /** A boss went down and takes a piece of the roof along. Returns whether there is one left to take. */
+  hurry() { if (this.n + this.owed + (this.phase === 'warn' ? 1 : 0) >= this.C.even) return false; this.owed++; return true; }
+
   step(dt) {
+    if (this.owed && this.phase !== 'warn' && this._clear) { this.owed--; this._warn(); return; }
     if (this.phase === 'whole') { if (this._due() && this._clear) this._warn(); return; }
     this.t -= dt;
     if (this.t > 0) return;
     if (this.phase === 'warn') this._fall();
-    else if (this.n < (this.sim.suddenDeath ? this.order.length : EVEN) && this._clear) this._warn();
+    else if (this.n < (this.sim.suddenDeath ? this.order.length : this.C.even) && this._due() && this._clear) this._warn();
   }
 
   _warn() {

@@ -12,7 +12,7 @@ const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
  * crack, rattle and drop, together with everything that stood on them.
  */
 export class Crumble {
-  /** @param pieces {sides: number[], objects: Object3D[]}[] things that go when one of their sides goes */
+  /** @param pieces {sides: number[], spot?: {x, z}, objects: Object3D[]}[] things that go when one of their sides goes, or the slab under their spot */
   constructor(arena, floor, pieces, intact) {
     this.arena = arena; this.L = arena.layout; this.floor = floor; this.pieces = pieces; this.intact = intact; this.group = arena.group;
     this.side = new THREE.MeshLambertMaterial({ color: '#a27fcb' });
@@ -91,7 +91,7 @@ export class Crumble {
     const out = [{ x: 1, z: 0 }, { x: -1, z: 0 }, { x: 0, z: 1 }, { x: 0, z: -1 }][s.side]; this._takeApart();
     for (const m of this.slabs) { this._drop(m, m.userData.seed * 0.16, out); this.falling.at(-1).slab = true; }
     this.slabs.length = 0; this.gone[s.side] = true;
-    for (const p of this.pieces) if (!p.down && p.sides.includes(s.side)) { p.down = true; for (const o of p.objects) this._drop(o, Math.random() * 0.12, out, p.light ? 2 : 0.6); }
+    for (const p of this.pieces) if (!p.down && (p.spot ? !ROOF.has(p.spot.x, p.spot.z) : p.sides.includes(s.side))) { p.down = true; for (const o of p.objects) this._drop(o, Math.random() * 0.12, out, p.light ? 2 : 0.6); }
     this.alarm.visible = false; this._floor(ROOF); this._brokenEdges();
     if (this.onDust) for (let i = 0; i < 26; i++) this.onDust(s.x0 + Math.random() * (s.x1 - s.x0), -0.2 - Math.random() * 3, s.z0 + Math.random() * (s.z1 - s.z0), 2.4);
   }
@@ -137,7 +137,7 @@ export class Crumble {
   _catchUp() {
     const { halfX: HX, halfZ: HZ } = this.L;
     this._clearSlabs(); this._takeApart(); this.alarm.visible = false; this.gone = [ROOF.x1 < HX, ROOF.x0 > -HX, ROOF.z1 < HZ, ROOF.z0 > -HZ];
-    for (const p of this.pieces) if (p.sides.some((s) => this.gone[s])) { p.down = true; for (const o of p.objects) o.visible = false; }
+    for (const p of this.pieces) if (p.spot ? !ROOF.has(p.spot.x, p.spot.z) : p.sides.some((s) => this.gone[s])) { p.down = true; for (const o of p.objects) o.visible = false; }
     this._floor(ROOF); this._brokenEdges();
   }
 }

@@ -26,7 +26,7 @@ export class Simulation {
   /**
    * @param {{seed?: number, roster: string[], arena?: object, rules?: object}} opts one roster id per slot. `arena` is a layout like
    *   ARENA; `rules` replaces single values of the CONFIG sections match, gravity, bumper and crumble, and may name a
-   *   `boss`: {slot, lives, haste}. Slot 0 is the one who has to beat it. Online matches use neither.
+   *   `boss`: {slot, lives, haste, breaks: the roof instead of tilting it}. Slot 0 is the one who has to beat it. Online matches use neither.
    */
   constructor({ seed = (Math.random() * 2 ** 32) >>> 0, roster, arena = ARENA, rules = null }) {
     this.seed = seed;
@@ -226,7 +226,7 @@ export class Simulation {
     const out = c.lives <= 0;
     this.emit('ko', { id: c.id, by: by ? by.id : null, lives: c.lives, out, x: c.pos.x, z: c.pos.z, gravity: this.gravity.kind });
     if (out) { c.alive = false; c.state = 'out'; c.eliminatedAt = ++this.outOrder; }
-    else { c.state = 'dead'; c.respawnT = this.cfg.match.respawnDelay; if (c.id === this.boss?.slot && this.gravity.hurry()) this.emit('grudge', { id: c.id }); }
+    else { c.state = 'dead'; c.respawnT = this.cfg.match.respawnDelay; if (c.id === this.boss?.slot && (this.boss.breaks ? this.roof : this.gravity).hurry()) this.emit('grudge', { id: c.id }); }
   }
 
   _respawn(c) {

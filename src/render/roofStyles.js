@@ -96,4 +96,52 @@ export const ROOF_STYLES = {
       p.fillStyle = 'rgba(43,58,148,.74)'; text('MIND THE DEADLINE', 0.5, 0.945, 0, 58); text('90 M ↓', 0.045, 0.32, Math.PI / 2, 62); text('HR IS DOWNSTAIRS', 0.955, 0.66, -Math.PI / 2, 50);
     },
   },
+
+  /** Bare concrete, and a clear idea of where it will break. */
+  site: {
+    seed: 41, fresh: 0.07, cols: 6, rows: 5, tones: ['#d3bdd0', '#cbb3ca', '#dac6d6', '#cfb8cd', '#d6c1d3', '#c6adc6'], border: ['#ff8a2a', P.black],
+    repairs: [[-4.4, 2.0, 1.5, 0.9, 0.2], [4.9, -4.6, 1.2, 0.8, -0.3]], drains: [], puddles: [[5.4, 2.6, 0.6, 1.7, 0.2], [-6.9, 2.0, 0.55, 1.4, -0.3]],
+    lay(g, h, { K, X, Z }) { // somebody has run out of floor and used what was there
+      const plank = (x, z, w, n, a) => { for (const t of [g, h]) { t.save(); t.translate(X(x), Z(z)); t.rotate(a); for (let i = 0; i < n; i++) { const y = (i - n / 2) * 0.3 * K, o = ((i * 37) % 11) * 2 - 10; t.fillStyle = t === g ? ['#f0b56e', '#e6a55c', '#f6c283'][i % 3] : '#a6a6a6'; t.fillRect(-w * K / 2 + o, y + 2, w * K, 0.3 * K - 5); if (t === g) { t.fillStyle = 'rgba(90,40,70,.8)'; for (const s of [-1, 1]) { t.beginPath(); t.arc(s * (w * K / 2 - 20) + o, y + 0.15 * K, 4.5, 0, 7); t.fill(); } } } t.restore(); } };
+      plank(-1.9, -4.9, 2.5, 5, 0.06); plank(3.3, 5.2, 2.9, 4, -0.05); plank(-4.6, 4.9, 2.1, 5, 1.5);
+    },
+    mark(p, { cw, ch, K, X, Z, text }) {
+      p.strokeStyle = 'rgba(255,92,30,.95)'; p.lineWidth = 11; p.setLineDash([46, 30]); for (const s of [-1, 1]) { p.beginPath(); p.moveTo(X(s * 6), 0); p.lineTo(X(s * 6), ch); p.stroke(); p.beginPath(); p.moveTo(0, Z(s * 4.2)); p.lineTo(cw, Z(s * 4.2)); p.stroke(); } p.setLineDash([]);
+      p.fillStyle = 'rgba(255,92,30,.95)'; text('✂', X(-6) / cw, Z(0.5) / ch, -Math.PI / 2, 90); text('✂', X(1.6) / cw, Z(4.2) / ch, 0, 90); text('BREAKS HERE', X(-1.0) / cw, Z(3.78) / ch, 0, 58); text('AND HERE', X(6.42) / cw, Z(-1.2) / ch, Math.PI / 2, 58);
+      p.lineWidth = 15; p.strokeStyle = 'rgba(43,120,255,.9)'; p.beginPath(); p.arc(cw / 2, ch / 2, 250, 0, 7); p.stroke(); p.beginPath(); p.moveTo(cw / 2 - 165, ch / 2 - 165); p.lineTo(cw / 2 + 165, ch / 2 + 165); p.moveTo(cw / 2 + 165, ch / 2 - 165); p.lineTo(cw / 2 - 165, ch / 2 + 165); p.stroke(); // X marks the spot where it will probably hold
+      p.fillStyle = 'rgba(43,120,255,.9)'; text('PROBABLY SAFE', 0.5, Z(2.62) / ch, 0, 56); p.fillStyle = 'rgba(70,40,90,.78)'; text('120 M ↓', 0.045, 0.66, Math.PI / 2, 66); text('120 M ↓', 0.955, 0.3, -Math.PI / 2, 66); text('WET CONCRETE', X(-4.4) / cw, Z(2.85) / ch, 0, 50);
+      for (let i = 0; i < 7; i++) { p.save(); p.translate(X(-5.2 + i * 0.42), Z(1.5 + (i % 2) * 0.3 + i * 0.07)); p.rotate(0.3); p.beginPath(); p.ellipse(0, 0, 21, 13, 0, 0, 7); p.ellipse(27, 0, 11, 11, 0, 0, 7); p.fill(); p.restore(); } // somebody did not read it
+    },
+  },
+
+  /** Clean, white, and nobody is allowed to stand on any of it. */
+  lab: {
+    seed: 67, fresh: 0.14, cols: 5, rows: 5, tones: ['#cdeee6', '#c3e8e0', '#d7f3ec', '#c8ebe4', '#d2f0ea', '#bfe4dd'], border: ['#3bdc7c', P.black],
+    repairs: [[3.4, 4.7, 1.1, 0.8, 0.3]], drains: [[0, 5.6]], puddles: [[-3.6, -4.0, 0.5, 1.5, 0.4], [5.2, 3.0, 0.45, 1.6, -0.2]], // it glows a little. That is normal
+    lay(g, h, { cw, ch, K }) { const r = 0.62 * K, w = r * 1.732; h.strokeStyle = '#686868'; h.lineWidth = 5; for (let j = 0; j * r * 1.5 < ch + r; j++) for (let i = 0; i * w < cw + w; i++) { const x = i * w + (j % 2 ? w / 2 : 0), y = j * r * 1.5; for (const t of [g, h]) { t.beginPath(); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + Math.PI / 6; t.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } t.closePath(); } if ((i * 7 + j * 3) % 5 === 0) { g.fillStyle = 'rgba(120,90,200,.16)'; g.fill(); } g.strokeStyle = 'rgba(70,130,140,.42)'; g.lineWidth = 4; g.stroke(); h.stroke(); } },
+    mark(p, { cw, ch, X, Z, text }) {
+      const cx = cw / 2, cy = ch / 2; p.fillStyle = 'rgba(25,12,45,.94)'; p.beginPath(); p.arc(cx, cy, 118, 0, 7); p.fill(); // the atom, with what is left of it in the middle
+      for (let k = 0; k < 3; k++) { p.save(); p.translate(cx, cy); p.rotate(k * Math.PI / 3 + 0.26); p.strokeStyle = ['#8a3dff', '#1fbf74', '#ff4f9e'][k]; p.lineWidth = 17; p.beginPath(); p.ellipse(0, 0, 312, 112, 0, 0, 7); p.stroke(); p.fillStyle = p.strokeStyle; p.beginPath(); p.arc(Math.cos(k * 2 + 0.6) * 312, Math.sin(k * 2 + 0.6) * 112, 31, 0, 7); p.fill(); p.restore(); }
+      p.fillStyle = 'rgba(255,245,229,.95)'; text('OOPS', 0.5, 0.5, -0.06, 82);
+      p.fillStyle = 'rgba(28,110,84,.85)'; text('IF FOUND, DO NOT TOUCH', 0.5, Z(-4.3) / ch, 0, 54); text('DO NOT LICK', X(-4.7) / cw, Z(4.3) / ch, -0.1, 58); text('160 M ↓', 0.055, 0.42, Math.PI / 2, 64); text('160 M ↓', 0.945, 0.62, -Math.PI / 2, 64);
+      p.strokeStyle = 'rgba(28,110,84,.85)'; p.lineWidth = 10; p.setLineDash([26, 20]); p.beginPath(); p.arc(cx, cy, 380, 0, 7); p.stroke(); p.setLineDash([]); text('PLEASE HOLD ON TO SOMETHING', 0.5, 0.945, 0, 54);
+    },
+  },
+
+  /** The top. Somebody paid for all of this. */
+  hq: {
+    seed: 13, fresh: 0.15, cols: 6, rows: 5, tones: ['#a06be8', '#9862e0', '#a873ee', '#9c66e4', '#ad7af1', '#935cdb'], border: [P.yellow, P.deepPurple],
+    repairs: [], drains: [], puddles: [[-5.0, 3.9, 0.5, 1.6, 0.3], [5.6, -2.4, 0.45, 1.5, -0.3]],
+    lay(g, h, { cw, ch }) { // rays from the middle, like on the cover
+      const n = 32, R = cw; for (let i = 0; i < n; i += 2) { g.beginPath(); g.moveTo(cw / 2, ch / 2); g.lineTo(cw / 2 + Math.cos(i / n * 6.2832) * R, ch / 2 + Math.sin(i / n * 6.2832) * R); g.lineTo(cw / 2 + Math.cos((i + 1) / n * 6.2832) * R, ch / 2 + Math.sin((i + 1) / n * 6.2832) * R); g.closePath(); g.fillStyle = 'rgba(70,0,150,.30)'; g.fill(); }
+    },
+    mark(p, { cw, ch, Z, text }) {
+      const cx = cw / 2, cy = ch / 2; p.lineJoin = 'round';
+      ['#FFE600', '#ff4fa0', '#35c9f0', '#7a2cff'].forEach((c, k) => { p.beginPath(); p.moveTo(cx, cy); p.arc(cx, cy, 330, k * Math.PI / 2 - Math.PI / 4, (k + 1) * Math.PI / 2 - Math.PI / 4); p.closePath(); p.fillStyle = c; p.fill(); }); // one colour for everybody who fell for this place
+      p.strokeStyle = P.black; p.lineWidth = 16; p.beginPath(); p.arc(cx, cy, 330, 0, 7); p.stroke(); star(p, cx, cy + 10, 262); p.fillStyle = P.ivory; p.fill(); p.lineWidth = 15; p.stroke();
+      p.fillStyle = P.deepPurple; text('#1', 0.5, 0.507, 0, 150);
+      p.fillStyle = 'rgba(255,240,0,.94)'; text('SQUADPLAYZ', 0.5, Z(5.55) / ch, 0, 190); p.fillStyle = WHITE; text('220 M ↓', 0.045, 0.5, Math.PI / 2, 70); text('220 M ↓', 0.955, 0.5, -Math.PI / 2, 70);
+      for (const [x, y, r, a] of [[0.2, 0.3, 46, 0.2], [0.8, 0.3, 46, -0.2], [0.15, 0.66, 34, 0.5], [0.85, 0.66, 34, -0.5], [0.3, 0.16, 26, 0], [0.7, 0.16, 26, 0.3]]) { star(p, cw * x, ch * y, r, 5, a - Math.PI / 2); p.fillStyle = 'rgba(255,240,0,.9)'; p.fill(); }
+    },
+  },
 };

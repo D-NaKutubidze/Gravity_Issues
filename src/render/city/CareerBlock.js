@@ -9,6 +9,9 @@ export const TOWERS = {
   hotel: { skin: SKIN.PIERS, color: '#f3a7b4', trim: '#8a2f63', seed: 0.77, belt: '#ffe3b8', sign: ['H', 'O', 'T', 'E', 'L'], paint: ['#ff2f86', P.ivory], at: 1 },
   cinema: { skin: SKIN.GLASS, color: '#7a52cc', trim: '#ffcf52', seed: 0.52, belt: '#ff5f7e', sign: ['M', 'O', 'V', 'I', 'E', 'S'], paint: ['#ff2a55', P.yellow], at: -1 },
   office: { skin: SKIN.GLASS, color: '#4f8cf4', trim: '#2b3a94', seed: 0.19, belt: '#dfe7ff', sign: ['O', 'F', 'F', 'I', 'C', 'E'], paint: ['#2b3a94', P.ivory], at: 1 },
+  site: { skin: SKIN.PUNCHED, color: '#d6b9c6', trim: '#ff8a2a', seed: 0.63, belt: '#ff9a4a', sign: ['S', 'I', 'T', 'E'], paint: ['#ff8a2a', P.black], at: -1 },
+  lab: { skin: SKIN.RIBBON, color: '#bdeedd', trim: '#1f8f6a', seed: 0.44, belt: '#57e08c', sign: ['MAD', 'LAB'], paint: ['#0f3a33', '#7dffb0'], at: 1 },
+  hq: { skin: SKIN.PIERS, color: '#8f4bea', trim: '#ffc21f', seed: 0.08, belt: '#ffd23a', sign: ['S', 'Q', 'U', 'A', 'D'], paint: [P.deepPurple, P.yellow], at: -1 },
 };
 const FLOOR = 3.3;
 
@@ -59,6 +62,15 @@ export class CareerBlock {
     } else if (b.id === 'cinema') { // popcorn, projector, and the star in the middle
       kit.prism(x - 4.6, -5.4, 0.7, 0.95, top, top + 1.8, 12, { color: '#ff2a45', roof: '#fff0c0' }); kit.prism(x - 4.6, -5.4, 0.85, 0.3, top + 1.8, top + 2.4, 9, { color: '#fff0c0' }); kit.box(x + 4.4, -5.6, 1.9, 1.2, top, top + 0.9, { color: '#2c2150' }); kit.prism(x, 0, 2.5, 2.5, top + 0.12, top + 0.17, 5, { color: '#ffcf2e', roof: '#ffcf2e' });
       kit.box(x, -7.4, 7, 0.4, top + 2, top + 4.2, { skin: SKIN.GLOW, color: '#ffd0da', seed: 0.3 }); for (const s of [-1, 1]) kit.box(x + s * 2.6, -7.5, 0.25, 0.25, top, top + 2, { color: '#1b0c33' });
+    } else if (b.id === 'office') { // the chart, both desks, and the sign
+      kit.prism(x, 0, 2.5, 2.5, top + 0.12, top + 0.17, 20, { color: '#ff4f7e', roof: '#ff4f7e' }); for (const s of [-1, 1]) kit.box(x + s * 4.3, -s * 0.9, 1.3, 2.4, top + 0.5, top + 0.85, { color: '#ffb870' });
+      kit.box(x + 7.2, -5.8, 2, 1.5, top, top + 1.2, { color: '#e9e6fa' }); kit.box(x + 0.9, -7.4, 7.4, 0.4, top + 2.1, top + 4.2, { skin: SKIN.GLOW, color: '#3f55c8', seed: 0.3 }); for (const s of [-1, 1]) kit.box(x + 0.9 + s * 2.6, -7.5, 0.25, 0.25, top, top + 2.1, { color: '#1b0c33' });
+    } else if (b.id === 'site') { // the crane is still there. So is the piano
+      kit.box(x + 7.6, -5.7, 1.3, 1.3, top, top + 2.4, { color: '#35b7e8' }); kit.box(x + 1.2, -2.2, 3.4, 0.8, top, top + 0.5, { color: '#ff5a3c' }); kit.prism(x - 7.1, -5.2, 0.6, 0.4, top + 0.5, top + 1.9, 10, { color: '#ffe23d' });
+      kit.box(x - 7.6, -8.2, 0.9, 0.9, G, top + 8, { color: '#ffe23d' }); kit.box(x - 2.4, -8.2, 13, 0.7, top + 8, top + 8.7, { color: '#ffe23d' }); kit.box(x + 2.6, -8.2, 0.08, 0.08, top + 4.6, top + 8, { color: '#1b0c33' }); kit.box(x + 2.6, -8.2, 1.7, 0.7, top + 3.5, top + 4.6, { color: '#7a2f4a' });
+    } else if (b.id === 'lab') {
+      kit.prism(x - 5.9, -5.4, 0.85, 0.85, top, top + 2.6, 14, { skin: SKIN.GLOW, color: '#35f08c', roof: '#3a2a66' }); kit.box(x + 6.1, -5.6, 1.2, 1.2, top, top + 0.5, { color: '#3a2a66' }); kit.prism(x + 6.1, -5.6, 0.3, 0.22, top + 0.5, top + 2.1, 8, { color: '#ff8f3d' }); kit.prism(x + 6.1, -5.6, 0.6, 0.6, top + 2.1, top + 2.45, 12, { color: '#dfe4ff' });
+      kit.prism(x, 0, 1.1, 1.1, top + 0.12, top + 0.17, 16, { color: '#1b0c33', roof: '#1b0c33' }); for (const s of [-1, 1]) kit.box(x + s * 3.9, -s * 0.9, 1, 2.2, top, top + 0.9, { color: '#f4f0ff' });
     } else {
       kit.box(x - 5.9, -4.6, 3.2, 2.2, top, top + 2.3, { color: '#ffe9cf' }); kit.box(x - 5.9, -4.6, 3.6, 2.6, top + 2.3, top + 2.55, { color: L.trim }); kit.box(x, 0, 1.8, d - 1, top + 0.12, top + 0.16, { color: '#ff2f55' });
       for (const s of [-1, 1]) { kit.box(x + 6.6, s * 5, 1.2, 1.2, top, top + 0.7, { color: '#ffb27a' }); kit.box(x + 6.6, s * 5, 0.25, 0.25, top + 0.7, top + 2.6, { color: '#a8643a' }); kit.prism(x + 6.6, s * 5, 1.5, 0.2, top + 2.4, top + 3.3, 7, { color: '#49c98a' }); }

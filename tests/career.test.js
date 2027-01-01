@@ -61,8 +61,8 @@ test('car park: no gravity events; the bumpers hold until they have said goodbye
   }
 });
 
-test('hotel, cinema and office: only their own kind of gravity, and somebody always wins', () => {
-  for (const [id, kind] of [['hotel', 'low'], ['cinema', 'heavy'], ['office', 'side']]) for (let seed = 1; seed <= 4; seed++) {
+test('hotel, cinema, office and lab: only their own kind of gravity, and somebody always wins', () => {
+  for (const [id, kind] of [['hotel', 'low'], ['cinema', 'heavy'], ['office', 'side'], ['lab', 'hole']]) for (let seed = 1; seed <= 4; seed++) {
     const { s, log } = play(buildingOf(id), seed), kinds = new Set(log.filter((e) => e.type === 'gravityStart').map((e) => e.kind));
     assert.deepEqual([...kinds], [kind], id); assert.ok(s.winner, id); assert.ok(!log.some((e) => e.type === 'crumble') || s.suddenDeath, 'the roof stays whole'); s.dispose();
   }
@@ -74,9 +74,9 @@ test('boss: more lives, a quicker dash, and nobody else gets either', () => {
   for (const b of BUILDINGS.filter((x) => !x.rules.boss)) { const q = host(b).sim; assert.equal(q.boss, null); assert.ok(q.characters.every((c) => c.haste === 1 && c.lives === b.rules.match.lives)); q.dispose(); }
 });
 
-/** The office with nobody at the controls. `off` throws a toy over the edge, too far out to come back. */
-function office() {
-  const h = host(buildingOf('office'), 7), s = h.sim, log = []; h.bots.fill(null); s.countdown = 0.01;
+/** A boss fight with nobody at the controls. `off` throws a toy over the edge, too far out to come back. */
+function office(id = 'office') {
+  const h = host(buildingOf(id), 7), s = h.sim, log = []; h.bots.fill(null); s.countdown = 0.01;
   const run = (sec) => { for (let i = 0; i < sec * 60 && s.phase !== 'over'; i++) { h.step([]); log.push(...s.events); s.events.length = 0; } }; run(0.1); s.bumper.pop(); run(0.2);
   const off = (c) => { c.spawn(s.arena.halfX + 2.4, -8.2, 2, 0); c.protectT = 0; c.ledgeCd = 9; c.lastHitBy = 0; c.lastHitT = 0; }; return { s, log, run, off, of: (t) => log.filter((e) => e.type === t) };
 }
@@ -86,6 +86,21 @@ test('boss: every fall tilts the office, but never twice at once', () => {
   off(s.characters[2]); run(1); assert.equal(of('ko').length, 1); assert.equal(of('grudge').length, 0, 'the others have nothing to say'); assert.equal(s.gravity.nextAt, 99);
   off(boss); run(1.5); assert.equal(of('grudge').length, 1); assert.equal(s.gravity.phase, 'warn', 'with the usual warning first'); assert.equal(s.gravity.kind ?? of('gravityWarn').at(-1).kind, 'side');
   off(boss); run(0.5); assert.equal(of('ko').length, 3); assert.equal(of('grudge').length, 1, 'already announced'); run(CONFIG.gravity.warning); assert.equal(s.gravity.phase, 'active'); s.dispose();
+});
+
+test('big boss: every fall takes a side of the roof along, and nothing else does', () => {
+  const { s, run, off, of } = office('hq'), [me, boss, other] = s.characters; assert.equal(boss.lives, 5); assert.equal(s.gravity.kinds.length, 6, 'every gravity there is'); s.gravity.scheduling = false;
+  off(other); run(14); assert.equal(s.roof.n, 0, 'the others are not heavy enough, and time alone breaks nothing');
+  for (let k = 1; k <= 4; k++) { off(boss); run(1); assert.equal(of('grudge').length, k); assert.equal(s.roof.phase, 'warn', 'with the usual warning first'); run(6); assert.equal(s.roof.n, k); assert.equal(boss.lives, 5 - k); }
+  assert.equal(new Set(of('crumble').map((e) => e.side)).size, 4, 'each side once'); run(12); assert.equal(s.roof.n, 4, 'and it stays like that'); assert.ok(me.alive);
+  off(boss); run(1); assert.equal(s.phase, 'over'); assert.equal(s.winner, me); s.dispose();
+});
+
+test('sky site: falls apart from the start, one piece after the other, and leaves enough to fight on', () => {
+  const b = buildingOf('site'), h = host(b, 3), s = h.sim, at = []; h.bots.fill(null); s.countdown = 0.01;
+  for (let i = 0; i < 60 * 70; i++) { h.step([]); for (const e of s.events) if (e.type === 'crumble') at.push(b.rules.match.duration - s.timeLeft); s.events.length = 0; }
+  assert.equal(at.length, 5); assert.ok(at[0] > 12 && at[0] < 16, `${at[0]}`); for (let i = 1; i < 5; i++) assert.ok(Math.abs(at[i] - at[i - 1] - 9.5) < 0.2, at.join());
+  assert.ok(s.roof.x1 - s.roof.x0 >= 9 - 1e-9 && s.roof.z1 - s.roof.z0 >= 8.4 - 1e-9); assert.equal(CONFIG.crumble.even, 4, 'everywhere else it is four'); s.dispose();
 });
 
 test('boss: gone for good means the match is won, whoever else is still up there', () => {
@@ -122,6 +137,9 @@ test('stars: counted from what happens, the first two only for a win', () => {
   { const s = fake(), g = new Goals(buildingOf('cinema'), s, 0); g.on({ type: 'throw', id: 0, target: 1, tick: 100 }); assert.equal(g.on({ type: 'ko', id: 2, by: 0, tick: 150 }), null, 'somebody else fell'); assert.equal(g.on({ type: 'ko', id: 1, by: 0, tick: 700 }), null, 'too long ago');
     g.on({ type: 'throw', id: 0, target: 1, tick: 800 }); assert.equal(g.on({ type: 'ko', id: 1, by: 0, tick: 880 }).id, 'throwko'); s.winner = s.characters[0]; assert.equal(g.bits, 7); s.characters[0].lives = 1; assert.equal(g.bits, 5, 'one life left is one too few'); }
   { const g = new Goals(buildingOf('office'), fake(), 0), ko = (by, gravity) => g.on({ type: 'ko', id: 1, by, gravity }); assert.equal(ko(0, 'side'), null, 'one is not enough'); assert.equal(ko(0, null), null); assert.equal(ko(2, 'side'), null); assert.equal(ko(0, 'side').id, 'sideko'); }
+  { const g = new Goals(buildingOf('hq'), fake(), 0), ko = (gravity, by = 0) => g.on({ type: 'ko', id: 1, by, gravity }); ko('low'); assert.equal(ko('low'), null, 'the same one again'); ko(null); ko('hole', 2); assert.equal(ko('heavy'), null); assert.equal(ko('flip').id, 'kindko'); }
+  { const s = { ...fake(), roof: { n: 2 } }, g = new Goals(buildingOf('site'), s, 0), ko = () => g.on({ type: 'ko', id: 1, by: 0, gravity: null }); ko(); ko(); assert.equal(g.bits, 0, 'too early'); s.roof.n = 3; ko(); assert.equal(ko().id, 'ruinko'); }
+  { const g = new Goals(buildingOf('lab'), fake(), 0); g.on({ type: 'ko', id: 1, by: 0, gravity: 'hole' }); assert.equal(g.on({ type: 'ko', id: 2, by: 0, gravity: 'hole' }).id, 'holeko'); }
 });
 
 test('stars: every one of them can be won', () => {

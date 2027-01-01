@@ -12,6 +12,8 @@ import { cleanCode, cleanName, CODE_LENGTH, MAX_NAME } from '../net/protocol.js'
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const byId = Object.fromEntries(ROSTER.map((r) => [r.id, r]));
+/** So many buildings fit on the career screen at once. */
+const SHOWN = 4;
 const btn = (act, text, cls = '') => `<button class="btn ${cls}" data-act="${act}"><span>${text}</span></button>`;
 const LOGO = '<img class="logo" src="./logo.webp" alt="Gravity Issues" draggable="false">';
 const ICON = {
@@ -37,6 +39,8 @@ export const CONTROLS_FOR = 18;
 /** All DOM. Reads the simulation, never writes to it. */
 export class UI {
   constructor(game) {
+    /** The lowest building in the career list right now. */
+    this.floor = 0;
     this.g = game; this.root = document.getElementById('ui');
     this.root.innerHTML = `
       <section id="menu" class="screen">
@@ -52,7 +56,7 @@ export class UI {
         <div class="row">${btn('menu', 'BACK', 'dark')}<label class="diff">Bots <span class="seg" data-seg="difficulty">${['easy', 'normal', 'hard'].map((d) => `<button data-val="${d}">${d}</button>`).join('')}</span></label>${btn('fight', 'FIGHT!', 'big')}</div>
       </section>
       <section id="career" class="screen">
-        <div class="climb"><h2>CAREER</h2><p class="tag">Every roof is higher than the last.</p><ol></ol></div>
+        <div class="climb"><h2>CAREER</h2><p class="tag">Every roof is higher than the last.</p><div class="pages"><button data-page="1" aria-label="Higher roofs">▲</button><button data-page="-1" aria-label="Lower roofs">▼</button></div><ol></ol></div>
         <div class="plan"><div class="gear"><b>GLOVES</b><span></span></div>
           <div class="cast">${ROSTER.map((r) => `<button data-pick="${r.id}" style="--c:${r.color}"><img alt="${r.name}" src="${game.portraits[r.id]}"></button>`).join('')}</div>
           <div class="row">${btn('menu', 'BACK', 'dark')}${btn('fight', 'FIGHT!', 'big')}</div></div>
@@ -127,10 +131,11 @@ export class UI {
 
   _click(e) {
     const b = e.target.closest('button'); if (!b) return;
-    const g = this.g, { act, pick, val, build, gloves } = b.dataset;
+    const g = this.g, { act, pick, val, build, gloves, page } = b.dataset;
     b.blur();
     if (build) { g.pickBuilding(build); return; }
     if (gloves !== undefined) { g.wear(gloves); return; }
+    if (page) { this.floor += +page; g.audio.play('click'); this.syncCareer(false); return; }
     if (pick) { g.pick(pick); return; }
     if (val) { const k = b.parentElement.dataset.seg; g.settings.set(k, val); g.applySettings(); if (k === 'quality') g.stage.setQuality(val); /* chosen again on purpose: full detail once more */ g.audio.play('click'); this._segs(); return; }
     g.audio.play('click');
@@ -231,15 +236,20 @@ export class UI {
 
   // --------------------------------------------------------------- career ---
   /** The roofs, highest on top, and what is waiting on the chosen one. */
-  syncCareer() {
+  /** @param follow bring the chosen building into view. Without it only the window moves. */
+  syncCareer(follow = true) {
     const g = this.g, P = new Progress(g.settings.career), b = g.building ?? BUILDINGS[0], S = $('#career'), top = BUILDINGS.at(-1).height, me = byId[g.settings.character];
+    const last = BUILDINGS.length - SHOWN, at = BUILDINGS.indexOf(b); if (follow) this.floor = Math.min(at, Math.max(at - SHOWN + 2, this.floor)); this.floor = Math.max(0, Math.min(last, this.floor)); // one more above the chosen one: something to look forward to
+    for (const q of S.querySelectorAll('[data-page]')) q.disabled = this.floor + +q.dataset.page < 0 || this.floor + +q.dataset.page > last;
     $('.climb ol', S).innerHTML = BUILDINGS.map((x, i) => {
+      if (i < this.floor || i >= this.floor + SHOWN) return '';
       const open = P.open(x.id), stars = P.stars(x.id);
-      return `<li class="${x === b ? 'on' : ''}${open ? '' : ' shut'}"><button data-build="${x.id}"${open ? '' : ' disabled'} aria-pressed="${x === b}"><i style="--h:${x.height / top}"></i><span><b>${x.name}</b>${x === b ? `<em>${x.rule}</em>` : ''}</span><small>${x.height} M</small>${open ? `<span class="stars" role="img" aria-label="${stars.filter(Boolean).length} of 3 stars">${stars.map((s) => `<u class="${s ? 'yes' : ''}">★</u>`).join('')}</span>` : `<em class="lock">Win the ${BUILDINGS[i - 1].name} first</em>`}</button>${x === b ? `<div class="job"><ul class="goals">${this._goals(b, P.of(b.id))}</ul><div class="foes"><b>${b.rules.boss ? `BOSS: ${byId[castOf(b, me.id, ROSTER)[0]].name}` : 'UP THERE'}</b>${castOf(b, me.id, ROSTER).map((id, n) => `<img class="${b.rules.boss && !n ? 'boss' : ''}" alt="${byId[id].name}" src="${this.portraits[id]}" style="--c:${byId[id].color}">`).join('')}</div></div>` : ''}</li>`;
+      return `<li class="${x === b ? 'on' : ''}${open ? '' : ' shut'}"><button data-build="${x.id}"${open ? '' : ' disabled'} aria-pressed="${x === b}"><i style="--h:${x.height / top}"></i><span><b>${x.name}</b>${x === b ? `<em>${x.rule}</em>` : ''}</span><small>${x.height} M</small>${open ? `<span class="stars" role="img" aria-label="${stars.filter(Boolean).length} of 3 stars">${stars.map((s) => `<u class="${s ? 'yes' : ''}">★</u>`).join('')}</span>` : `<em class="lock">Win the ${BUILDINGS[i - 1].name} first</em>`}</button>${x === b ? `<div class="job"><ul class="goals">${this._goals(b, P.of(b.id))}</ul><div class="foes n${b.bots.length}"><b>${b.rules.boss ? `BOSS: ${byId[castOf(b, me.id, ROSTER)[0]].name}` : 'UP THERE'}</b>${castOf(b, me.id, ROSTER).map((id, n) => `<img class="${b.rules.boss && !n ? 'boss' : ''}" alt="${byId[id].name}" src="${this.portraits[id]}" style="--c:${byId[id].color}">`).join('')}</div></div>` : ''}</li>`;
     }).reverse().join('');
-    const pair = glovesOf(g.settings), got = BUILDINGS.filter((x) => P.gloves(x.id)), chip = (id, name) => `<button data-gloves="${id}" class="${(pair ?? '') === id ? 'on' : ''}">${name}</button>`;
-    $('.gear', S).hidden = !got.length; // nothing to choose from yet
-    $('.gear span', S).innerHTML = chip('', 'OWN') + got.map((x) => chip(x.gloves.id, x.gloves.name.replace(' GLOVES', ''))).join('');
+    // one pair at a time, and the next one in either direction: seven names in a row would cover half of the roof
+    const pairs = [{ id: '', name: 'THEIR OWN' }, ...BUILDINGS.filter((x) => P.gloves(x.id)).map((x) => x.gloves)], k = Math.max(0, pairs.findIndex((x) => x.id === glovesOf(g.settings))), step = (d, sign, label) => `<button data-gloves="${pairs[(k + d + pairs.length) % pairs.length].id}" aria-label="${label}">${sign}</button>`;
+    $('.gear', S).hidden = pairs.length < 2; // nothing to choose from yet
+    $('.gear span', S).innerHTML = `${step(-1, '◀', 'Previous gloves')}<em>${pairs[k].name.replace(' GLOVES', '')}</em>${step(1, '▶', 'Next gloves')}`;
     for (const c of S.querySelectorAll('[data-pick]')) c.classList.toggle('on', c.dataset.pick === me.id);
   }
   /** @param bits stars that are lit  @param fresh the ones that have just been won */
@@ -289,7 +299,7 @@ export class UI {
   // ------------------------------------------------------------------ hud ---
   startHud(match) {
     const { sim, players, me } = match;
-    const card = (c) => `<div class="card${c.id === me ? ' me' : ''}" style="--c:${players[c.id].color}"><img alt="" src="${this.portraits[c.rosterId]}">${c.id === me ? '<small>YOU</small>' : c.id === sim.boss?.slot ? '<small class="boss">BOSS</small>' : ''}<div><b style="--fit:${Math.min(1, 7.9 / [...players[c.id].name].length).toFixed(2)}"><span>${esc(players[c.id].name)}</span></b><span class="lives">${'<i></i>'.repeat(c.startLives)}</span><div class="bal"><i></i></div></div></div>`;
+    const card = (c) => `<div class="card${c.id === me ? ' me' : ''}" style="--c:${players[c.id].color}"><img alt="" src="${this.portraits[c.rosterId]}">${c.id === me ? '<small>YOU</small>' : c.id === sim.boss?.slot ? '<small class="boss">BOSS</small>' : ''}<div><b style="--fit:${Math.min(1, 7.9 / [...players[c.id].name].length).toFixed(2)}"><span>${esc(players[c.id].name)}</span></b><span class="lives${c.startLives > 4 ? ' many' : ''}">${'<i></i>'.repeat(c.startLives)}</span><div class="bal"><i></i></div></div></div>`;
     const half = Math.ceil(sim.characters.length / 2); $('.cards.a').innerHTML = sim.characters.slice(0, half).map(card).join(''); $('.cards.b').innerHTML = sim.characters.slice(half).map(card).join('');
     this.cards = [...this.root.querySelectorAll('.card')].map((el) => ({ el, bal: $('.bal i', el), lives: [...el.querySelectorAll('.lives i')], v: -1, l: -1, dead: null }));
     this.el.feed.innerHTML = ''; this.el.shout.className = 'shout'; this.el.shout.textContent = ''; this.el.moment.className = 'moment'; this.shouts.clear(); this.moments.clear(); this.shown = this.told = null;

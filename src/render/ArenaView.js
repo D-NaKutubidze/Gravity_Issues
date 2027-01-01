@@ -67,7 +67,7 @@ export class ArenaView {
 
   _decor(mat) {
     const { layout: A, decor: X } = this, W = A.halfX * 2, D = A.halfZ * 2;
-    let q; const parts = [], part = (...sides) => { q = []; parts.push({ sides, q }); };
+    let q; const parts = [], part = (...sides) => { q = []; parts.push({ sides, q }); }, stand = (x, z) => { q = []; parts.push({ sides: [], spot: { x, z }, q }); };
     const add = (g, x, y, z, c) => q.push(paint(at(g, x, y, z), c));
     // Cornice: the lip you really want to grab but can't.
     const lip = 0.55, y = -lip / 2 - 0.005, L = X.lip, SX = A.slabX, SZ = A.slabZ;
@@ -75,7 +75,7 @@ export class ArenaView {
     for (const [x, k] of [[W / 2 - 0.2, 0], [-W / 2 + 0.2, 1]]) { part(k); add(box(0.4, lip, D - 2 * SZ, 0.05, 1), x, y, 0, L); }
     for (const [sx, kx] of [[1, 0], [-1, 1]]) for (const [sz, kz] of [[1, 2], [-1, 3]]) { part(kx, kz); add(box(SX, lip, 0.4, 0.05, 1), sx * (W - SX) / 2, y, sz * (D / 2 - 0.2), L); add(box(0.4, lip, SZ, 0.05, 1), sx * (W / 2 - 0.2), y, sz * (D - SZ) / 2, L); }
 
-    this.decor.build({ v: this, add, part, solids: this.layout.solids, D });
+    this.decor.build({ v: this, add, part, stand, push: (g) => q.push(g), solids: this.layout.solids, D });
 
     // Striped kerbs
     A.barriers.forEach((b) => {
@@ -96,7 +96,7 @@ export class ArenaView {
     this.intact.push(this._add(merge(geos), mat));
     parts.forEach((p, i) => {
       const g = geos[i].clone(); g.computeBoundingBox(); const c = g.boundingBox.getCenter(new THREE.Vector3()); g.translate(-c.x, -c.y, -c.z);
-      const m = this._add(g, mat); m.position.copy(c); m.visible = false; this.pieces.push({ sides: p.sides, objects: [m], hidden: true });
+      const m = this._add(g, mat); m.position.copy(c); m.visible = false; this.pieces.push({ sides: p.sides, spot: p.spot, objects: [m], hidden: true });
     });
   }
 

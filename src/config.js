@@ -170,6 +170,7 @@ export const CONFIG = {
     warning: 2.4,
     interval: 7,        // from one strip to the next
     suddenInterval: 5,
+    even: 4,            // strips that go before sudden death: every side once
     breather: 1.2,      // between a warning about the roof and one about gravity, either way
   },
 

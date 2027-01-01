@@ -5,7 +5,7 @@ export class Goals {
   constructor(building, sim, me) {
     this.list = building.goals; this.sim = sim; this.me = me;
     /** How often each goal has happened so far, for the ones that are counted. */
-    this.n = this.list.map(() => 0); this.thrown = new Map();
+    this.n = this.list.map(() => 0); this.thrown = new Map(); this.kinds = new Set();
   }
 
   /** @returns the goal that has just been reached, if it is one that can be reached before the end */
@@ -16,6 +16,9 @@ export class Goals {
     else if (e.type === 'ko' && e.by === me && e.id !== me) {
       if (e.gravity === 'low') what = 'lowko';
       if (e.gravity === 'side') what = 'sideko';
+      if (e.gravity === 'hole') what = 'holeko';
+      if (this.has('ruinko') && sim.roof.n >= 3) what = 'ruinko';
+      if (this.has('kindko')) { if (!e.gravity || this.kinds.has(e.gravity)) return null; this.kinds.add(e.gravity); what = 'kindko'; }
       if (e.tick - (this.thrown.get(e.id) ?? -1e9) < 4 * TICKS) what = this.has('throwko') ? 'throwko' : what;
     }
     const i = this.list.findIndex((g) => g.id === what); if (i < 0) return null;
